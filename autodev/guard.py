@@ -30,15 +30,23 @@ class Verdict:
     human: list[str] = field(default_factory=list)
 
 
+def only_ignores_more(diff: list[str]) -> bool:
+    """除外を足すだけか。消す行や、除外を取り消す行（!）があれば False。分からないときも False。"""
+    return bool(diff) and all(d[0] == "+" and not d[1:].lstrip().startswith("!") for d in diff)
+
+
 def inspect(changes: list[tuple[str, str]], added: list[str], lines: int, binary: list[str],
-            special: list[str] = ()) -> Verdict:
-    """changes: (A/M/D, パス)、added: 足した行、binary: バイナリのパス、special: リンクなどのパス。"""
+            special: list[str] = (), ignore_diff: list[str] = ()) -> Verdict:
+    """changes: (A/M/D, パス)、added: 足した行、binary: バイナリのパス、special: リンクなどのパス、
+    ignore_diff: .gitignore の変わった行（先頭に + か -）。"""
     v = Verdict()
     if not changes:
         v.reject.append("変更がありません")
     for status, path in changes:
         if REJECT_PATHS.search(path):
             v.reject.append(f"変更できない場所です: {path}")
+        elif path == ".gitignore" and status == "M" and only_ignores_more(ignore_diff):
+            pass
         elif HUMAN_PATHS.search(path):
             v.human.append(f"承認が要るファイルです: {path}")
         elif status == "D" and path.startswith("tests/"):

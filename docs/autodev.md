@@ -33,7 +33,8 @@ GOALS.md → 計画 → 実装 → 確認(Windows/Linux) → AI レビュー →
 - AI のジョブには GitHub への書き込みの権限が無い。書き込みは `autodev/flow.py` だけが行う
 - AI が書いたコードの最終確認は、認証情報の無い別のマシンで行う
 - 所有者とこの仕組みが書いた Issue とコメントしか、AI に渡さない
-- `autodev/guard.py` が、仕組み自体の変更・バイナリ・認証情報を捨て、依存や決まりの変更を人間に回す。
+- `autodev/guard.py` が、仕組み自体の変更・バイナリ・認証情報を捨て、依存や決まりの変更を人間に回す
+  （`.gitignore` は、除外を足すだけなら通す）。
   AI の承認では覆らない
 
 認証は `claude setup-token` のトークン（有効期間 1 年）をシークレット `CLAUDE_CODE_OAUTH_TOKEN` に登録します。

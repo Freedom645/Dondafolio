@@ -1,6 +1,7 @@
 """自動開発の仕組みのテスト。GitHub と Claude は偽物に差し替える。"""
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -27,6 +28,18 @@ def test_rejected_paths(path):
 def test_human_paths(path):
     v = check(path)
     assert v.human and not v.reject
+
+
+@pytest.mark.parametrize("text, human", [
+    ("{old}*.npz\n", False), ("*.npz\n", True), ("{old}!live/x\n", True), ("{old}  !x\n", True)])
+def test_gitignore_may_only_grow(repo, text, human):
+    old = Path(".gitignore").read_text()
+    repo()
+    subprocess.run(["git", "apply", "--index", ".autodev/change.patch"], check=True)
+    Path(".gitignore").write_text(text.format(old=old), newline="\n")
+    subprocess.run(["git", "add", ".gitignore"], check=True)
+    v = flow.staged()
+    assert bool(v.human) == human and not v.reject
 
 
 def test_deleted_test_needs_human():
@@ -114,7 +127,7 @@ def repo(tmp_path, monkeypatch):
     git("config", "user.name", "example")
     git("config", "user.email", "example@example.com")
     git("config", "core.autocrlf", "false")
-    (tmp_path / ".gitignore").write_text(".autodev/\nsummary\noutput\n")
+    (tmp_path / ".gitignore").write_text(".autodev/\nsummary\noutput\n", newline="\n")
     git("add", "-A")
     git("commit", "-qm", "first")
     git("remote", "add", "origin", str(origin))

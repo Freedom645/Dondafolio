@@ -166,12 +166,16 @@ def staged() -> guard.Verdict:
     counts = [n.split("\t", 2) for n in run("git", "-c", "core.quotepath=off", "diff", "--cached", "--numstat",
                                              "--no-renames").splitlines()]
     diff = run("git", "diff", "--cached", "--no-renames", "--no-ext-diff")
+    ignore = run("git", "diff", "--cached", "--no-renames", "--no-ext-diff", "-U0", "--", ".gitignore")
+    # 見出し（---、+++）は最初の @@ より前にだけある
+    hunks = ignore[ignore.find("\n@@"):] if "\n@@" in ignore else ""
     return guard.inspect(
         changes=[(r[4][0], r[5]) for r in raw],
         added=[line[1:] for line in diff.splitlines() if line.startswith("+")],
         lines=sum(int(a) + int(d) for a, d, _ in counts if a != "-"),
         binary=[p for a, _, p in counts if a == "-"],
         special=[r[5] for r in raw if r[1] in ("120000", "160000")],
+        ignore_diff=[line for line in hunks.splitlines() if line.startswith(("+", "-"))],
     )
 
 
