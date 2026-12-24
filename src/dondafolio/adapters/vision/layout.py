@@ -1,0 +1,31 @@
+"""1920×1080 の画面での座標。値は docs/screen-layout.md の実測から取る。"""
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class DigitField:
+    """右詰めの数字が出る場所。座標はどれも両端を含む。"""
+
+    region: tuple[int, int, int, int]  # 見る領域 (x0, y0, x1, y1)
+    right: int  # 右端の桁の、白い部分の右端
+    top: int
+    bottom: int
+    pitch: int  # 桁の間隔
+    min_width: int
+    max_width: int
+    bright_background: bool  # 背景がほぼ白で、白の抜き出しに混ざる
+
+    @property
+    def height(self) -> int:
+        return self.bottom - self.top + 1
+
+
+# キーは PlayResult の項目名
+RESULT_DIGITS = {
+    "score": DigitField((725, 580, 1080, 650), 1053, 590, 637, 45, 23, 38, False),
+    "good": DigitField((1190, 535, 1376, 590), 1355, 545, 577, 30, 15, 25, True),
+    "ok": DigitField((1190, 600, 1376, 655), 1355, 611, 643, 30, 15, 25, True),
+    "bad": DigitField((1190, 666, 1376, 722), 1355, 678, 710, 30, 15, 25, True),
+    "combo": DigitField((1590, 540, 1786, 615), 1769, 560, 592, 30, 15, 25, True),
+    "renda": DigitField((1590, 640, 1786, 718), 1768, 662, 694, 30, 15, 25, True),
+}
