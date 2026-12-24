@@ -22,11 +22,28 @@ OUTLINE = 3
 CLEAR = {"back": (40, 140, 250), "panel": (120, 215, 255), "score": (25, 45, 80), "digits": (255, 255, 255)}
 FAILED = {"back": (190, 90, 30), "panel": (235, 170, 90), "score": (80, 40, 25), "digits": (250, 240, 225)}
 
+# 見る領域 (x0, y0, x1, y1)。両端を含む
+CROWN_BOX = (545, 400, 675, 522)
+COURSE_ICON_BOX = (520, 540, 695, 690)
+COURSE_TEXT_BOX = (515, 690, 700, 730)
+# 王冠はどれも同じ形で、色だけが違う。0 は何も描かない
+CROWN_COLORS = {2: (237, 213, 167), 3: (40, 190, 240), 4: (200, 120, 230)}
+# 難易度: (絵の色, 絵の角の数, 文字)。3 と 4 の文字は最後の 1 字だけが違う
+COURSES = {
+    0: ((60, 60, 230), 3, "EASY"),
+    1: ((60, 200, 120), 4, "NORMAL"),
+    2: ((40, 90, 20), 5, "HARD"),
+    3: ((133, 24, 219), 6, "ONI"),
+    4: ((150, 30, 90), 8, "ONI+"),
+}
 
-def result_screen(values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0)) -> np.ndarray:
-    """values の 6 項目の数字を描いた 1920×1080 の画像。None の項目は描かない。
 
-    offset は全体をずらす量 (x, y)。王冠・難易度・曲名は描かない。
+def result_screen(
+    values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0), course_text: int | None = None
+) -> np.ndarray:
+    """values の数字・王冠・難易度を描いた 1920×1080 の画像。None の項目は描かない。
+
+    offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。曲名は描かない。
     """
     colors = CLEAR if cleared else FAILED
     dx, dy = offset
@@ -45,6 +62,11 @@ def result_screen(values: PlayResult, *, cleared: bool = True, offset: tuple[int
         value = getattr(values, name)
         if value is not None:
             _draw_number(image, name, value, offset)
+    if values.crown in CROWN_COLORS:
+        _draw_crown(image, CROWN_COLORS[values.crown], offset)
+    if values.course is not None:
+        _draw_course_icon(image, values.course, offset)
+        _draw_course_text(image, values.course if course_text is None else course_text, offset)
     return image
 
 
@@ -79,3 +101,29 @@ def _draw_number(image: np.ndarray, name: str, value: int, offset: tuple[int, in
         target = image[digit_box(name, slot, offset)]
         target[cv2.dilate(cell, kernel) > 0] = (0, 0, 0)
         target[cell > 0] = (255, 255, 255)
+
+
+def _draw_shape(image: np.ndarray, points: np.ndarray, color: tuple[int, int, int]) -> None:
+    points = np.round(points).astype(np.int32)
+    cv2.fillPoly(image, [points], color)
+    cv2.polylines(image, [points], True, (0, 0, 0), OUTLINE)
+
+
+def _draw_crown(image: np.ndarray, color: tuple[int, int, int], offset: tuple[int, int]) -> None:
+    shape = np.array([(15, 100), (10, 30), (40, 60), (65, 15), (90, 60), (120, 30), (115, 100)])
+    _draw_shape(image, shape + CROWN_BOX[:2] + offset, color)
+
+
+def _draw_course_icon(image: np.ndarray, course: int, offset: tuple[int, int]) -> None:
+    color, corners, _ = COURSES[course]
+    x0, y0, x1, y1 = COURSE_ICON_BOX
+    center = np.array([(x0 + x1) // 2, (y0 + y1) // 2]) + offset
+    angles = np.arange(corners) * 2 * np.pi / corners - np.pi / 2
+    circle = np.round(65 * np.stack([np.cos(angles), np.sin(angles)], axis=1))
+    _draw_shape(image, center + circle, color)
+
+
+def _draw_course_text(image: np.ndarray, course: int, offset: tuple[int, int]) -> None:
+    origin = (COURSE_TEXT_BOX[0] + 15 + offset[0], COURSE_TEXT_BOX[3] - 9 + offset[1])
+    for color, thickness in (((255, 255, 255), 9), ((0, 0, 0), 3)):
+        cv2.putText(image, COURSES[course][2], origin, cv2.FONT_HERSHEY_SIMPLEX, 1, color, thickness)
