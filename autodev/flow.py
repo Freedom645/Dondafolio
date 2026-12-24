@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -195,6 +196,18 @@ def fail(number: str, reason: str) -> None:
     summary(f"#{number}: 不採用（{attempt} 回目）\n\n{reason}")
 
 
+def merge(pr: int, sha: str) -> str | None:
+    """マージする。できなければ理由を返す。PR を作った直後は GitHub の準備が済まず断られることがある。"""
+    for wait in (5, 10, 20, 40, 0):
+        try:
+            api(f"pulls/{pr}/merge", method="PUT", merge_method="squash", sha=sha)
+            return None
+        except RuntimeError as e:
+            reason = str(e)
+        time.sleep(wait)
+    return reason
+
+
 def publish() -> None:
     """結果を集めて、マージ・人間に依頼・やり直しのどれかにする。"""
     number, base = os.environ["ISSUE"], os.environ["BASE_SHA"]
@@ -238,7 +251,9 @@ def publish() -> None:
         ask_human(number, f"#{pr} の確認をお願いします。よければマージ、違えば閉じてください。\n\n"
                           + "\n".join(f"- {h}" for h in human))
         return summary(f"#{pr}: 人間の確認待ち")
-    api(f"pulls/{pr}/merge", method="PUT", merge_method="squash")
+    if reason := merge(pr, run("git", "rev-parse", "HEAD").strip()):
+        ask_human(number, f"#{pr} は確認をすべて通りましたが、マージできませんでした。マージをお願いします。\n\n{reason}")
+        return summary(f"#{pr}: マージできませんでした: {reason}")
     run("git", "push", "origin", "--delete", branch, check=False)
     api(f"issues/{number}", method="PATCH", state="closed")
     summary(f"#{pr} をマージしました: {title}")

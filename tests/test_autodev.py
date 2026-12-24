@@ -148,6 +148,24 @@ def test_publish_merges_when_everything_passes(repo):
     assert hub.paths() == ["pulls", "pulls/99/merge", "issues/7"]
 
 
+@pytest.mark.parametrize("refusals, merged", [(2, True), (9, False)])
+def test_refused_merge_is_retried_then_handed_over(repo, monkeypatch, refusals, merged):
+    hub, tries = repo(), []
+
+    def api(path, **fields):
+        if path.endswith("/merge"):
+            tries.append(path)
+            if len(tries) <= refusals:
+                raise RuntimeError("HTTP 405")
+        return hub(path, **fields)
+
+    monkeypatch.setattr(flow, "api", api)
+    monkeypatch.setattr(flow.time, "sleep", lambda s: None)
+    flow.publish()
+    assert ("pulls/99/merge" in hub.paths()) == merged
+    assert (("issues/7/labels", {"labels": ["needs-human"]}) in hub.writes) != merged
+
+
 @pytest.mark.parametrize("args", [{"path": "pyproject.toml"}, {"human": True}])
 def test_publish_asks_human_without_merging(repo, args):
     hub = repo(**args)

@@ -19,7 +19,7 @@ TOOLS = {
     "implement": (
         [*READ, "Edit", "Write", "Bash"],
         [*READ, "Edit", "Write", "Bash(python scripts/check.py *)", "Bash(python scripts/check.py)",
-         "Bash(python -m pytest *)", "Bash(python -m ruff *)", "Bash(git diff *)", "Bash(git status *)"],
+         "Bash(python -m pytest *)", "Bash(python -m ruff *)", "Bash(rm *)", "Bash(git diff *)", "Bash(git status *)"],
         200,
     ),
 }
