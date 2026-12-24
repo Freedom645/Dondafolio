@@ -5,6 +5,7 @@ GitHub への書き込みはすべてここで行い、AI には書き込みの�
 """
 import json
 import os
+import re
 import subprocess
 import sys
 from datetime import UTC, datetime
@@ -71,14 +72,28 @@ def all_issues(state: str) -> list[dict]:
     return [i for i in api(f"issues?state={state}&per_page=100") if "pull_request" not in i and trusted(i)]
 
 
+def plan_id(issue: dict) -> str | None:
+    found = re.search(r"<!-- plan:(\d+) -->", issue["body"] or "")
+    return found[1] if found and issue["user"]["login"] == BOT else None
+
+
 def choose(issues: list[dict]) -> dict | None:
-    ready = [i for i in issues if READY in labels(i) and not labels(i) & {HUMAN, BLOCKED}]
+    stopped = [i for i in issues if labels(i) & {HUMAN, BLOCKED}]
+
+    def waits(issue: dict) -> bool:
+        """同じ計画の Issue は順に依存するので、前のものが止まっていたら待つ。"""
+        plan = plan_id(issue)
+        return plan is not None and any(plan_id(s) == plan and s["number"] < issue["number"] for s in stopped)
+
+    ready = [i for i in issues if READY in labels(i) and i not in stopped and not waits(i)]
     # 所有者が自分で書いた Issue を先に、あとは番号の順に
     return min(ready, key=lambda i: (i["user"]["login"] == BOT, i["number"]), default=None)
 
 
-def goals_sha() -> str:
-    return run("git", "rev-parse", "HEAD:GOALS.md").strip()
+def situation(issues: list[dict]) -> str:
+    """計画し直す意味があるかを見分ける印。main か、止まっている Issue が変わると変わる。"""
+    stopped = sorted(i["number"] for i in issues if labels(i) & {HUMAN, BLOCKED})
+    return f"<!-- situation:{run('git', 'rev-parse', 'HEAD').strip()}:{stopped} -->"
 
 
 def gate() -> None:
@@ -99,7 +114,7 @@ def gate() -> None:
     issues = all_issues("open")
     plan = choose(issues) is None
     for idle in [i for i in issues if IDLE in labels(i)]:
-        if goals_sha() in (idle["body"] or ""):
+        if situation(issues) in (idle["body"] or ""):
             plan = False
         else:
             api(f"issues/{idle['number']}", method="PATCH", state="closed")
@@ -113,12 +128,13 @@ def gate() -> None:
 
 def file_issues() -> None:
     plan = read("plan.json")
+    mark = f"<!-- plan:{os.environ['GITHUB_RUN_ID']} -->"
     for item in plan["issues"]:
-        made = api("issues", title=item["title"], body=item["body"], labels=[READY])
+        made = api("issues", title=item["title"], body=f"{item['body']}\n\n{mark}", labels=[READY])
         summary(f"- #{made['number']} {item['title']}")
     if not plan["issues"]:
-        body = (f"{plan['note']}\n\n`GOALS.md` を書き換えると、次の実行で自動的に再開します。"
-                f"\n\n<!-- goals:{goals_sha()} -->")
+        body = (f"{plan['note']}\n\n`GOALS.md` を書き換えるか、止まっている Issue を片付けると、自動的に再開します。"
+                f"\n\n{situation(all_issues('open'))}")
         api("issues", title="いまの目標で進められる作業がありません", body=body, labels=[IDLE], assignees=[owner()])
         summary(plan["note"])
 

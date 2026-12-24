@@ -96,6 +96,11 @@ jobs:
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - uses: actions/download-artifact@v8
         with: {name: issue, path: .autodev}
+      # 認証情報を隠す設定は、Linux ではサンドボックスを必要とする。動かないなら AI を呼ぶ前に止める
+      - run: |
+          sudo apt-get update -q && sudo apt-get install -yq socat bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true
       - run: python -m autodev.agent implement .autodev/implement.json
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

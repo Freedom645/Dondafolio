@@ -71,6 +71,22 @@ def test_choose_order_and_skips():
     assert flow.choose(issues[:2]) is None
 
 
+def test_later_issues_of_a_stopped_plan_wait():
+    issues = [issue(1, flow.BOT, "autodev", "needs-human"), issue(2, flow.BOT, "autodev"),
+              issue(3, flow.BOT, "autodev")]
+    for i, plan in zip(issues, (10, 10, 11), strict=True):
+        i["body"] = f"b\n\n<!-- plan:{plan} -->"
+    assert flow.choose(issues)["number"] == 3
+    assert flow.choose(issues[:2]) is None
+
+
+def test_situation_changes_when_a_stopped_issue_is_resolved(monkeypatch):
+    monkeypatch.setattr(flow, "run", lambda *a: "abc\n")
+    stopped, ready = issue(1, flow.BOT, "autodev", "blocked"), issue(1, flow.BOT, "autodev")
+    assert flow.situation([stopped]) == flow.situation([stopped])
+    assert flow.situation([stopped]) != flow.situation([ready])
+
+
 class Hub:
     """GitHub の代わり。書き込みを記録する。"""
 
