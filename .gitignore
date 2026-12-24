@@ -11,6 +11,7 @@ dist/
 live/
 local/
 *.sqlite3
+*.npz
 *.png
 *.jpg
 *.jpeg
