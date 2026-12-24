@@ -1,0 +1,388 @@
+// Dondafolio ブラウザソース共通フレームワーク
+//
+// 各ソースで共通する
+//   - WebSocket 接続管理（指数バックオフ再接続）
+//   - テーマ CSS の差し替え
+//   - 接続状態の表示
+//   - 難易度・王冠・判定の見せ方
+// をまとめる。利用側は Dondafolio.connect({ onMessage }) を呼ぶだけ。
+//
+// 接続先は URL クエリで上書きできる:
+//   ?ws=ws://127.0.0.1:14516/v1&theme=http://127.0.0.1:8000/theme.css
+(function (global) {
+  "use strict";
+
+  const params = new URLSearchParams(location.search);
+  const defaultWs = (location.protocol === "https:" ? "wss" : "ws") +
+    "://" + (location.hostname || "127.0.0.1") +
+    ":" + (location.port || "14516") + "/v1";
+  const wsUrl = params.get("ws") || defaultWs;
+
+  const themeUrl = params.get("theme");
+  if (themeUrl) {
+    const link = document.getElementById("custom-theme");
+    if (link) link.setAttribute("href", themeUrl);
+  }
+
+  // 接続状態。未接続（切断・エラー）は赤太字にして配信中でも気づけるようにする。
+  function setStatus(text, connected) {
+    const el = document.querySelector('[data-df="ws-status"]');
+    if (!el) return;
+    el.textContent = text;
+    el.style.color = connected ? "" : "#ff5555";
+    el.style.fontWeight = connected ? "" : "bold";
+  }
+
+  function text(sel, value) {
+    const el = document.querySelector(sel);
+    if (el) el.textContent = value;
+  }
+
+  // URL クエリの読み出し。表示条件（?filter= / ?rows= など）を
+  // ブラウザソースごとに OBS 側で変えられるようにするため。
+  function query(name, fallback) {
+    const v = params.get(name);
+    return (v === null || v === "") ? fallback : v;
+  }
+
+  function intQuery(name, fallback) {
+    const v = parseInt(params.get(name), 10);
+    return isNaN(v) ? fallback : v;
+  }
+
+  // 数字の見せ方。無い値は「—」。0 は 0 のまま出す（無いのとは違う）。
+  function num(v) {
+    return (v == null) ? "—" : Number(v).toLocaleString();
+  }
+
+  // 秒 -> "1時間23分" / "23分" / "45秒"。演奏時間の表示に使う。
+  function duration(sec) {
+    if (sec == null) return "—";
+    const s = Math.round(sec);
+    if (s < 60) return s + "秒";
+    const m = Math.floor(s / 60);
+    if (m < 60) return m + "分";
+    return Math.floor(m / 60) + "時間" + (m % 60) + "分";
+  }
+
+  // day.request を投げる。**サーバは押し出さない**ので、result.recorded を
+  // 受けたら投げ直すのが約束。
+  function askDay(conn, opts) {
+    return conn.send("day.request",
+      Object.assign({ request_id: "df-day" }, opts || {}));
+  }
+
+  // ------------------------------------------------------------ 判定
+  //
+  // 太鼓の判定は 良 / 可 / 不可 と 連打。色は common.css の .df-good 等。
+  const JUDGE_KEYS = ["good", "ok", "bad", "renda"];
+  const JUDGE_LABELS = { good: "良", ok: "可", bad: "不可", renda: "連打" };
+
+  function judgeTotal(judge) {
+    const j = judge || {};
+    if (j.total != null) return j.total;
+    return JUDGE_KEYS.reduce(function (a, k) { return a + (j[k] || 0); }, 0);
+  }
+
+  // 判定 4 種の積み上げ棒。max はグラフ全体で共通の分母（本数をそろえるため）。
+  function stackedBar(judge, max) {
+    const bar = document.createElement("div");
+    bar.className = "df-bar";
+    const j = judge || {};
+    if (!max || max <= 0) return bar;
+    JUDGE_KEYS.forEach(function (k) {
+      const v = j[k] || 0;
+      if (!v) return;
+      const seg = document.createElement("div");
+      seg.className = "df-bar-seg df-bar-" + k;
+      seg.style.width = (v * 100 / max) + "%";
+      seg.title = JUDGE_LABELS[k] + " " + v.toLocaleString();
+      bar.appendChild(seg);
+    });
+    return bar;
+  }
+
+  // 棒 1 本ぶんの行（見出し・棒・値）。0 の行も残す（横軸を欠かさない）。
+  function barRow(label, judge, max, valueText) {
+    const row = document.createElement("div");
+    const total = judgeTotal(judge);
+    row.className = "df-bar-row" + (total ? "" : " df-empty");
+    row.setAttribute("data-df", "bar-row");
+
+    const lbl = document.createElement("span");
+    lbl.className = "lbl";
+    lbl.textContent = label;
+    row.appendChild(lbl);
+    row.appendChild(stackedBar(judge, max));
+
+    const val = document.createElement("span");
+    val.className = "val";
+    val.textContent = (valueText !== undefined) ? valueText : num(total);
+    row.appendChild(val);
+    return row;
+  }
+
+  // 集計タイル（見出し + 数字）を 1 個作る。
+  function tile(parent, label, value, unit) {
+    const box = document.createElement("div");
+    box.className = "df-tile";
+    box.setAttribute("data-df", "tile");
+    box.dataset.dfTile = label;
+
+    const lbl = document.createElement("span");
+    lbl.className = "lbl";
+    lbl.textContent = label;
+    box.appendChild(lbl);
+
+    const val = document.createElement("span");
+    val.className = "val";
+    val.textContent = value;
+    if (unit) {
+      const u = document.createElement("span");
+      u.className = "unit";
+      u.textContent = unit;
+      val.appendChild(u);
+    }
+    box.appendChild(val);
+    parent.appendChild(box);
+    return box;
+  }
+
+  // ------------------------------------------------------------ 難易度
+  //
+  // course は 0=かんたん 1=ふつう 2=むずかしい 3=おに 4=おに(裏)。
+  // CSS のクラス名に日本語を使わないための対応表。色は common.css。
+  const COURSE_CLASS = ["easy", "normal", "hard", "oni", "ura"];
+
+  function courseClass(course) {
+    const name = COURSE_CLASS[course];
+    return name ? "df-course df-course-" + name : "";
+  }
+
+  // 難易度ラベル。例: "おに ★8"。★が分からなければ難易度名だけ。
+  function courseLabel(music) {
+    if (!music) return "";
+    const name = music.course_name || "";
+    if (!music.star) return name;
+    return (name ? name + " " : "") + "★" + music.star;
+  }
+
+  // 難易度のセル（色付き）。
+  function courseCell(td, music) {
+    td.textContent = courseLabel(music);
+    const cls = music ? courseClass(music.course) : "";
+    if (cls) td.className = (td.className ? td.className + " " : "") + cls;
+  }
+
+  // ------------------------------------------------------------ 王冠
+  //
+  // 王冠は CSS で描く（画像は同梱しない）。値は result.json の crown と同じ:
+  //   -1 未プレイ（何も出さない） 0 未クリア 2 クリア（銀）
+  //   3 フルコンボ（金） 4 ドンダフルコンボ（虹）
+  const CROWN_CLASS = { 0: "failed", 2: "clear", 3: "fc", 4: "dfc" };
+  const CROWN_NAMES = { 0: "未クリア", 2: "クリア", 3: "フルコンボ", 4: "ドンダフル" };
+
+  function crownClass(crown) {
+    const name = CROWN_CLASS[crown];
+    return name ? "df-crown df-crown-" + name : "";
+  }
+
+  function crownIcon(crown) {
+    const cls = crownClass(crown);
+    if (!cls) return null;
+    const icon = document.createElement("span");
+    icon.className = cls;
+    icon.title = CROWN_NAMES[crown] || "";
+    icon.setAttribute("aria-label", CROWN_NAMES[crown] || "");
+    return icon;
+  }
+
+  // 王冠のセル。withName なら名前も添える（スマホの一覧など、色だけで足りない所）。
+  function crownCell(td, crown, withName) {
+    td.textContent = "";
+    const icon = crownIcon(crown);
+    if (icon) td.appendChild(icon);
+    if (withName && CROWN_NAMES[crown]) {
+      td.appendChild(document.createTextNode(" " + CROWN_NAMES[crown]));
+    }
+    if (!icon && !withName) td.textContent = "";
+  }
+
+  // スコアのセル。自己ベストを更新したプレイには NEW を付ける。
+  // **色ではなくバッジで示す**（難易度や判定の色と紛れないように）。
+  function scoreCell(td, e) {
+    td.textContent = "";
+    if (e && e.new_best) {
+      const badge = document.createElement("span");
+      badge.className = "df-new";
+      badge.textContent = "NEW";
+      badge.title = "自己ベスト更新";
+      td.appendChild(badge);
+    }
+    td.appendChild(document.createTextNode(
+      (e && e.score != null) ? e.score.toLocaleString() : "—"));
+  }
+
+  // 更新のバッジ。自己ベスト（NEW）と王冠（王冠）を並べる。
+  function updateCell(td, e) {
+    td.textContent = "";
+    function badge(cls, label, title) {
+      const el = document.createElement("span");
+      el.className = cls;
+      el.textContent = label;
+      el.title = title;
+      td.appendChild(el);
+    }
+    if (e && e.new_best) badge("df-new", "NEW", "自己ベスト更新");
+    if (e && e.new_crown) badge("df-new df-new-crown", "王冠", "王冠更新");
+  }
+
+  // 伸びた点数。自己ベスト更新で、前の記録が分かるときだけ出す。
+  function gainText(e) {
+    if (!e || !e.new_best) return "";
+    const before = (e.best_before || {}).score;
+    const after = (e.best_after || {}).score;
+    if (before == null || after == null) return "";
+    const gain = after - before;
+    return gain > 0 ? "+" + gain.toLocaleString() : "";
+  }
+
+  // ------------------------------------------------------------ 時刻
+
+  function pad(n) { return String(n).padStart(2, "0"); }
+
+  // "2026-12-04T21:15:04.123+09:00" -> "12/04 21:15"
+  function shortTime(iso) {
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return iso || "";
+    return pad(dt.getMonth() + 1) + "/" + pad(dt.getDate()) + " " +
+      pad(dt.getHours()) + ":" + pad(dt.getMinutes());
+  }
+
+  // "2026-12-04T21:15:04.123+09:00" -> "21:15"
+  function clockTime(iso) {
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return iso || "";
+    return pad(dt.getHours()) + ":" + pad(dt.getMinutes());
+  }
+
+  // "2026-12-04T21:15:04.123+09:00" -> "12/04"
+  function shortDate(iso) {
+    const dt = new Date(iso);
+    if (isNaN(dt.getTime())) return iso || "";
+    return pad(dt.getMonth() + 1) + "/" + pad(dt.getDate());
+  }
+
+  // 表のセルを 1 個作って行に足す。data-df は差し替えテーマ用の目印。
+  function cell(tr, name, cls) {
+    const el = document.createElement("td");
+    el.setAttribute("data-df", name);
+    if (cls) el.className = cls;
+    tr.appendChild(el);
+    return el;
+  }
+
+  // 表を「○○がありません」の 1 行にする。
+  function emptyRow(tbody, columns, message) {
+    tbody.textContent = "";
+    const tr = document.createElement("tr");
+    const td = document.createElement("td");
+    td.colSpan = columns;
+    td.setAttribute("data-df", "empty-row");
+    td.textContent = message;
+    tr.appendChild(td);
+    tbody.appendChild(tr);
+  }
+
+  // ------------------------------------------------------------ 接続
+
+  function connect(opts) {
+    const onMessage = (opts && opts.onMessage) || function () {};
+    const onOpen = (opts && opts.onOpen) || function () {};
+    let ws = null;
+    let reconnectDelay = 500;
+    // **上限を短くしてある。** 監視を止めて開始し直したとき、長く待たせない。
+    // 相手は自分の PC（か LAN）なので、2 秒おきに叩いても負荷にならない。
+    const maxDelay = 2000;
+
+    function open() {
+      setStatus("接続しています…", false);
+      try {
+        ws = new WebSocket(wsUrl);
+      } catch (e) {
+        setStatus("未接続（接続失敗: " + e.message + "）", false);
+        schedule();
+        return;
+      }
+      ws.onopen = function () {
+        reconnectDelay = 500;
+        setStatus("接続済み", true);
+        try { onOpen(api); } catch (e) { /* noop */ }
+      };
+      ws.onmessage = function (ev) {
+        let msg;
+        try { msg = JSON.parse(ev.data); } catch (e) { return; }
+        try { onMessage(msg, api); } catch (e) { console.error(e); }
+      };
+      ws.onerror = function () { setStatus("未接続（エラー）", false); };
+      ws.onclose = function () {
+        setStatus("未接続（" + (reconnectDelay / 1000) + "秒後に再接続）", false);
+        schedule();
+      };
+    }
+
+    function schedule() {
+      setTimeout(open, reconnectDelay);
+      reconnectDelay = Math.min(maxDelay, reconnectDelay * 2);
+    }
+
+    const api = {
+      send: function (typeName, payload) {
+        if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+        ws.send(JSON.stringify({
+          type: typeName,
+          ts: new Date().toISOString(),
+          schema: "v1",
+          payload: payload || {},
+        }));
+        return true;
+      },
+    };
+
+    open();
+    return api;
+  }
+
+  global.Dondafolio = {
+    connect: connect,
+    text: text,
+    cell: cell,
+    emptyRow: emptyRow,
+    query: query,
+    intQuery: intQuery,
+    num: num,
+    duration: duration,
+    askDay: askDay,
+    JUDGE_KEYS: JUDGE_KEYS,
+    JUDGE_LABELS: JUDGE_LABELS,
+    judgeTotal: judgeTotal,
+    stackedBar: stackedBar,
+    barRow: barRow,
+    tile: tile,
+    COURSE_CLASS: COURSE_CLASS,
+    courseClass: courseClass,
+    courseLabel: courseLabel,
+    courseCell: courseCell,
+    CROWN_CLASS: CROWN_CLASS,
+    CROWN_NAMES: CROWN_NAMES,
+    crownClass: crownClass,
+    crownIcon: crownIcon,
+    crownCell: crownCell,
+    scoreCell: scoreCell,
+    updateCell: updateCell,
+    gainText: gainText,
+    shortTime: shortTime,
+    clockTime: clockTime,
+    shortDate: shortDate,
+  };
+})(window);

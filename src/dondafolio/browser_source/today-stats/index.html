@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>Dondafolio - 1 日の統計</title>
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" id="custom-theme" href="">
+</head>
+<body>
+  <div class="df-stats df-panel" data-df="root" data-df-source="today-stats">
+    <div class="df-stats-head">
+      <span><span data-df="business-date">—</span> のプレイ日（AM6:00 切替）</span>
+    </div>
+    <div class="df-tiles" data-df="tiles"></div>
+
+    <section class="df-stats-section">
+      <h2 class="df-stats-title">王冠 / 難易度</h2>
+      <div class="df-chips" data-df="crowns"></div>
+      <div class="df-chips" data-df="courses"></div>
+    </section>
+
+    <section class="df-stats-section">
+      <h2 class="df-stats-title">★別</h2>
+      <div data-df="stars"></div>
+    </section>
+
+    <section class="df-stats-section">
+      <h2 class="df-stats-title">日別の打鍵数</h2>
+      <div data-df="notes"></div>
+    </section>
+
+    <p class="df-stats-error" data-df="error" hidden></p>
+    <p class="df-status"><span data-df="ws-status">未接続</span></p>
+  </div>
+  <script src="../common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

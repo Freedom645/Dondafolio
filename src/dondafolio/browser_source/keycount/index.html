@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>Dondafolio - 打鍵数カウンタ</title>
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" id="custom-theme" href="">
+</head>
+<body>
+  <div class="df-keycount" data-df="root" data-df-source="keycount">
+    <section class="df-panel df-counter">
+      <div class="df-row df-good">
+        <span class="lbl">良</span><span class="val df-num" data-df-val="good">0</span>
+      </div>
+      <div class="df-row df-ok">
+        <span class="lbl">可</span><span class="val df-num" data-df-val="ok">0</span>
+      </div>
+      <div class="df-row df-bad">
+        <span class="lbl">不可</span><span class="val df-num" data-df-val="bad">0</span>
+      </div>
+      <div class="df-row df-renda">
+        <span class="lbl">連打</span><span class="val df-num" data-df-val="renda">0</span>
+      </div>
+      <div class="df-row df-total">
+        <span class="lbl">合計</span><span class="val df-num" data-df-val="total">0</span>
+      </div>
+      <!-- ここから下は ?bars=0 で消える。履歴の保存先が無くても消える -->
+      <div class="df-keycount-extra" data-df="extra" hidden>
+        <div class="df-tiles" data-df="tiles"></div>
+        <div class="df-plays" data-df="plays"></div>
+      </div>
+
+      <div class="df-date">
+        <span data-df="business-date">—</span> のプレイ日（AM6:00 切替）
+      </div>
+    </section>
+    <p class="df-status"><span data-df="ws-status">未接続</span></p>
+  </div>
+  <script src="../common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

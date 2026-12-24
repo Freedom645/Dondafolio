@@ -1,0 +1,42 @@
+/* /now-playing/ — 現在のプレイ楽曲 */
+.df-now-playing {
+  margin: 12px;
+  width: 420px;
+}
+
+.df-title {
+  margin: 0 0 2px;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.df-subtitle {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: #bbb;
+}
+
+.df-subtitle:empty { display: none; }
+
+.df-meta {
+  margin: 0;
+  font-size: 14px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.df-meta .df-star {
+  color: #ffe14d;
+}
+
+.df-meta .df-live {
+  margin-left: auto;
+  color: #ddd;
+  font-size: 13px;
+}
+
+/* 確定前（選曲カーソルからの持ち越し）は少し落として区別する */
+[data-df-confirmed="false"] .df-title {
+  opacity: 0.85;
+}

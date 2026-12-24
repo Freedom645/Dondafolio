@@ -1,0 +1,74 @@
+/* /song-history/ — 選曲中の譜面の自己ベストと過去のプレイ */
+.df-song-history {
+  margin: 12px;
+  width: 460px;
+}
+
+.df-head {
+  margin: 0 0 6px;
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  padding-bottom: 4px;
+}
+
+.df-head .df-course {
+  font-size: 13px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+.df-head .df-title {
+  font-size: 16px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.df-head .df-star {
+  font-size: 13px;
+  color: #ffe14d;
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+/* 自己ベスト。履歴の表とは意味が違うので、行の見た目もはっきり分ける。 */
+.df-best {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 0 0 6px;
+  padding: 4px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.df-best .lbl {
+  font-size: 11px;
+  color: #aaa;
+  letter-spacing: 0.04em;
+}
+
+.df-best .score {
+  font-size: 18px;
+  font-weight: bold;
+}
+
+.df-best .judge {
+  font-size: 11px;
+  color: #ccc;
+}
+
+.df-best .plays {
+  margin-left: auto;
+  font-size: 11px;
+  color: #aaa;
+}
+
+/* まだ遊んでいない譜面。数字が無いので沈める */
+.df-best[data-df-known="false"] .score {
+  font-size: 13px;
+  font-weight: normal;
+  color: #888;
+}

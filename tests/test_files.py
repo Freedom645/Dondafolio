@@ -1,0 +1,61 @@
+"""ファイル出力の形（docs/file-output.md の約束）。"""
+import csv
+import json
+
+import pytest
+
+from dondafolio.adapters.files import PLAYS_COLUMNS, SCORES_COLUMNS, FileOutputs, write_scores
+from dondafolio.adapters.store import Store
+from dondafolio.domain.records import Best, Music
+
+
+def payload(**play):
+    return {
+        "stamp": "20260102-030405", "time": "2026-01-02 03:04:05", "uid": None,
+        "music": {"uid": None, "id": None, "title": "曲名", "subtitle": None, "star": None},
+        "course": 2, "course_name": "むずかしい",
+        "play": {"score": 700000, "good": 200, "ok": 0, "bad": None, "combo": 120, "renda": 60,
+                 "crown": 0, **play},
+        "crown_name": "未クリア", "best_before": None, "best_after": {"score": 700000},
+        "new_best": True, "new_crown": False,
+    }
+
+
+def test_state_txt(tmp_path):
+    out = FileOutputs(tmp_path)
+    path = tmp_path / "state.txt"
+    assert path.read_text(encoding="utf-8") == "待機"
+    for state, want in (("選曲画面", "選曲画面"), (None, "選曲画面"), ("プレイ中", "プレイ中"),
+                        ("プレイ終了", "プレイ終了"), ("待機", "待機")):
+        out.write_state(state)
+        assert path.read_text(encoding="utf-8") == want
+    with pytest.raises(ValueError):
+        out.write_state("その他")
+
+
+def test_result_and_plays(tmp_path):
+    out = FileOutputs(tmp_path)
+    out.write_result(payload())
+    out.write_result(payload(score=1))
+    assert json.loads((tmp_path / "result.json").read_text(encoding="utf-8"))["play"]["score"] == 1
+    with open(tmp_path / "plays.tsv", encoding="utf-8", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    assert list(rows[0]) == PLAYS_COLUMNS
+    assert [r["score"] for r in rows] == ["700000", "1"]
+    # 0 と「読めなかった」を区別する
+    assert (rows[0]["ok"], rows[0]["bad"], rows[0]["crown"]) == ("0", "", "0")
+    assert [rows[0][k] for k in ("uid", "fast", "slow", "timing_ms")] == ["", "", "", ""]
+    assert (rows[0]["new_best"], rows[0]["best_before"], rows[0]["best_after"]) == ("1", "", "700000")
+
+
+def test_scores_tsv(tmp_path):
+    store = Store(tmp_path / "x.sqlite3")
+    store.upsert_musics([Music(1, "x", "曲名", "", 0, (1, 2, 3, 4, 0))])
+    store.upsert_bests([Best(1, 2, score=800000, crown=2, play_count=3)])
+    path = write_scores(tmp_path / "scores.tsv", store.bests())
+    store.close()
+    assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    with open(path, encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f, delimiter="\t"))
+    assert list(rows[0]) == SCORES_COLUMNS
+    assert (rows[0]["title"], rows[0]["score"], rows[0]["star"]) == ("曲名", "800000", "3")

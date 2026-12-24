@@ -1,0 +1,340 @@
+"""WebSocket サーバと、OBS ブラウザソースの静的配信。
+
+同じポートで両方をさばく。`/v1` への Upgrade だけ WebSocket として受け、
+それ以外は `dondafolio/browser_source/` 以下を返す。
+
+    ws://127.0.0.1:14516/v1              イベント配信
+    http://127.0.0.1:14516/              ブラウザソースのリンク集
+    http://127.0.0.1:14516/keycount/     打鍵数カウンタ
+    http://127.0.0.1:14516/now-playing/  現在のプレイ楽曲
+    …（一覧は入口のページ）
+
+**既定は localhost のみ。認証は持たない。**
+ただし WebSocket に同一オリジン制限は効かないので、悪意あるページを開いて
+いると、そのページから接続してプレイ履歴を読める。Origin ヘッダが無いもの
+（外部ツールの直接接続）と自ホストのものだけを通して、これを塞ぐ。
+
+asyncio で動くので、記録の同期ループとは**別スレッド**に置き、
+`broadcast()` / `stop()` を境界にする。
+"""
+from __future__ import annotations
+
+import asyncio
+import io
+import json
+import mimetypes
+import os
+import posixpath
+import socket
+import sys
+import threading
+import urllib.parse
+
+from . import netinfo
+
+DEFAULT_HOST = "127.0.0.1"
+DEFAULT_PORT = 14516
+WS_PATH = "/v1"
+
+INDEX = "index.html"
+
+# 静的ファイルではなく、その場で作って返すもの。
+# **`browser_source/` の中に同じ名前を置かないこと**（こちらが先に応える）
+ADDRESSES_PATH = "/addresses.json"      # この PC で開ける URL の一覧
+QR_PATH = "/qr.svg"                     # ?d=<URL> の QR コード
+
+
+def browser_source_root():
+    """同梱ブラウザソースの位置。PyInstaller の onefile 展開先にも追随する。"""
+    base = getattr(sys, "_MEIPASS", None)
+    if base:
+        packed = os.path.join(base, "dondafolio", "browser_source")
+        if os.path.isdir(packed):
+            return packed
+    return os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "browser_source")
+
+
+def websockets_available():
+    """websockets が入っているか。**入っていなくても記録は動く**（配信だけが使えない）。"""
+    try:
+        import websockets  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def default_origins(host, port):
+    """既定で許可する Origin。
+
+    `None` は Origin ヘッダが無い接続（CLI など、ブラウザ以外のクライアント）。
+    `"null"` は file:// から開いたページ（OBS にローカルの HTML を直接
+    読ませた場合）。
+
+    **LAN に公開したときは、この PC の LAN 側アドレスも通す。** 別 PC の
+    ブラウザは `http://192.168.x.x:14516` を Origin として送ってくるので、
+    通さないと WebSocket が繋がらない（ページだけ出て中身が更新されない）。
+    ループバック指定のままなら**従来と同じ顔ぶれ**になる。
+    """
+    names = {host, "127.0.0.1", "localhost"} | set(netinfo.hosts_for(host))
+    names.discard("")
+    names.discard("*")
+    names.discard("0.0.0.0")
+    return [None, "null"] + [f"http://{n}:{port}" for n in sorted(names)]
+
+
+# QR に載せる文字列の上限。URL を入れるだけなので、これで足りる。
+# 長いものを渡されて重い QR を作らされないための歯止めでもある
+QR_MAX = 512
+
+
+def qr_svg(data, scale=6, border=2):
+    """QR コードの SVG を返す。segno が無ければ None。
+
+    **スマホから開いてもらうために要る。** 2 PC 構成だと URL は
+    `192.168.x.x:14516` になり、手で打つのは面倒。
+
+    描くのは矩形の集まりだけで、渡された文字列は SVG の中に出てこない。
+    """
+    try:
+        import segno
+    except ImportError:
+        return None
+    if not data or len(data) > QR_MAX:
+        return None
+    buf = io.BytesIO()
+    segno.make(data, error="m").save(buf, kind="svg", scale=scale, border=border,
+                                     dark="#111", light="#fff")
+    return buf.getvalue()
+
+
+class StreamServer:
+    """別スレッドで動く WebSocket + 静的配信サーバ。
+
+    `on_message(text) -> list[dict]` に、クライアントから届いた 1 通（生の
+    文字列）に対して返すメッセージの列を返す関数を渡す。**JSON の解釈も
+    エラー応答の組み立てもそちらの仕事**（`adapters/protocol.answer`）。ここは
+    運ぶだけで、メッセージの仕様を知らない。
+    `snapshot() -> list[dict]` は接続直後に送る現在値。
+    """
+
+    def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, root=None,
+                 on_message=None, snapshot=None, origins=None, log=None):
+        self.host = host
+        self.port = port
+        self.root = os.path.abspath(root or browser_source_root())
+        self.on_message = on_message or (lambda text: [])
+        self.snapshot = snapshot or (lambda: [])
+        # port=0（番号お任せ）のときは、待ち受けが決まってから組み立て直す
+        self._auto_origins = origins is None
+        self.origins = default_origins(host, port) if origins is None else list(origins)
+        self.log = log or (lambda msg: None)
+        self._loop = None
+        self._thread = None
+        self._server = None
+        self._ready = threading.Event()
+        self._error = None
+
+    # ---------------------------------------------------------------- 起動
+
+    def start(self, timeout=10.0):
+        """サーバスレッドを起こし、待ち受けが始まるまで待つ。"""
+        if self._thread is not None:
+            raise RuntimeError("すでに起動しています")
+        self._thread = threading.Thread(target=self._run, name="dondafolio-stream",
+                                        daemon=True)
+        self._thread.start()
+        if not self._ready.wait(timeout):
+            raise RuntimeError("WebSocket サーバの起動が終わりません")
+        if self._error:
+            raise self._error
+        self.log(f"配信を開始しました  ws://{self.host}:{self.port}{WS_PATH}")
+        for url in self.urls():
+            self.log(f"  ブラウザソース  {url}")
+        if self.lan_urls():
+            self.log("  ※ LAN に公開しています。同じネットワークの誰でも"
+                     "プレイ履歴を見られます（認証はありません）")
+        return self
+
+    # ---------------------------------------------------------------- 案内
+
+    def urls(self, path="/"):
+        """この PC で開ける URL の一覧。ループバックが先頭。"""
+        return netinfo.urls(self.host, self.port, path)
+
+    def lan_urls(self, path="/"):
+        """他の PC やスマホから届く URL だけ。公開していなければ空。"""
+        return netinfo.lan_urls(self.host, self.port, path)
+
+    def addresses(self):
+        """`/addresses.json` の中身。ページから読んで案内に使う。"""
+        lan = self.lan_urls()
+        return {
+            "port": self.port,
+            "urls": self.urls(),
+            "lan_urls": lan,
+            "shared": bool(lan),
+            # QR を出せるか。segno が入っていなければ諦めて URL だけ見せる
+            "qr": qr_svg("test") is not None,
+        }
+
+    def stop(self, timeout=5.0):
+        if self._loop is None or self._thread is None:
+            return
+        self._loop.call_soon_threadsafe(self._loop.stop)
+        self._thread.join(timeout)
+        self._thread = None
+
+    def _run(self):
+        try:
+            asyncio.run(self._serve())
+        except Exception as e:  # noqa: BLE001 - 呼び出し側へ運ぶ
+            self._error = e
+        finally:
+            self._ready.set()
+
+    async def _serve(self):
+        from websockets.asyncio.server import serve
+
+        self._loop = asyncio.get_running_loop()
+        host, port, kwargs = self.host, self.port, {}
+        if port == 0:
+            # 許可する Origin に自分のポート番号が要るので、番号お任せのときは
+            # 先に自分でソケットを開いて確定させてから serve に渡す
+            sock = socket.create_server((host, 0))
+            self.port = sock.getsockname()[1]
+            host, port, kwargs = None, None, {"sock": sock}
+        if self._auto_origins:
+            self.origins = default_origins(self.host, self.port)
+
+        async with serve(self._handle, host, port,
+                         origins=self.origins,
+                         process_request=self._http,
+                         ping_interval=20, ping_timeout=20, **kwargs) as server:
+            self._server = server
+            self._ready.set()
+            await asyncio.Future()   # stop() がループを止めるまで待つ
+
+    # ---------------------------------------------------------------- 配信
+
+    def broadcast(self, message):
+        """全クライアントへ 1 通送る。別のスレッドから呼ぶ。
+
+        送信の完了は待たない。遅いクライアントで常駐ループを詰まらせないため。
+        """
+        loop, server = self._loop, self._server
+        if loop is None or server is None:
+            return
+        text = json.dumps(message, ensure_ascii=False)
+        try:
+            loop.call_soon_threadsafe(self._send_all, text)
+        except RuntimeError:
+            pass    # すでに停止している
+
+    def _send_all(self, text):
+        from websockets.asyncio.server import broadcast
+
+        if self._server is not None:
+            broadcast(self._server.connections, text)
+
+    # ---------------------------------------------------------------- 接続
+
+    async def _handle(self, conn):
+        if conn.request.path.split("?")[0] != WS_PATH:
+            await conn.close(1008, "unknown path")
+            return
+        for msg in self.snapshot():
+            await conn.send(json.dumps(msg, ensure_ascii=False))
+        async for raw in conn:
+            for out in self._answer(raw):
+                await conn.send(json.dumps(out, ensure_ascii=False))
+
+    def _answer(self, raw):
+        try:
+            return self.on_message(raw)
+        except Exception as e:  # noqa: BLE001 - 1 通の失敗で接続を切らない
+            self.log(f"要求の処理に失敗しました: {e}")
+            return []
+
+    # ------------------------------------------------------------ 静的配信
+
+    def _http(self, conn, request):
+        """WebSocket 以外の要求をさばく。None を返すと Upgrade に進む。"""
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+
+        path, _, query = request.path.partition("?")
+        if path == WS_PATH:
+            return None
+        if path == ADDRESSES_PATH:
+            return _json(Response, Headers, self.addresses())
+        if path == QR_PATH:
+            data = urllib.parse.parse_qs(query).get("d", [""])[0]
+            svg = qr_svg(data)
+            if svg is None:
+                return _text(Response, Headers, 404, "Not Found",
+                             "QR コードを作れません")
+            return Response(200, "OK", Headers({
+                "Content-Type": "image/svg+xml; charset=utf-8",
+                "Content-Length": str(len(svg)),
+                "Cache-Control": "no-store",
+            }), svg)
+
+        local = self._resolve(path)
+        if local is None:
+            return _text(Response, Headers, 404, "Not Found", "見つかりません")
+        if local == REDIRECT:
+            return Response(301, "Moved Permanently",
+                            Headers({"Location": path + "/", "Content-Length": "0"}),
+                            b"")
+        try:
+            with open(local, "rb") as f:
+                body = f.read()
+        except OSError:
+            return _text(Response, Headers, 404, "Not Found", "見つかりません")
+        ctype = mimetypes.guess_type(local)[0] or "application/octet-stream"
+        if ctype.startswith("text/") or ctype in ("application/javascript",
+                                                  "application/json"):
+            ctype += "; charset=utf-8"
+        return Response(200, "OK", Headers({
+            "Content-Type": ctype,
+            "Content-Length": str(len(body)),
+            "Cache-Control": "no-store",
+        }), body)
+
+    def _resolve(self, path):
+        """URL パスを `browser_source/` 以下の実ファイルに落とす。
+
+        ディレクトリを指していて末尾がスラッシュでなければ `REDIRECT` を返す。
+        親ディレクトリ指定は正規化のあとに落とすので、配信元の外には出ない。
+        """
+        clean = posixpath.normpath(posixpath.join("/", path))
+        parts = [p for p in clean.split("/") if p and p != ".."]
+        local = os.path.join(self.root, *parts)
+        if os.path.isdir(local):
+            if not path.endswith("/"):
+                return REDIRECT
+            local = os.path.join(local, INDEX)
+        if not os.path.isfile(local):
+            return None
+        return local
+
+
+REDIRECT = object()
+
+
+def _text(Response, Headers, code, reason, body):
+    data = body.encode("utf-8")
+    return Response(code, reason, Headers({
+        "Content-Type": "text/plain; charset=utf-8",
+        "Content-Length": str(len(data)),
+    }), data)
+
+
+def _json(Response, Headers, payload):
+    data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+    return Response(200, "OK", Headers({
+        "Content-Type": "application/json; charset=utf-8",
+        "Content-Length": str(len(data)),
+        "Cache-Control": "no-store",
+    }), data)

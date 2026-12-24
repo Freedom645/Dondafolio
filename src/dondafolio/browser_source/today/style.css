@@ -1,0 +1,31 @@
+/* /today/ — 本日の成果 */
+.df-today {
+  width: 720px;
+}
+
+.df-today-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  color: #aaa;
+  margin-bottom: 6px;
+}
+
+.df-today-filter {
+  color: #f2c94c;
+}
+
+/* 曲名は伸ばして、ほかは中身なりに詰める */
+.df-today table.df-table td[data-df="title"] {
+  max-width: 260px;
+}
+
+.df-today table.df-table td[data-df="time"] {
+  color: #aaa;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-today table.df-table td[data-df="course"] {
+  font-size: 12px;
+}

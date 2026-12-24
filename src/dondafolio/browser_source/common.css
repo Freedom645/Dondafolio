@@ -1,0 +1,207 @@
+/* Dondafolio ブラウザソース共通スタイル。
+ * OBS のブラウザソースに載せる前提なので、背景は透過にしておく。
+ * 上書きは各ソースの style.css か ?theme=... で。
+ */
+html, body {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: #fff;
+  font-family: "Yu Gothic UI", "Meiryo", sans-serif;
+}
+
+.df-panel {
+  background: rgba(0, 0, 0, 0.55);
+  border-radius: 8px;
+  padding: 10px 14px;
+  box-sizing: border-box;
+}
+
+.df-status {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #aaa;
+}
+
+.df-num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 判定色。良=橙 可=白 不可=青 連打=黄。
+ * 良と連打はどちらも暖色なので、明るさを離して見分けられるようにしてある。
+ * 公式の配色を写したものではない。
+ */
+.df-good  { color: #ff9a2e; }
+.df-ok    { color: #f2f2f2; }
+.df-bad   { color: #6aa8ff; }
+.df-renda { color: #ffe14d; }
+
+/* 難易度色。かんたん=橙 ふつう=黄緑 むずかしい=水色 おに=桃 おに(裏)=紫。
+ * クラス名は common.js の courseClass() が付ける（0〜4 の並び）。
+ */
+.df-course        { font-weight: bold; }
+.df-course-easy   { color: #ff8a3d; }
+.df-course-normal { color: #8ed14b; }
+.df-course-hard   { color: #3fb6d9; }
+.df-course-oni    { color: #ff4fa0; }
+.df-course-ura    { color: #a678ff; }
+
+table.df-table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 14px;
+}
+
+table.df-table th {
+  text-align: left;
+  font-weight: normal;
+  color: #aaa;
+  font-size: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.25);
+  padding: 2px 6px 4px 0;
+}
+
+table.df-table td {
+  padding: 3px 6px 3px 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 数字の列は**見出しも値と同じ側にそろえる**（見出しと数字が離れないように）。 */
+table.df-table th.df-num,
+table.df-table td.df-num {
+  text-align: right;
+}
+
+/* -------------------------------------------------- 王冠
+ * CSS だけで描く（画像は同梱しない）。台形の上に山が 3 つの形を clip-path で切り、
+ * 左上の光沢で金属らしく見せる。色は値ごと:
+ *   failed  未クリア（王冠なし）。輪郭だけの暗い王冠にして「遊んだが落ちた」を示す
+ *   clear   クリア = 銀
+ *   fc      フルコンボ = 金
+ *   dfc     ドンダフルコンボ = 虹
+ * クラス名は common.js の crownClass() が付ける。
+ */
+.df-crown {
+  display: inline-block;
+  width: 16px;
+  height: 13px;
+  vertical-align: -2px;
+  clip-path: polygon(0 100%, 0 28%, 25% 58%, 50% 8%, 75% 58%, 100% 28%, 100% 100%);
+  background:
+    radial-gradient(circle at 30% 30%,
+                    rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0) 60%),
+    var(--df-crown-color, #888);
+}
+
+.df-crown-failed { --df-crown-color: #4a4a4a; opacity: 0.8; }
+.df-crown-clear  { --df-crown-color: #d6dbe0; }
+.df-crown-fc     { --df-crown-color: #f2c94c; }
+.df-crown-dfc {
+  background:
+    radial-gradient(circle at 30% 30%,
+                    rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0) 60%),
+    linear-gradient(90deg, #ff5f6d, #ffc371, #f8f36a, #6ee7a8, #5ab8ff, #b07cff);
+}
+
+/* 自己ベスト更新。**色では示さない。** 難易度にも判定にも使っていない白地のバッジ。 */
+.df-new {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #fff;
+  color: #111;
+  font-size: 10px;
+  font-weight: bold;
+  line-height: 15px;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}
+
+/* 王冠更新。形は .df-new にそろえて色だけ変える（金の王冠の色）。 */
+.df-new-crown {
+  background: #f2c94c;
+  color: #111;
+}
+
+/* スコアの伸び。プラスだけを出す前提なので 1 色でよい。 */
+.df-gain {
+  color: #7ddb9a;
+  font-size: 12px;
+}
+
+/* -------------------------------------------------- 集計タイル
+ * 「プレー数」「打鍵数」のような見出し + 数字の組を並べる。
+ */
+.df-tiles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-bottom: 8px;
+}
+
+.df-tile {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.df-tile .lbl {
+  font-size: 11px;
+  color: #aaa;
+  letter-spacing: 0.04em;
+}
+
+.df-tile .val {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-tile .val .unit {
+  font-size: 12px;
+  color: #aaa;
+  margin-left: 2px;
+}
+
+/* -------------------------------------------------- 判定の積み上げ棒
+ * 打鍵数カウンタのプレイごとの内訳と、1 日の統計の日別グラフが共用する。
+ * 色は上の判定色をそのまま使う。
+ */
+.df-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.df-bar-seg { height: 100%; }
+
+.df-bar-good  { background: #ff9a2e; }
+.df-bar-ok    { background: #f2f2f2; }
+.df-bar-bad   { background: #6aa8ff; }
+.df-bar-renda { background: #ffe14d; }
+
+/* 棒 1 本ぶんの行。左に見出し、右に値、あいだが棒。 */
+.df-bar-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 8px;
+  margin: 3px 0;
+  font-size: 12px;
+}
+
+.df-bar-row .lbl { color: #ccc; }
+.df-bar-row .val { color: #fff; font-variant-numeric: tabular-nums; }
+
+/* 値が無い日・プレイ。棒は残して薄くする（横軸を欠かさないため） */
+.df-bar-row.df-empty .lbl,
+.df-bar-row.df-empty .val { color: #666; }
+
+[data-df="empty-row"] {
+  color: #888;
+  padding-top: 6px;
+}

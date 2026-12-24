@@ -1,0 +1,112 @@
+/* /scores/ — 自己ベスト一覧（スマホ向け）
+ *
+ * **ここだけは OBS ではなくスマホのブラウザで開く前提。** ほかのソースは
+ * 背景を透過にして配信に重ねるが、こちらは普通のページとして読める
+ * ようにする（common.css の透過を上書きする）。
+ */
+html, body {
+  background: #1a1a1a;
+}
+
+.df-scores {
+  width: 640px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  box-sizing: border-box;
+}
+
+.df-scores-controls {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #1a1a1a;
+  padding: 8px 0 6px;
+}
+
+.df-search {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;          /* iOS が 16px 未満だと拡大するので下げない */
+  padding: 8px 10px;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #262626;
+  color: #fff;
+}
+
+.df-filters {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.df-filters select {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 14px;
+  padding: 6px 4px;
+  border: 1px solid #444;
+  border-radius: 6px;
+  background: #262626;
+  color: #fff;
+}
+
+.df-scores-count {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: #aaa;
+}
+
+/* 指で押せる高さにする。配信用の表より行を広く取る */
+.df-scores table.df-table td {
+  padding: 7px 6px 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.df-scores table.df-table td[data-df="title"] {
+  max-width: 240px;
+}
+
+.df-scores table.df-table td[data-df="course"] {
+  font-size: 12px;
+}
+
+/* 副題。曲名の下に小さく添える */
+.df-scores-subtitle {
+  display: block;
+  font-size: 11px;
+  color: #999;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* まだ遊んでいない譜面は沈める。並びからは外さない（何が残っているか見たいため） */
+.df-scores [data-df-played="false"] td[data-df="title"],
+.df-scores [data-df-played="false"] td[data-df="score"] {
+  color: #777;
+}
+
+.df-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #333;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.df-more:hover { background: #3d3d3d; }
+
+@media (max-width: 480px) {
+  .df-scores { padding: 8px; }
+  .df-scores table.df-table { font-size: 13px; }
+  .df-scores table.df-table td[data-df="title"] { max-width: 150px; }
+}

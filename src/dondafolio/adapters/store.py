@@ -1,0 +1,427 @@
+"""自己ベストとプレイ履歴の SQLite。
+
+    music         曲の一覧。足す・上書きするだけで**消さない**（履歴の曲名が引けなくなるため）
+    best          自己ベスト。リザルトのたびに更新する
+    play          リザルト 1 件。**消さない**
+    play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
+
+**リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
+残さないと、そのプレイの打鍵数が日次から落ちる。日次の打鍵数は `play_session` の合計で出す。
+
+記録のスレッドが書き、WebSocket サーバのスレッドが読むので、1 本の接続をロックで守る。
+"""
+from __future__ import annotations
+
+import datetime
+import os
+import sqlite3
+import threading
+import time
+
+from ..domain import keycount
+from ..domain.records import Best, Music, course_name, crown_name
+from ..domain.timefmt import now_iso, parse_local, to_iso
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS music (
+    uid INTEGER PRIMARY KEY,
+    id TEXT, title TEXT, subtitle TEXT, genre INTEGER,
+    star0 INTEGER, star1 INTEGER, star2 INTEGER, star3 INTEGER, star4 INTEGER
+);
+CREATE TABLE IF NOT EXISTS best (
+    uid INTEGER, course INTEGER,
+    score INTEGER, good INTEGER, ok INTEGER, bad INTEGER,
+    combo INTEGER, renda INTEGER, crown INTEGER, play_count INTEGER,
+    updated_at TEXT,
+    PRIMARY KEY (uid, course)
+);
+CREATE TABLE IF NOT EXISTS play (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    stamp TEXT, played_at TEXT,
+    uid INTEGER, course INTEGER, title TEXT,
+    score INTEGER, good INTEGER, ok INTEGER, bad INTEGER,
+    combo INTEGER, renda INTEGER, crown INTEGER,
+    best_before INTEGER, best_after INTEGER,
+    new_best INTEGER, new_crown INTEGER, first_play INTEGER,
+    shot TEXT,
+    business_date TEXT,      -- プレイ日（AM6:00 境界）
+    session_id INTEGER,      -- play_session への紐付け
+    star INTEGER
+);
+CREATE INDEX IF NOT EXISTS play_uid ON play(uid, course);
+CREATE INDEX IF NOT EXISTS play_day ON play(business_date);
+CREATE INDEX IF NOT EXISTS play_session_id ON play(session_id);
+
+-- プレイ 1 回。「プレイ中」に入った時点で作り、リザルトで閉じる
+CREATE TABLE IF NOT EXISTS play_session (
+    session_id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    started_at     TEXT    NOT NULL,   -- ISO 8601 + offset
+    ended_at       TEXT,               -- NULL なら未終了
+    business_date  TEXT    NOT NULL,   -- YYYY-MM-DD（AM6:00 境界）
+    status         TEXT    NOT NULL,   -- playing / done / abandoned
+    -- 選曲画面で選んでいた譜面。**暫定値**で、確定はリザルト（play）のほう
+    uid            INTEGER,
+    course         INTEGER,
+    -- そのセッションで数えた打鍵。**リザルトが出なくても残る**
+    good           INTEGER NOT NULL DEFAULT 0,
+    ok             INTEGER NOT NULL DEFAULT 0,
+    bad            INTEGER NOT NULL DEFAULT 0,
+    renda          INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS session_day ON play_session (business_date);
+"""
+
+STATUS_PLAYING = "playing"
+STATUS_DONE = "done"
+STATUS_ABANDONED = "abandoned"
+
+STAR_OF_COURSE = ("CASE {c} WHEN 0 THEN m.star0 WHEN 1 THEN m.star1 WHEN 2 THEN m.star2"
+                  " WHEN 3 THEN m.star3 WHEN 4 THEN m.star4 END")
+
+
+def _business_date_of(played_at):
+    dt = parse_local(played_at)
+    return keycount.business_date(dt) if dt else None
+
+
+class Store:
+
+    def __init__(self, path):
+        self.path = path
+        parent = os.path.dirname(os.path.abspath(path))
+        os.makedirs(parent, exist_ok=True)
+        self.lock = threading.Lock()
+        self.db = sqlite3.connect(path, check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.executescript(SCHEMA)
+        self.db.commit()
+
+    def close(self):
+        with self.lock:
+            self.db.close()
+
+    # ---- 書く ----
+
+    def record(self, payload):
+        """リザルト 1 件を履歴に足し、自己ベストがあれば更新する。履歴の番号を返す。"""
+        play_id = self.add_play(payload)
+        if payload.get("best_after"):
+            self.upsert_bests([Best(**payload["best_after"])])
+        return play_id
+
+    def upsert_musics(self, musics):
+        with self.lock, self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO music VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [(m.uid, m.id, m.title, m.subtitle, m.genre, *m.stars[:5]) for m in musics])
+
+    def upsert_bests(self, bests):
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        with self.lock, self.db:
+            self.db.executemany(
+                "INSERT OR REPLACE INTO best VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                [(b.uid, b.course, b.score, b.good, b.ok, b.bad, b.combo, b.renda,
+                  b.crown, b.play_count, now) for b in bests])
+
+    def add_play(self, payload):
+        play = payload.get("play") or {}
+        music = payload.get("music") or {}
+        before = payload.get("best_before") or {}
+        after = payload.get("best_after") or {}
+        played_at = payload.get("time") or time.strftime("%Y-%m-%d %H:%M:%S")
+        row = {
+            "stamp": payload["stamp"], "played_at": played_at,
+            "uid": payload["uid"], "course": payload["course"], "title": music.get("title"),
+            **{k: play.get(k) for k in ("score", "good", "ok", "bad", "combo", "renda", "crown")},
+            "best_before": before.get("score"), "best_after": after.get("score"),
+            "new_best": int(bool(payload.get("new_best"))),
+            "new_crown": int(bool(payload.get("new_crown"))),
+            "first_play": int(bool(payload.get("first_play"))),
+            "business_date": _business_date_of(played_at), "star": music.get("star"),
+        }
+        with self.lock, self.db:
+            cur = self.db.execute(
+                f"INSERT INTO play ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                tuple(row.values()))
+            return cur.lastrowid
+
+    def set_shot(self, play_id, path):
+        with self.lock, self.db:
+            self.db.execute("UPDATE play SET shot=? WHERE id=?", (path, play_id))
+
+    def link_session(self, play_id, session_id):
+        """リザルトの行をセッションに結び付ける。"""
+        if not play_id or not session_id:
+            return
+        with self.lock, self.db:
+            self.db.execute("UPDATE play SET session_id=? WHERE id=?", (session_id, play_id))
+
+    # ---- セッション ----
+
+    def abandon_open_sessions(self):
+        """開きっぱなしのセッションを閉じる。件数を返す。
+
+        ツールを止めた・落ちた場合に `playing` のまま残る。次の起動で畳む。
+        """
+        with self.lock, self.db:
+            cur = self.db.execute(
+                "UPDATE play_session SET status=?, ended_at=COALESCE(ended_at, ?) "
+                "WHERE status=?", (STATUS_ABANDONED, now_iso(), STATUS_PLAYING))
+            return cur.rowcount
+
+    def start_session(self, business_date, music=None, started_at=None):
+        """プレイが始まった。セッション id を返す。
+
+        `music` は選曲画面で選んでいた譜面（暫定値。`uid` / `course` を見る）。
+        """
+        m = music or {}
+        with self.lock, self.db:
+            cur = self.db.execute(
+                "INSERT INTO play_session (started_at, business_date, status, uid, course)"
+                " VALUES (?,?,?,?,?)",
+                (started_at or now_iso(), business_date, STATUS_PLAYING,
+                 m.get("uid"), m.get("course")))
+            return cur.lastrowid
+
+    def finish_session(self, session_id, judge=None, status=STATUS_DONE, ended_at=None):
+        """セッションを閉じ、そのプレイの打鍵数を書き込む。"""
+        if not session_id:
+            return
+        j = keycount.from_judge(judge)
+        with self.lock, self.db:
+            self.db.execute(
+                "UPDATE play_session SET status=?, ended_at=?, good=?, ok=?, bad=?, renda=?"
+                " WHERE session_id=?",
+                (status, ended_at or now_iso(), j["good"], j["ok"], j["bad"], j["renda"],
+                 session_id))
+
+    def sessions(self, limit=10):
+        """セッションを新しい順に。未完了のものも含む。"""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT s.*, m.title AS title, " + STAR_OF_COURSE.format(c="s.course") +
+                " AS star FROM play_session s LEFT JOIN music m ON m.uid = s.uid"
+                " ORDER BY s.session_id DESC LIMIT ?", (limit,)).fetchall()
+        return [_session(r) for r in rows]
+
+    # ---- 読む ----
+
+    def bests(self):
+        """自己ベスト一覧（曲名つき）。GUI と TSV 出力が使う。"""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT b.*, m.title, m.subtitle, m.genre,"
+                " CASE b.course WHEN 0 THEN m.star0 WHEN 1 THEN m.star1 WHEN 2 THEN m.star2"
+                " WHEN 3 THEN m.star3 ELSE m.star4 END AS star"
+                " FROM best b LEFT JOIN music m ON m.uid = b.uid"
+                " ORDER BY m.title, b.course").fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["course_name"] = course_name(d["course"])
+            d["crown_name"] = crown_name(d["crown"])
+            out.append(d)
+        return out
+
+    def tables(self):
+        """domain の形で返す: `(list[Music], {(uid, course): Best})`。`/scores/` の材料。"""
+        with self.lock:
+            ms = self.db.execute("SELECT * FROM music").fetchall()
+            bs = self.db.execute("SELECT * FROM best").fetchall()
+        musics = [Music(r["uid"], r["id"] or "", r["title"] or "", r["subtitle"] or "",
+                        r["genre"] if r["genre"] is not None else -1,
+                        tuple(r[f"star{i}"] or 0 for i in range(5))) for r in ms]
+        records = {}
+        for r in bs:
+            b = Best(r["uid"], r["course"], r["score"] or 0, r["good"] or 0, r["ok"] or 0,
+                     r["bad"] or 0, r["combo"] or 0, r["renda"] or 0,
+                     r["crown"] if r["crown"] is not None else -1, r["play_count"] or 0)
+            records[(b.uid, b.course)] = b
+        return musics, records
+
+    def plays(self, limit=500):
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT * FROM play ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["course_name"] = course_name(d["course"])
+            d["crown_name"] = crown_name(d["crown"]) if d["crown"] is not None else ""
+            out.append(d)
+        return out
+
+    def counts(self):
+        with self.lock:
+            m = self.db.execute("SELECT COUNT(*) FROM music").fetchone()[0]
+            b = self.db.execute("SELECT COUNT(*) FROM best").fetchone()[0]
+            p = self.db.execute("SELECT COUNT(*) FROM play").fetchone()[0]
+        return m, b, p
+
+    # ---- 読む（WebSocket サーバのスレッドから呼ばれる） ----
+
+    ENTRY_SELECT = (
+        "SELECT p.*, m.id AS music_id, m.title AS music_title, m.subtitle AS subtitle,"
+        " m.genre AS genre, COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") +
+        ") AS chart_star,"
+        " s.started_at AS session_started_at"
+        " FROM play p LEFT JOIN music m ON m.uid = p.uid"
+        " LEFT JOIN play_session s ON s.session_id = p.session_id ")
+
+    def _query(self, where, args):
+        with self.lock:
+            return [_entry(r) for r in self.db.execute(self.ENTRY_SELECT + where, args)]
+
+    def history(self, uid, course, limit=10):
+        """指定した譜面の過去リザルトを新しい順に。"""
+        return self._query("WHERE p.uid=? AND p.course=? ORDER BY p.id DESC LIMIT ?",
+                           (uid, course, limit))
+
+    def recent(self, limit=10):
+        """全譜面の直近リザルトを新しい順に。"""
+        return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
+
+    def day_results(self, date):
+        """その日のリザルトを**古い順**に。
+
+        新しい順の `recent()` と向きが逆なのは、1 日ぶんを頭から読む用途
+        （本日の成果・1 日の統計）だから。件数は 1 日ぶんなので上限を置かない。
+        """
+        return self._query("WHERE p.business_date=? ORDER BY p.id ASC", (date,))
+
+    def day_sessions(self, date):
+        """その日のセッションを古い順に。**中断したプレイも含む。**
+
+        まだ演奏中のもの（`playing`）は打鍵数が 0 のままなので外す。
+        """
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT s.*, m.title AS title, " + STAR_OF_COURSE.format(c="s.course") +
+                " AS star, (SELECT p.id FROM play p WHERE p.session_id = s.session_id"
+                "           ORDER BY p.id DESC LIMIT 1) AS result_id"
+                " FROM play_session s LEFT JOIN music m ON m.uid = s.uid"
+                " WHERE s.business_date=? AND s.status != ?"
+                " ORDER BY s.session_id ASC", (date, STATUS_PLAYING)).fetchall()
+        out = []
+        for r in rows:
+            e = _session(r)
+            e["result_id"] = r["result_id"]
+            out.append(e)
+        return out
+
+    def judge_by_date(self, dates):
+        """指定した日付それぞれの打鍵数とプレイ数。**在る日だけ**返す。"""
+        dates = list(dates)
+        if not dates:
+            return {}
+        marks = ", ".join("?" * len(dates))
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT business_date, COUNT(*) AS plays,"
+                " COALESCE(SUM(good), 0) AS good, COALESCE(SUM(ok), 0) AS ok,"
+                " COALESCE(SUM(bad), 0) AS bad, COALESCE(SUM(renda), 0) AS renda"
+                " FROM play_session"
+                f" WHERE business_date IN ({marks}) AND status != ?"
+                " GROUP BY business_date", (*dates, STATUS_PLAYING)).fetchall()
+        return {r["business_date"]: {"plays": r["plays"],
+                                     "judge": keycount.from_judge(dict(r))}
+                for r in rows}
+
+    def daily_judge(self, date):
+        """その日の確定分の判定数合計。
+
+        **`play_session` から出す。** `play` から出すと、リザルトに至らなかった
+        プレイの打鍵が落ちる。
+        """
+        with self.lock:
+            r = self.db.execute(
+                "SELECT COALESCE(SUM(good), 0) AS good, COALESCE(SUM(ok), 0) AS ok,"
+                " COALESCE(SUM(bad), 0) AS bad, COALESCE(SUM(renda), 0) AS renda"
+                " FROM play_session WHERE business_date=? AND status != ?",
+                (date, STATUS_PLAYING)).fetchone()
+        return keycount.from_judge(dict(r))
+
+
+def _duration(started, ended):
+    """秒。片方でも無ければ None。"""
+    if not started or not ended:
+        return None
+    try:
+        a = datetime.datetime.fromisoformat(started)
+        b = datetime.datetime.fromisoformat(ended)
+    except ValueError:
+        return None
+    return round((b - a).total_seconds(), 1)
+
+
+def _session(row):
+    keys = row.keys()
+    course = row["course"]
+    return {
+        "session_id": row["session_id"],
+        "started_at": row["started_at"],
+        "ended_at": row["ended_at"],
+        "duration_sec": _duration(row["started_at"], row["ended_at"]),
+        "business_date": row["business_date"],
+        "status": row["status"],
+        "music": None if row["uid"] is None else {
+            "uid": row["uid"],
+            "title": row["title"] if "title" in keys else None,
+            "course": course,
+            "course_name": course_name(course) if course is not None else None,
+            "star": row["star"] if "star" in keys else None,
+        },
+        "judge": keycount.from_judge(dict(row)),
+    }
+
+
+def _entry(row):
+    """1 行を WebSocket の payload 形に開く。キー名は `result.json` に合わせる。"""
+    course = row["course"]
+    when = to_iso(row["played_at"])
+    started = row["session_started_at"]
+    has_play = row["score"] is not None
+    crown = row["crown"]
+    play = None
+    if has_play:
+        play = {k: row[k] for k in ("score", "good", "ok", "bad", "combo", "renda", "crown")}
+    return {
+        "id": row["id"],
+        "session_id": row["session_id"],
+        "stamp": row["stamp"],
+        "time": when,
+        "time_iso": when,
+        "started_at": started,
+        "duration_sec": _duration(started, when),
+        "business_date": row["business_date"],
+        "uid": row["uid"],
+        "course": course,
+        "course_name": course_name(course),
+        "music": {
+            "uid": row["uid"],
+            "id": row["music_id"],
+            "title": row["title"] or row["music_title"],
+            "subtitle": row["subtitle"],
+            "genre": row["genre"],
+            "course": course,
+            "course_name": course_name(course),
+            "star": row["chart_star"],
+        },
+        "play": play,
+        "score": row["score"],
+        "crown": crown,
+        "crown_name": crown_name(crown) if crown is not None else None,
+        # クリアしたか。**このプレイの王冠**で決める。プレイが読めなかったら None
+        "cleared": None if crown is None else crown >= 2,
+        # 1 つでも読めなかったら None（0 と区別する）
+        "judge": (None if any(row[k] is None for k in keycount.KEYS)
+                  else keycount.from_judge(dict(row))),
+        "best_before": None if row["best_before"] is None else {"score": row["best_before"]},
+        "best_after": None if row["best_after"] is None else {"score": row["best_after"]},
+        "new_best": bool(row["new_best"]),
+        "new_crown": bool(row["new_crown"]),
+        "first_play": bool(row["first_play"]),
+        "score_delta": ((row["best_after"] or 0) - (row["best_before"] or 0)
+                        if row["new_best"] else 0),
+        "has_shot": bool(row["shot"]),
+    }

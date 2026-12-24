@@ -1,0 +1,22 @@
+/* /input/ — キー入力の表示 */
+.df-input {
+  padding: 0;
+  margin: 0;
+}
+
+/* 既定の大きさ。?w= / ?h= を付けると app.js が上書きする */
+.df-input canvas {
+  display: block;
+  width: 640px;
+  height: 140px;
+}
+
+/* 接続状態は小さく。配信に載せるときは ?status=0 で消せる */
+.df-input .df-status {
+  margin: 2px 0 0 4px;
+  font-size: 11px;
+}
+
+.df-input.df-no-status .df-status {
+  display: none;
+}

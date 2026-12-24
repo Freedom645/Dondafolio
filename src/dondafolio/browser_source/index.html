@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dondafolio - 配信支援ブラウザソース</title>
+  <style>
+    body {
+      font-family: "Yu Gothic UI", "Meiryo", sans-serif;
+      background: #1a1a1a;
+      color: #fff;
+      padding: 24px;
+      max-width: 720px;
+      margin: 0 auto;
+      line-height: 1.6;
+    }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    p.subtitle { color: #aaa; margin-top: 0; }
+    ul { padding-left: 1.2em; }
+    li { margin: 12px 0; }
+    a { color: #66ccff; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .desc { color: #ccc; font-size: 13px; margin-left: 8px; }
+    .note { color: #999; font-size: 13px; border-top: 1px solid #333;
+            margin-top: 24px; padding-top: 12px; }
+    code { background: #262626; padding: 1px 4px; border-radius: 3px; }
+
+    /* 他の PC / スマホから開くための案内 */
+    .share { border-top: 1px solid #333; margin-top: 24px; padding-top: 16px; }
+    .share h2 { font-size: 15px; margin: 0 0 8px; }
+    .share-body { display: flex; gap: 16px; align-items: flex-start;
+                  flex-wrap: wrap; }
+    .share-qr { background: #fff; padding: 6px; border-radius: 6px;
+                line-height: 0; }
+    .share-qr img { width: 148px; height: 148px; }
+    .urls { list-style: none; padding: 0; margin: 0; }
+    .urls li { margin: 0 0 8px; }
+    .urls button { font: inherit; font-size: 12px; margin-left: 8px;
+                   background: #333; color: #ddd; border: 1px solid #555;
+                   border-radius: 4px; padding: 1px 8px; cursor: pointer; }
+    .urls button:hover { background: #444; }
+    .warn { color: #e8b84b; font-size: 13px; margin: 8px 0 0; }
+    .local-only { color: #999; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <h1>Dondafolio 配信支援ブラウザソース</h1>
+  <p class="subtitle">
+    OBS の「ブラウザソース」に以下のいずれかの URL を設定してください。
+    それぞれ独立したソースとしてシーンに追加できます。
+  </p>
+  <ul>
+    <li>
+      <a href="./keycount/">/keycount/</a>
+      <span class="desc">打鍵数カウンタ（良 / 可 / 不可 / 連打と合計。プレイごとの内訳つき）</span>
+    </li>
+    <li>
+      <a href="./input/">/input/</a>
+      <span class="desc">キー入力（ドン / カッ）を太鼓と流れる音符で表示</span>
+    </li>
+    <li>
+      <a href="./now-playing/">/now-playing/</a>
+      <span class="desc">現在のプレイ楽曲（曲名 / 難易度 / ★）</span>
+    </li>
+    <li>
+      <a href="./song-history/">/song-history/</a>
+      <span class="desc">選曲中の譜面の自己ベストと過去のプレイ</span>
+    </li>
+    <li>
+      <a href="./recent/">/recent/</a>
+      <span class="desc">直近のプレイ履歴 10 件</span>
+    </li>
+    <li>
+      <a href="./today/">/today/</a>
+      <span class="desc">本日の成果（更新したものだけにするなら
+        <code>?filter=updated</code>）</span>
+    </li>
+    <li>
+      <a href="./today-stats/">/today-stats/</a>
+      <span class="desc">1 日の統計（★別・日別の打鍵数。
+        <code>?days=14</code> / 選曲画面だけに出すなら
+        <code>?auto=select</code>）</span>
+    </li>
+    <li>
+      <a href="./scores/">/scores/</a>
+      <span class="desc"><strong>スマホ用の自己ベスト一覧。</strong>
+        OBS ではなくスマホのブラウザで開くページ（全譜面が並ぶ）</span>
+    </li>
+    <li>
+      <a href="./log/">/log/</a>
+      <span class="desc"><strong>ツールのログと今の状態。</strong>
+        スマホや別 PC から様子を見るためのページ</span>
+    </li>
+  </ul>
+  <section class="share" id="share" hidden>
+    <h2>他の PC・スマホから開く</h2>
+    <div class="share-body">
+      <div class="share-qr" id="qr-box" hidden><img id="qr" alt="この URL の QR コード"></div>
+      <div>
+        <ul class="urls" id="urls"></ul>
+        <p class="warn" id="warn" hidden>
+          LAN に公開しています。<strong>同じネットワークにいる人なら誰でも</strong>
+          プレイ履歴を見られます（認証はありません）。
+        </p>
+        <p class="local-only" id="local-only" hidden>
+          いまは この PC からだけ開けます。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <p class="note">
+    打鍵数は配信支援を使っているあいだのプレイだけを数えます。<br>
+    このページも含めて、Dondafolio は<strong>インターネットに出ません</strong>
+    （この PC か、公開したときの LAN の中だけ）。<br>
+    見た目を差し替えるときは <code>?theme=&lt;CSS の URL&gt;</code> を付けてください。
+  </p>
+
+  <script>
+    // サーバに「この PC で開ける URL」を聞いて案内を作る。
+    // **ページを開いた側の住所は使わない。** localhost で開いていても、
+    // 別 PC に貼るべき LAN の住所を出したいため。
+    (async () => {
+      let info;
+      try {
+        const res = await fetch("/addresses.json", { cache: "no-store" });
+        info = await res.json();
+      } catch (e) {
+        return;
+      }
+      const share = document.getElementById("share");
+      const list = document.getElementById("urls");
+      const shown = info.lan_urls.length ? info.lan_urls : info.urls;
+
+      for (const url of shown) {
+        const li = document.createElement("li");
+        const a = document.createElement("a");
+        a.href = url;
+        a.textContent = url;
+        li.append(a);
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.textContent = "コピー";
+        btn.addEventListener("click", async () => {
+          try {
+            await navigator.clipboard.writeText(url);
+            btn.textContent = "コピーしました";
+          } catch (e) {
+            btn.textContent = "コピーできません";
+          }
+          setTimeout(() => { btn.textContent = "コピー"; }, 1500);
+        });
+        li.append(btn);
+        list.append(li);
+      }
+
+      if (info.lan_urls.length && info.qr) {
+        // スマホで読み取るのは LAN の住所。127.0.0.1 の QR を出しても届かない
+        document.getElementById("qr").src =
+          "/qr.svg?d=" + encodeURIComponent(info.lan_urls[0]);
+        document.getElementById("qr-box").hidden = false;
+      }
+      document.getElementById("warn").hidden = !info.shared;
+      document.getElementById("local-only").hidden = info.shared;
+      share.hidden = false;
+    })();
+  </script>
+</body>
+</html>

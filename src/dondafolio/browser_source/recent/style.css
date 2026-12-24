@@ -1,0 +1,14 @@
+/* /recent/ — 直近のプレイ履歴 10 件 */
+.df-recent {
+  margin: 12px;
+  width: 600px;
+}
+
+.df-recent td[data-df="title"] {
+  max-width: 260px;
+}
+
+.df-recent td[data-df="course"] {
+  font-size: 12px;
+  letter-spacing: 0.05em;
+}

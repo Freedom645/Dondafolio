@@ -1,0 +1,67 @@
+/* /keycount/ — 打鍵数カウンタ */
+.df-keycount {
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.df-counter {
+  width: 260px;
+}
+
+/* プレイごとの内訳が出るときだけ広げる（app.js がクラスを付ける） */
+.df-keycount.df-wide .df-counter {
+  width: 320px;
+}
+
+.df-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 2px 0;
+  font-size: 18px;
+}
+
+.df-row .lbl {
+  font-weight: bold;
+  letter-spacing: 0.05em;
+}
+
+.df-row .val {
+  font-size: 22px;
+  color: #fff;
+}
+
+.df-total {
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+  margin-top: 6px;
+  padding-top: 6px;
+  color: #fff;
+}
+
+.df-date {
+  margin-top: 6px;
+  font-size: 11px;
+  color: #999;
+}
+
+/* プレイごとの内訳（?bars=0 で消える）。数字の塊から線で切り離す */
+.df-keycount-extra {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.df-keycount-extra .df-tiles {
+  gap: 4px 14px;
+  margin-bottom: 6px;
+}
+
+.df-keycount-extra .df-tile .val {
+  font-size: 16px;
+}
+
+/* プレイの開始時刻。桁をそろえないと棒の頭がずれる */
+.df-plays .lbl {
+  min-width: 38px;
+  font-variant-numeric: tabular-nums;
+}

@@ -1,0 +1,66 @@
+/* /today-stats/ — 1 日の統計 */
+.df-stats {
+  width: 460px;
+}
+
+.df-stats-head {
+  font-size: 12px;
+  color: #aaa;
+  margin-bottom: 8px;
+}
+
+.df-stats-section {
+  margin-top: 12px;
+}
+
+.df-stats-title {
+  font-size: 11px;
+  font-weight: normal;
+  color: #aaa;
+  letter-spacing: 0.08em;
+  margin: 0 0 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+/* 何も無い節は詰める。空の見出しだけ残ると配信画面で浮く */
+[data-df-empty="true"] { display: none; }
+
+.df-stats-error {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #ff5555;
+}
+
+/* 王冠・難易度の小片 */
+.df-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin: 4px 0;
+  font-size: 13px;
+}
+
+.df-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.df-chip b {
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+/* ★別の棒。プレー数をクリアと失敗に塗り分ける。
+ * **判定 4 色は使わない**（意味が違うものに同じ色を使うと読み違える）。
+ */
+.df-bar-clear { background: #5ddb7a; }
+.df-bar-fail  { background: #6a6a6a; }
+
+/* 見出しは桁をそろえる（★9 と ★10、日付で棒の頭がずれないように） */
+.df-stats [data-df="star-row"] .lbl,
+.df-stats [data-df="notes"] .lbl {
+  min-width: 44px;
+  font-variant-numeric: tabular-nums;
+}

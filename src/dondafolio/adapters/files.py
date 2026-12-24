@@ -1,0 +1,121 @@
+"""ファイル出力（`state.txt` / `result.json` / `plays.tsv` / `scores.tsv`）。
+
+仕様は `docs/file-output.md`。外部ツールがファイル監視で読む前提なので、
+**キー名・列名は変えない。** 足すときは末尾に足す。
+"""
+from __future__ import annotations
+
+import csv
+import json
+import os
+import time
+
+STATE_IDLE = "待機"
+STATE_WORDS = ("選曲画面", "プレイ中", "プレイ終了", STATE_IDLE)
+
+PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
+                 "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
+                 "best_before", "best_after", "new_best", "new_crown",
+                 # この 3 列と uid は画面から分からないので、いつも空欄（docs/file-output.md）
+                 "fast", "slow", "timing_ms"]
+
+SCORES_COLUMNS = ["uid", "title", "subtitle", "course", "course_name", "star",
+                  "score", "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
+                  "play_count"]
+
+
+def write_atomic(path, text):
+    parent = os.path.dirname(os.path.abspath(path))
+    os.makedirs(parent, exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write(text)
+    _replace(tmp, path)
+
+
+# **Windows では、読み手が開いている間ファイルを置き換えられない**
+# （`os.replace` が PermissionError）。`state.txt` / `result.json` は外部ツールが
+# ファイル監視で読む前提なので普通に起きる。窓は短いので少し待って試し直す。
+REPLACE_RETRIES = 50
+REPLACE_WAIT = 0.02
+
+
+def _replace(tmp, path):
+    for remaining in range(REPLACE_RETRIES - 1, -1, -1):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if not remaining:
+                raise
+            time.sleep(REPLACE_WAIT)
+
+
+class FileOutputs:
+    """画面が変わるたびに `state.txt` を、リザルトのたびに `result.json` を上書きし、
+    `plays.tsv` に 1 行足す。"""
+
+    def __init__(self, out_dir):
+        os.makedirs(out_dir, exist_ok=True)
+        self.state_txt = os.path.join(out_dir, "state.txt")
+        self.result_json = os.path.join(out_dir, "result.json")
+        self.plays_tsv = os.path.join(out_dir, "plays.tsv")
+        self.state_text = None
+        self.write_state(STATE_IDLE)
+
+    def write_state(self, text):
+        """`None` は判定できなかったことを表し、直前の状態を保つ。"""
+        if text is None or text == self.state_text:
+            return
+        if text not in STATE_WORDS:
+            raise ValueError(f"知らない状態です: {text}")
+        write_atomic(self.state_txt, text)
+        self.state_text = text
+
+    def write_result(self, payload):
+        write_atomic(self.result_json, json.dumps(payload, ensure_ascii=False, indent=2))
+        append_play(self.plays_tsv, payload)
+
+
+def _cell(value):
+    return "" if value is None else value
+
+
+def append_play(path, payload):
+    play = payload.get("play") or {}
+    row = {
+        "stamp": payload["stamp"],
+        "title": _cell((payload.get("music") or {}).get("title")),
+        "course": _cell(payload["course"]),
+        "course_name": _cell(payload["course_name"]),
+        **{k: _cell(play.get(k)) for k in
+           ("score", "good", "ok", "bad", "combo", "renda", "crown")},
+        "crown_name": _cell(payload.get("crown_name")),
+        "best_before": _cell((payload.get("best_before") or {}).get("score")),
+        "best_after": _cell((payload.get("best_after") or {}).get("score")),
+        "new_best": int(bool(payload.get("new_best"))),
+        "new_crown": int(bool(payload.get("new_crown"))),
+    }
+    new = not os.path.exists(path)
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "a", encoding="utf-8", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=PLAYS_COLUMNS, restval="", delimiter="\t",
+                           lineterminator="\n")
+        if new:
+            w.writeheader()
+        w.writerow(row)
+
+
+def write_scores(path, bests):
+    """自己ベスト一覧を TSV に書く（`Store.bests()` の行を受ける）。"""
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    tmp = f"{path}.tmp"
+    with open(tmp, "w", encoding="utf-8-sig", newline="") as f:
+        # BOM 付き: Excel で開いたとき文字化けしないように
+        w = csv.DictWriter(f, fieldnames=SCORES_COLUMNS, delimiter="\t",
+                           lineterminator="\n", extrasaction="ignore")
+        w.writeheader()
+        for b in bests:
+            w.writerow(b)
+    _replace(tmp, path)
+    return path

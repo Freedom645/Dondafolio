@@ -1,0 +1,145 @@
+"""同梱のブラウザソースの約束ごと。ブラウザは使わない。
+
+**名前の対応**（王冠・難易度・判定のクラス名と domain の値）や、ファイルの揃い方を
+文字列として固定する。名前を変えるとクラスが無くなって色が消える、という壊れ方を拾うため。
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import unittest
+
+from dondafolio.domain import keycount
+from dondafolio.domain.play import CROWN_NAMES
+from dondafolio.domain.records import COURSES
+from dondafolio.infra.server import browser_source_root
+
+ROOT = browser_source_root()
+
+SOURCES = ("keycount", "now-playing", "song-history", "recent", "today", "today-stats",
+           "input", "scores", "log")
+CROWN_SHORT = {0: "failed", 2: "clear", 3: "fc", 4: "dfc"}
+COURSE_SHORT = {0: "easy", 1: "normal", 2: "hard", 3: "oni", 4: "ura"}
+
+
+def read(*parts):
+    with open(os.path.join(ROOT, *parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def js_object(source, name):
+    """`const NAME = {...};` / `[...]` を JSON として読む（キーを " で囲み直す）。"""
+    m = re.search(rf"const {name} = (\{{.*?\}}|\[.*?\]);", source, re.S)
+    assert m, name
+    text = re.sub(r"([{,]\s*)([A-Za-z0-9_]+)\s*:", r'\1"\2":', m.group(1))
+    text = re.sub(r",\s*([}\]])", r"\1", text)        # 末尾のカンマ
+    return json.loads(text)
+
+
+class Files(unittest.TestCase):
+
+    def test_the_set_of_sources_is_fixed(self):
+        dirs = sorted(d for d in os.listdir(ROOT) if os.path.isdir(os.path.join(ROOT, d)))
+        self.assertEqual(dirs, sorted(SOURCES))
+
+    def test_each_source_has_its_three_files_and_loads_the_common_ones(self):
+        for s in SOURCES:
+            with self.subTest(source=s):
+                for f in ("index.html", "app.js", "style.css"):
+                    self.assertTrue(os.path.isfile(os.path.join(ROOT, s, f)), f)
+                html = read(s, "index.html")
+                self.assertIn('href="../common.css"', html)
+                self.assertIn('src="../common.js"', html)
+                self.assertIn(f'data-df-source="{s}"', html)
+
+    def test_the_link_index_lists_every_source(self):
+        html = read("index.html")
+        for s in SOURCES:
+            self.assertIn(f'href="./{s}/"', html)
+
+    def test_every_source_shows_the_connection_status(self):
+        for s in SOURCES:
+            with self.subTest(source=s):
+                self.assertIn('data-df="ws-status"', read(s, "index.html"))
+
+    def test_nothing_is_loaded_from_the_internet(self):
+        """**外へ通信しない。** ページが外部の CDN やフォントを読まないこと。"""
+        for dirpath, _dirs, files in os.walk(ROOT):
+            for fn in files:
+                with open(os.path.join(dirpath, fn), encoding="utf-8") as f:
+                    text = f.read()
+                with self.subTest(file=fn):
+                    self.assertNotRegex(text, r'(src|href)="https?://')
+                    self.assertNotRegex(text, r"@import|url\(\s*['\"]?https?:")
+                    self.assertNotRegex(text, r"fetch\(\s*['\"]https?:")
+
+
+class Crowns(unittest.TestCase):
+    """王冠は CSS で描く。値とクラス名の対応を固定する。"""
+
+    def test_the_javascript_uses_the_domain_names(self):
+        js = js_object(read("common.js"), "CROWN_CLASS")
+        self.assertEqual(js, {str(k): v for k, v in CROWN_SHORT.items()})
+        self.assertEqual(set(CROWN_SHORT), {k for k in CROWN_NAMES if k >= 0})
+
+    def test_every_crown_has_a_colour(self):
+        css = read("common.css")
+        self.assertIn(".df-crown {", css)
+        for name in js_object(read("common.js"), "CROWN_CLASS").values():
+            self.assertIn(f".df-crown-{name}", css)
+
+    def test_the_rainbow_is_a_gradient(self):
+        css = read("common.css")
+        rule = css[css.index(".df-crown-dfc {"):]
+        rule = rule[:rule.index("}")]
+        self.assertIn("linear-gradient", rule)
+
+
+class Courses(unittest.TestCase):
+
+    def test_the_order_matches_the_domain(self):
+        js = js_object(read("common.js"), "COURSE_CLASS")
+        self.assertEqual(js, [COURSE_SHORT[c] for c in COURSES])
+
+    def test_every_course_has_a_distinct_colour(self):
+        css = read("common.css")
+        colours = []
+        for c in COURSES:
+            m = re.search(rf"\.df-course-{COURSE_SHORT[c]}\s*\{{\s*color:\s*(#[0-9a-f]+)", css)
+            self.assertIsNotNone(m, COURSE_SHORT[c])
+            colours.append(m.group(1))
+        self.assertEqual(len(set(colours)), len(colours))
+
+
+class Judges(unittest.TestCase):
+
+    def test_the_keys_match_the_keycounter(self):
+        self.assertEqual(tuple(js_object(read("common.js"), "JUDGE_KEYS")), keycount.KEYS)
+
+    def test_every_judge_has_a_text_and_a_bar_colour(self):
+        css = read("common.css")
+        for k in keycount.KEYS:
+            self.assertRegex(css, rf"\.df-{k}\s*\{{\s*color:")
+            self.assertIn(f".df-bar-{k}", css)
+
+    def test_the_counter_shows_every_judge(self):
+        html = read("keycount", "index.html")
+        for k in keycount.KEYS + ("total",):
+            self.assertIn(f'data-df-val="{k}"', html)
+
+
+class Snapshot(unittest.TestCase):
+    """接続直後のスナップショットだけで絵が作れること。"""
+
+    def test_a_play_without_a_carried_over_song_does_not_wipe(self):
+        for s in ("now-playing", "song-history"):
+            with self.subTest(source=s):
+                js = read(s, "app.js")
+                block = js[js.index('"play.started"'):]
+                block = block[:block.index("}")]
+                self.assertIn("if (p.music)", block)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,94 @@
+/* /log/ — ツールのログ
+ *
+ * **OBS ではなく、スマホや別 PC のブラウザで開く前提**（ツールの状態を
+ * 見る窓）。common.css の透過を上書きする。
+ */
+html, body {
+  background: #1a1a1a;
+  height: 100%;
+}
+
+.df-log {
+  width: 820px;
+  max-width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+}
+
+.df-log-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+
+.df-log-state {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.df-log-badge {
+  padding: 2px 10px;
+  border-radius: 4px;
+  background: #6c757d;
+  font-size: 14px;
+  font-weight: bold;
+  white-space: nowrap;
+}
+
+[data-df-state="選曲画面"] { background: #2f6f9f; }
+[data-df-state="プレイ中"] { background: #2f8f4f; }
+[data-df-state="プレイ終了"] { background: #9f7a2f; }
+[data-df-state="待機"]     { background: #6c757d; }
+
+.df-log-follow {
+  font-size: 12px;
+  color: #aaa;
+  white-space: nowrap;
+}
+
+/* 本体。ここだけが伸び縮みして、中で縦にスクロールする */
+.df-log-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0;
+  padding: 8px;
+  border: 1px solid #333;
+  border-radius: 6px;
+  background: #101010;
+  font-family: "Consolas", "MS Gothic", monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.df-log-line {
+  display: flex;
+  gap: 8px;
+  padding: 1px 0;
+}
+
+.df-log-line .ts {
+  flex: none;
+  color: #777;
+  font-variant-numeric: tabular-nums;
+}
+
+.df-log-line .txt {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.df-log-warn .txt { color: #ffb454; }
+
+@media (max-width: 480px) {
+  .df-log { padding: 6px; }
+  .df-log-body { font-size: 11px; }
+}

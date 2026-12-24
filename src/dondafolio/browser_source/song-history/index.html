@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <title>Dondafolio - 選曲中の譜面の履歴</title>
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" id="custom-theme" href="">
+</head>
+<body>
+  <div class="df-song-history df-panel" data-df="root" data-df-source="song-history">
+    <p class="df-head">
+      <span data-df="course"></span>
+      <span class="df-title" data-df="title">—</span>
+      <span class="df-star df-num" data-df="star"></span>
+    </p>
+    <p class="df-best" data-df="best" data-df-known="false">
+      <span class="lbl">自己ベスト</span>
+      <span class="crown" data-df="best-crown"></span>
+      <span class="score df-num" data-df="best-score">—</span>
+      <span class="judge df-num" data-df="best-judge"></span>
+      <span class="plays" data-df="best-plays"></span>
+    </p>
+    <table class="df-table">
+      <thead>
+        <tr>
+          <th>日付</th><th class="df-num">スコア</th><th>王冠</th>
+          <th class="df-num">良</th><th class="df-num">可</th><th class="df-num">不可</th>
+        </tr>
+      </thead>
+      <tbody data-df="history-list">
+        <tr><td colspan="6" data-df="empty-row">記録がありません</td></tr>
+      </tbody>
+    </table>
+    <p class="df-status"><span data-df="ws-status">未接続</span></p>
+  </div>
+  <script src="../common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
