@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+build/
+dist/
+.autodev/
+# 実行時の出力と、ゲーム画面の画像（著作物なので公開しない）
+live/
+local/
+*.sqlite3
+*.png
+*.jpg
+*.jpeg
+*.bmp
+*.webp

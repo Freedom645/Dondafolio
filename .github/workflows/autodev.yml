@@ -1,0 +1,192 @@
+name: autodev
+
+on:
+  schedule:
+    - cron: "17 */4 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: autodev
+
+permissions:
+  contents: read
+
+env:
+  PYTHONUTF8: "1"
+  CLAUDE_CODE_VERSION: "2.1.358"
+  AUTODEV_MODEL: ${{ vars.AUTODEV_MODEL }}
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read, issues: write, actions: read}
+    outputs:
+      go: ${{ steps.gate.outputs.go }}
+      plan: ${{ steps.gate.outputs.plan }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - id: gate
+        run: python3 -m autodev.flow gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTODEV_ENABLED: ${{ vars.AUTODEV_ENABLED }}
+          AUTODEV_DAILY_LIMIT: ${{ vars.AUTODEV_DAILY_LIMIT }}
+          HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+      - if: steps.gate.outputs.plan == 'true'
+        uses: actions/upload-artifact@v7
+        with: {name: issues, path: .autodev/issues.json, include-hidden-files: true}
+
+  plan:
+    needs: gate
+    if: needs.gate.outputs.plan == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/download-artifact@v8
+        with: {name: issues, path: .autodev}
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - run: python3 -m autodev.agent plan .autodev/plan.json
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with: {name: plan, path: .autodev/plan.json, include-hidden-files: true}
+
+  pick:
+    needs: [gate, plan]
+    if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && needs.plan.result != 'failure' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {contents: read, issues: write}
+    outputs:
+      number: ${{ steps.pick.outputs.number }}
+      sha: ${{ steps.pick.outputs.sha }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - if: needs.plan.result == 'success'
+        uses: actions/download-artifact@v8
+        with: {name: plan, path: .autodev}
+      - if: needs.plan.result == 'success'
+        run: python3 -m autodev.flow file-issues
+      - id: pick
+        run: python3 -m autodev.flow pick
+      - if: steps.pick.outputs.number != ''
+        uses: actions/upload-artifact@v7
+        with: {name: issue, path: .autodev/issue.md, include-hidden-files: true}
+
+  implement:
+    needs: pick
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.number != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      changed: ${{ steps.collect.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, ref: "${{ needs.pick.outputs.sha }}"}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: python -m pip install -q -e ".[dev]"
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - uses: actions/download-artifact@v8
+        with: {name: issue, path: .autodev}
+      - run: python -m autodev.agent implement .autodev/implement.json
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      # AI が触った後のフォルダなので、進行役のコードは元の版に戻してから使う
+      - id: collect
+        run: |
+          rm -rf /tmp/trusted && mkdir /tmp/trusted
+          git archive "${{ needs.pick.outputs.sha }}" autodev | tar -x -C /tmp/trusted
+          PYTHONPATH=/tmp/trusted PYTHONSAFEPATH=1 python -m autodev.flow collect
+      - uses: actions/upload-artifact@v7
+        with:
+          name: change
+          path: |
+            .autodev/implement.json
+            .autodev/change.patch
+          include-hidden-files: true
+
+  # AI が書いたコードを動かすのはここだけ。シークレットも書き込みの権限も無い
+  verify:
+    needs: [pick, implement]
+    if: ${{ !cancelled() && needs.implement.outputs.changed == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run: {shell: bash}
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, ref: "${{ needs.pick.outputs.sha }}"}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - uses: actions/download-artifact@v8
+        with: {name: change, path: .autodev}
+      - run: git apply --index .autodev/change.patch
+      - run: python -m pip install -q -e ".[dev]"
+      - run: set -o pipefail; python scripts/check.py 2>&1 | tee .autodev/check.log
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with: {name: "log-${{ matrix.os }}", path: .autodev/check.log, include-hidden-files: true}
+
+  review:
+    needs: [pick, implement, verify]
+    if: ${{ !cancelled() && needs.verify.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, ref: "${{ needs.pick.outputs.sha }}", path: trusted}
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false, ref: "${{ needs.pick.outputs.sha }}", path: work}
+      - uses: actions/download-artifact@v8
+        with: {name: issue, path: work/.autodev}
+      - uses: actions/download-artifact@v8
+        with: {name: change, path: work/.autodev}
+      - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - working-directory: work
+        run: |
+          git apply --index .autodev/change.patch
+          python3 -m autodev.agent review "$GITHUB_WORKSPACE/review.json"
+        env:
+          PYTHONPATH: ${{ github.workspace }}/trusted
+          PYTHONSAFEPATH: "1"
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+      - uses: actions/upload-artifact@v7
+        with: {name: review, path: review.json}
+
+  publish:
+    needs: [pick, implement, verify, review]
+    if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.number != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions: {contents: write, issues: write, pull-requests: write}
+    steps:
+      - uses: actions/checkout@v7
+        with: {ref: main}
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: {name: change, path: .autodev}
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: {name: review, path: .autodev}
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with: {pattern: "log-*", path: .autodev}
+      - run: python3 -m autodev.flow publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE: ${{ needs.pick.outputs.number }}
+          BASE_SHA: ${{ needs.pick.outputs.sha }}
+          CHANGED: ${{ needs.implement.outputs.changed }}
+          VERIFY: ${{ needs.verify.result }}

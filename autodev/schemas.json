@@ -1,0 +1,37 @@
+{
+  "plan": {
+    "type": "object",
+    "properties": {
+      "issues": {
+        "type": "array",
+        "maxItems": 4,
+        "items": {
+          "type": "object",
+          "properties": {"title": {"type": "string"}, "body": {"type": "string"}},
+          "required": ["title", "body"]
+        }
+      },
+      "note": {"type": "string"}
+    },
+    "required": ["issues", "note"]
+  },
+  "implement": {
+    "type": "object",
+    "properties": {
+      "status": {"enum": ["done", "needs_human", "failed"]},
+      "title": {"type": "string", "description": "変更を表す 1 行（日本語）"},
+      "summary": {"type": "string"}
+    },
+    "required": ["status", "title", "summary"]
+  },
+  "review": {
+    "type": "object",
+    "properties": {
+      "approve": {"type": "boolean"},
+      "human_required": {"type": "boolean"},
+      "findings": {"type": "array", "items": {"type": "string"}},
+      "summary": {"type": "string"}
+    },
+    "required": ["approve", "human_required", "findings", "summary"]
+  }
+}

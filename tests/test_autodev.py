@@ -1,0 +1,175 @@
+"""自動開発の仕組みのテスト。GitHub と Claude は偽物に差し替える。"""
+import json
+import subprocess
+
+import pytest
+
+from autodev import agent, flow, guard
+
+
+def check(path, status="M", added=(), lines=1, binary=()):
+    return guard.inspect([(status, path)], list(added), lines, list(binary))
+
+
+def test_ordinary_change_passes():
+    v = check("src/dondafolio/domain/score.py", "A", ["x = 1"])
+    assert (v.reject, v.human) == ([], [])
+
+
+@pytest.mark.parametrize("path", [".github/workflows/ci.yml", "autodev/guard.py", "GOALS.md",
+                                  ".claude/settings.json", "tests/a.png"])
+def test_rejected_paths(path):
+    assert check(path).reject
+
+
+@pytest.mark.parametrize("path", ["CLAUDE.md", "pyproject.toml", "tests/test_layers.py", "tests/conftest.py",
+                                  "src/CLAUDE.md", "requirements-dev.txt", "scripts/check.py"])
+def test_human_paths(path):
+    v = check(path)
+    assert v.human and not v.reject
+
+
+def test_deleted_test_needs_human():
+    assert check("tests/test_score.py", "D").human
+
+
+def test_leaks_are_rejected():
+    assert check("a.py", added=["t = 'sk-ant-" + "oat01-abcdefgh'"]).reject
+    assert check("a.py", added=["p = r'C:" + "\\Users\\someone\\x'"]).reject
+
+
+def test_empty_and_huge_changes():
+    assert guard.inspect([], [], 0, []).reject
+    assert check("a.py", lines=guard.MAX_LINES + 1).human
+
+
+def test_readonly_roles_have_no_way_to_act():
+    for role in ("plan", "review"):
+        cmd = agent.command(role, "claude")
+        assert cmd[cmd.index("--tools") + 1] == "Read,Glob,Grep"
+
+
+def test_agent_error_is_not_an_answer():
+    with pytest.raises(ValueError):
+        agent.answer(json.dumps({"is_error": True, "subtype": "success", "result": "limit"}))
+
+
+def test_running_out_of_turns_counts_as_failure():
+    assert agent.answer(json.dumps({"is_error": True, "subtype": "error_max_turns"}))["status"] == "failed"
+
+
+def issue(number, user, *names):
+    return {"number": number, "user": {"login": user}, "labels": [{"name": n} for n in names],
+            "title": "t", "body": "b", "state": "open"}
+
+
+def test_choose_order_and_skips():
+    issues = [issue(1, flow.BOT, "autodev", "blocked"), issue(2, flow.BOT, "autodev", "needs-human"),
+              issue(3, flow.BOT, "autodev"), issue(4, "OWNER", "autodev"), issue(5, "OWNER")]
+    assert flow.choose(issues)["number"] == 4
+    assert flow.choose(issues[:3])["number"] == 3
+    assert flow.choose(issues[:2]) is None
+
+
+class Hub:
+    """GitHub の代わり。書き込みを記録する。"""
+
+    def __init__(self, comments=()):
+        self.comments, self.writes = list(comments), []
+
+    def __call__(self, path, **fields):
+        if not fields:
+            return self.comments
+        self.writes.append((path, fields))
+        return {"number": 99}
+
+    def paths(self):
+        return [p for p, _ in self.writes]
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=tmp_path, check=True, capture_output=True, text=True).stdout
+
+    origin = tmp_path.parent / (tmp_path.name + "-origin")
+    subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
+    git("init", "-q", "-b", "main")
+    git("config", "user.name", "example")
+    git("config", "user.email", "example@example.com")
+    git("config", "core.autocrlf", "false")
+    (tmp_path / ".gitignore").write_text(".autodev/\nsummary\noutput\n")
+    git("add", "-A")
+    git("commit", "-qm", "first")
+    git("remote", "add", "origin", str(origin))
+    monkeypatch.chdir(tmp_path)
+    for k, v in {"GITHUB_REPOSITORY": "OWNER/repo", "GITHUB_REPOSITORY_OWNER": "OWNER", "ISSUE": "7",
+                 "BASE_SHA": git("rev-parse", "HEAD").strip(), "CHANGED": "true", "VERIFY": "success",
+                 "GITHUB_RUN_ID": "1", "GITHUB_STEP_SUMMARY": str(tmp_path / "summary"),
+                 "GITHUB_OUTPUT": str(tmp_path / "output")}.items():
+        monkeypatch.setenv(k, v)
+
+    def prepare(path="src/a.py", status="done", approve=True, human=False, comments=()):
+        flow.WORK.mkdir()
+        target = tmp_path / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("値 = 1\n", encoding="utf-8", newline="\n")
+        (flow.WORK / "implement.json").write_text(json.dumps({"status": status, "title": "題", "summary": "要約"}))
+        (flow.WORK / "review.json").write_text(json.dumps(
+            {"approve": approve, "human_required": human, "findings": ["指摘"], "summary": "所見"}))
+        flow.collect()
+        git("reset", "-q", "--hard")
+        hub = Hub(comments)
+        monkeypatch.setattr(flow, "api", hub)
+        return hub
+
+    return prepare
+
+
+def test_publish_merges_when_everything_passes(repo):
+    hub = repo()
+    flow.publish()
+    assert hub.paths() == ["pulls", "pulls/99/merge", "issues/7"]
+
+
+@pytest.mark.parametrize("args", [{"path": "pyproject.toml"}, {"human": True}])
+def test_publish_asks_human_without_merging(repo, args):
+    hub = repo(**args)
+    flow.publish()
+    assert "pulls" in hub.paths() and "pulls/99/merge" not in hub.paths()
+    assert ("issues/7/labels", {"labels": ["needs-human"]}) in hub.writes
+
+
+@pytest.mark.parametrize("args", [{"approve": False}, {"path": "autodev/x.py"}, {"status": "failed"}])
+def test_publish_rejects(repo, args):
+    hub = repo(**args)
+    flow.publish()
+    assert hub.paths() == ["issues/7/comments"]
+
+
+def test_publish_rejects_when_verification_fails(repo, monkeypatch):
+    hub = repo()
+    monkeypatch.setenv("VERIFY", "failure")
+    flow.publish()
+    assert hub.paths() == ["issues/7/comments"]
+
+
+def test_third_failure_blocks_the_issue(repo):
+    old = {"user": {"login": flow.BOT}, "body": flow.FAILED_MARK}
+    hub = repo(approve=False, comments=[old, old])
+    flow.publish()
+    assert ("issues/7/labels", {"labels": ["blocked"]}) in hub.writes
+
+
+def test_missing_review_never_merges(repo):
+    hub = repo()
+    (flow.WORK / "review.json").unlink()
+    flow.publish()
+    assert hub.writes == []
+
+
+def test_moved_main_never_merges(repo, monkeypatch):
+    hub = repo()
+    monkeypatch.setenv("BASE_SHA", "0" * 40)
+    flow.publish()
+    assert hub.writes == []

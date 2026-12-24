@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dondafolio"
+version = "0.0.1"
+description = "太鼓の達人 ドンダフルフェスティバル（Steam 版）の画面を画像認識で読む記録ツール"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2,<3",
+  "opencv-python-headless>=4.10",
+  "winrt-runtime>=3; sys_platform == 'win32'",
+  "winrt-Windows.Foundation>=3; sys_platform == 'win32'",
+  "winrt-Windows.Foundation.Collections>=3; sys_platform == 'win32'",
+  "winrt-Windows.Globalization>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.Capture>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.Capture.Interop>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.DirectX>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.DirectX.Direct3D11>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.Imaging>=3; sys_platform == 'win32'",
+  "winrt-Windows.Media.Ocr>=3; sys_platform == 'win32'",
+  "winrt-Windows.Storage.Streams>=3; sys_platform == 'win32'",
+]
+
+[project.optional-dependencies]
+stream = ["websockets>=13", "segno>=1.6"]
+dev = ["pytest>=8", "ruff>=0.9", "websockets>=13", "segno>=1.6"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# 日本語は幅で 2 文字と数えられ、行長の目安が合わない
+ignore = ["E501"]
