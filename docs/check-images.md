@@ -22,6 +22,8 @@ local/check/
 - 1 つの `stamp` に画像が何枚あってもよい
 - 複数の `stamp` に当てはまる名前は、一番長い `stamp` の画像になる
 
+`watch --record` で自動で撮った画像も、そのまま使える（[手順](watch.md#見本が無いところから始める)）。
+
 ## 正解の plays.tsv
 
 形は [`file-output.md`](file-output.md) の `plays.tsv` と同じで、タブ区切り、見出しあり、UTF-8

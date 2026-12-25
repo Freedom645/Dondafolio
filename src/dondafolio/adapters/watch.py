@@ -1,15 +1,25 @@
-"""画面を見続けて `state.txt` を書く。使い方は docs/watch.md。"""
+"""画面を見続けて `state.txt` を書き、頼まれればリザルトも記録する。使い方は docs/watch.md。"""
+import contextlib
+import sqlite3
 import sys
 import time
 from collections.abc import Callable
+from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+import numpy as np
+
 from ..application.ports import WindowFinder
+from ..application.recording import PlayRecorder
 from ..application.watching import ScreenWatcher
+from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
+from .recorder import ResultOutput, check_database, result_payload
+from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
+from .vision.templates import Templates
 
 
 class Desktop(Protocol):
@@ -66,27 +76,89 @@ class StateOutput:
             self._failure = None
 
 
-def watch(folder: Path, title: str, desktop: Desktop, wait: Callable[[float], object]) -> None:
-    """KeyboardInterrupt まで続ける。始められなければ OSError。"""
+class SpokenResultOutput(ResultOutput):
+    """結果を残した後、標準出力に 1 行出す。"""
+
+    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> None:
+        super().result_decided(result, at, image)
+        print(_result_line(result, at), flush=True)
+
+
+def watch(
+    folder: Path,
+    title: str,
+    desktop: Desktop,
+    wait: Callable[[float], object],
+    clock: Callable[[], datetime],
+    templates: Templates | None = None,
+) -> None:
+    """KeyboardInterrupt まで続ける。始められなければ OSError。
+
+    templates を渡すとリザルトも記録する。空なら画像だけを撮り、値は読めないままにする。
+    """
     finder = desktop.finder(title)
     try:
-        output = StateOutput(FileOutputs(folder))
+        files = FileOutputs(folder)
     except OSError as error:
         raise OSError(f"出力先に書けない: {folder}: {error.strerror or error}") from error
+    if templates is not None:
+        try:
+            check_database(folder)
+        except (OSError, sqlite3.Error) as error:
+            raise OSError(f"SQLite を開けない: {folder}: {error}") from error
 
-    def notify(state: ScreenState) -> None:
-        output.change(state)
-        if state == ScreenState.IDLE:
-            log(f"題名が「{title}」の窓が無いので、現れるのを待つ")
+    # 登録と逆の順に、どれかが失敗しても全部を行う
+    with contextlib.ExitStack() as cleanup:
+        state_output = StateOutput(files)
+        cleanup.callback(state_output.change, ScreenState.IDLE)
+        recorder = None
+        if templates is not None:
+            if not templates:
+                log("見本が無いので、画像だけを撮り、値は空のまま残す。見本の作り方は docs/watch.md")
+            results = SpokenResultOutput(folder, files, log)
+            cleanup.callback(_clean_up, results.close)
+            # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
+            cleanup.callback(_clean_up, lambda: results.play_ended_without_result(clock()))
+            recorder = PlayRecorder(TemplateResultReader(templates), results, clock, log)
+            cleanup.callback(_clean_up, recorder.close)
 
-    def wait_and_retry(seconds: float) -> None:
-        wait(seconds)
-        output.retry()
+        def notify(state: ScreenState) -> None:
+            state_output.change(state)
+            if state == ScreenState.IDLE:
+                log(f"題名が「{title}」の窓が無いので、現れるのを待つ")
+            if recorder:
+                recorder.change_state(state)
 
+        def wait_and_retry(seconds: float) -> None:
+            wait(seconds)
+            state_output.retry()
+
+        observe = recorder.observe_result if recorder else None
+        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe).run(lambda: False, wait_and_retry)
+
+
+def _clean_up(step: Callable[[], object]) -> None:
+    """失敗しても、止まった元の理由を隠さないよう、例外にせず知らせる。"""
     try:
-        ScreenWatcher(finder, LayoutScreenReader(), notify, log).run(lambda: False, wait_and_retry)
-    finally:
-        output.change(ScreenState.IDLE)
+        step()
+    except Exception as error:
+        log(f"片付けの一部に失敗: {type(error).__name__}: {error}")
+
+
+def _result_line(result: PlayResult, at: datetime) -> str:
+    payload = result_payload(result, at)
+    values = {
+        "スコア": result.score,
+        "良": result.good,
+        "可": result.ok,
+        "不可": result.bad,
+        "最大コンボ": result.combo,
+        "連打": result.renda,
+        "王冠": payload["crown_name"],
+        "難易度": payload["course_name"],
+    }
+    cells = [f"{name} {'読めない' if value is None else value}" for name, value in values.items()]
+    return "  ".join([payload["stamp"], *cells])
 
 
 def log(text: str) -> None:

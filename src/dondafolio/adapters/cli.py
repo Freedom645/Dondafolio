@@ -4,6 +4,7 @@ import sys
 import time
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
+from datetime import datetime
 from pathlib import Path
 
 import numpy as np
@@ -33,16 +34,17 @@ def main(
     argv: Sequence[str] | None = None,
     desktop: Desktop | None = None,
     wait: Callable[[float], object] = time.sleep,
+    clock: Callable[[], datetime] = datetime.now,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop と wait は watch だけが使う。省けば、本物の画面を実際の時間で見る。
+    desktop・wait・clock は watch だけが使う。省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
     """
     for stream in (sys.stdout, sys.stderr):
         # Windows でファイルやパイプへ出すと、表せない文字で落ちることがある
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait)
+    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait, clock=clock)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -69,6 +71,11 @@ def _parser() -> argparse.ArgumentParser:
     watching = commands.add_parser("watch", help="ゲームの窓を見続けて、画面の状態を state.txt に書く。Ctrl+C で止める")
     watching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
     watching.add_argument("--window", metavar="<窓の題名>", help="省くと、見えている窓の題名の一覧を出して終わる")
+    watching.add_argument("--record", action="store_true", help="リザルトを撮り、読んだ結果を出力先のフォルダに残す")
+    watching.add_argument(
+        "--templates", type=Path, metavar="<見本.npz>",
+        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像だけを撮る",
+    )
     watching.set_defaults(run=_watch)
     return parser
 
@@ -116,11 +123,16 @@ def _learn_images(args: argparse.Namespace) -> int:
 
 
 def _watch(args: argparse.Namespace) -> int:
+    if args.templates is not None and not args.record:
+        return _fail("--templates は --record と一緒に使う")
     try:
         if not args.window:
             titles = [f"  「{title}」" for title in args.desktop.titles()]
             return _fail("--window に窓の題名を付ける。いま見えている窓:", *(titles or ["  （無い）"]))
-        watch(args.folder, args.window, args.desktop, args.wait)
+        templates: Templates | None = None
+        if args.record:
+            templates = {} if args.templates is None else _load_templates(args.templates)
+        watch(args.folder, args.window, args.desktop, args.wait, args.clock, templates)
     except OSError as error:
         return _fail(str(error))
     except KeyboardInterrupt:
