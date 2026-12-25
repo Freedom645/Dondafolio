@@ -10,12 +10,13 @@ import cv2
 import numpy as np
 
 from ..application.song_identifying import IdentifiedSong
+from ..domain.best_update import BestUpdate
 from ..domain.keycount import business_date
 from ..domain.play import PlayResult
 from ..domain.records import Music, course_name, crown_name
 from ..domain.timefmt import now_iso
 from .files import FileOutputs, write_bytes_atomic
-from .store import STATUS_ABANDONED, STATUS_DONE, Store
+from .store import STATUS_ABANDONED, STATUS_DONE, Recorded, Store
 
 SHOTS = "shots"
 DATABASE = "dondafolio.sqlite3"
@@ -24,7 +25,7 @@ T = TypeVar("T")
 
 
 def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None = None) -> dict:
-    """`result.json` と `plays.tsv` に書く形にする。at はローカル時刻。自己ベストはまだファイルに書かないので None。
+    """`result.json` に書く形にする。at はローカル時刻。自己ベストの判定は、SQLite に書くまで決まらないので None。
 
     `uid` は外へ出さない番号なので、曲が決まっていても None。SQLite に渡す形は database_payload が作る。
     """
@@ -58,6 +59,14 @@ def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None
 def database_payload(payload: dict, song: IdentifiedSong | None) -> dict:
     """result_payload の値を、SQLite に渡す形にする。ファイルと違い、曲が決まっていれば `uid` を入れる。"""
     return {**payload, "uid": song.music.uid if song and song.music else None}
+
+
+def _best_scores(update: BestUpdate) -> dict:
+    """`plays.tsv` にだけ書く前後の自己ベスト。`uid` を外へ出さないよう、スコアだけを取り出す。"""
+    return {
+        "best_before": {"score": update.before.score} if update.before else None,
+        "best_after": {"score": update.best.score},
+    }
 
 
 def _star(music: Music | None, course: int | None) -> int | None:
@@ -104,7 +113,7 @@ class ResultOutput:
         self._files = files
         self._log = log
         self._identify = identify
-        self._unwritten: list[dict] = []  # plays.tsv に書けていない結果。古い順
+        self._unwritten: list[dict] = []  # plays.tsv に書けていない行。そのプレイの時点の判定を持つ。古い順
         self._session: int | None = None
         self._store: Store | None = None
         self._open_store()
@@ -118,7 +127,7 @@ class ResultOutput:
             )
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
-        """ファイルに書いた形（result_payload）を返す。"""
+        """`result.json` に書いた形を返す。"""
         song = None
         try:
             song = self._identify_song(image)
@@ -137,12 +146,19 @@ class ResultOutput:
             return None
 
     def _save(self, payload: dict, song: IdentifiedSong | None, at: datetime, image: np.ndarray) -> None:
-        self._unwritten.append(payload)  # 保存の途中で止められても、close で書けるようにする
+        """判定が決まると、payload の `new_best` と `new_crown` も埋める。"""
+        row = dict(payload)
+        self._unwritten.append(row)  # 保存の途中で止められても、close で書けるようにする
         shot = f"{SHOTS}/{payload['stamp']}.png"
         saved = self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
+        recorded = self._record(database_payload(payload, song))
+        if recorded and recorded.update:  # この後で止められても行に残るよう、すぐに入れる
+            judged = {"new_best": recorded.update.new_best, "new_crown": recorded.update.new_crown}
+            row.update(judged, **_best_scores(recorded.update))
+            payload.update(judged)
+        self._finish_recording(recorded, payload["play"], at, shot if saved else None)
         self._attempt("result.json", lambda: self._files.write_result_json(payload))
         self._write_plays()
-        self._store_result(database_payload(payload, song), at, shot if saved else None)
 
     def play_ended_without_result(self, at: datetime) -> None:
         self._write_plays()
@@ -166,17 +182,18 @@ class ResultOutput:
                 return  # 順番を保つため、後の行も待たせる
             self._unwritten.pop(0)
 
-    def _store_result(self, payload: dict, at: datetime, shot: str | None) -> None:
+    def _record(self, payload: dict) -> Recorded | None:
         store = self._open_store()
-        if not store:
-            return
-        recorded = self._attempt(DATABASE, lambda: store.record(payload))
-        play_id = recorded.play_id if recorded else None
-        if play_id and shot:
-            self._attempt(DATABASE, lambda: store.set_shot(play_id, shot))
-        if play_id and self._session:
-            self._attempt(DATABASE, lambda: store.link_session(play_id, self._session))
-        self._finish_session(STATUS_DONE, at, payload["play"])
+        return self._attempt(DATABASE, lambda: store.record(payload)) if store else None
+
+    def _finish_recording(self, recorded: Recorded | None, judge: dict, at: datetime, shot: str | None) -> None:
+        """記録した履歴に画像とセッションを結び付け、セッションを閉じる。履歴に書けなくても閉じる。"""
+        store = self._store
+        if store and recorded and shot:
+            self._attempt(DATABASE, lambda: store.set_shot(recorded.play_id, shot))
+        if store and recorded and self._session:
+            self._attempt(DATABASE, lambda: store.link_session(recorded.play_id, self._session))
+        self._finish_session(STATUS_DONE, at, judge)
 
     def _finish_session(self, status: str, at: datetime, judge: dict | None = None) -> None:
         session, self._session = self._session, None

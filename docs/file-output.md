@@ -35,10 +35,11 @@
 - `uid`・`music.uid`・`music.id` は使わない欄で、いつも `null`
 - `music.title`: 曲名。[曲リスト](song-list.md)を渡していないか、曲名が決まらなければ `null`
 - `music.subtitle` と `music.star`: 曲リストに書かれた副題と、遊んだ難易度の★。
-  同じ曲名の曲が 2 つ以上あって曲が決まらないときは、どちらも `null`（上の例）。
-  副題が空のときと、難易度か★が分からないときも、それぞれ `null`
+  同じ曲名の曲が 2 つ以上あって曲が決まらないときは、どちらも `null`。
+  副題が空のときと、難易度か★が分からないときも、それぞれ `null`（上の例は、副題も★も書かれていない曲）
 - 読めなかった値は `null`
-- `new_best` / `new_crown`: 判定していないときは `null`、`plays.tsv` では空欄
+- `new_best`: このプレイで自己ベストのスコアを更新したか。`true` / `false`。判定しなかったときは `null`
+- `new_crown`: このプレイで自己ベストの王冠を更新したか。`true` / `false`。判定しなかったときは `null`
 - `score_type`: スコアの種類。`"通常"` / `"真打"`。読めなければ `null`
 - `support`: 演奏オプションの「サポート」（演奏の補助）を付けたか。`true` / `false`。分からなければ `null`
 - `auto`: 演奏オプションの「オート」（自動演奏）を付けたか。`true` / `false`。分からなければ `null`
@@ -54,13 +55,27 @@
 自己ベストのスコアは、前より高いときだけ、良・可・不可・コンボ・連打と一緒に置き換える。同点なら前のまま。
 王冠はスコアとは別に、一番良いものを残す。スコアの低い回の王冠でも更新する。
 
+比べる相手は、このツールで記録した結果だけ。**初めて記録した譜面では、スコアが読めていれば `new_best` は真になる。**
+`new_crown` は、王冠がクリア以上のときだけ真になる。
+
+`new_best` と `new_crown` は、次のとき空（`result.json` では `null`、`plays.tsv` では空欄）になる。
+
+- 上に書いた、自己ベストを更新しない結果。どちらも空になる
+- SQLite に書けなかったか、書き終わる前に止められた。どちらも空になる
+- スコアか王冠の片方だけが読めなかった。読めなかったほうの判定だけが空になる
+- 前の自己ベストに、比べるスコアか王冠が無い（読めた記録がまだ無い）。その判定だけが空になる
+
 ## plays.tsv
 
 `stamp uid title course course_name score good ok bad combo renda crown crown_name best_before
 best_after new_best new_crown fast slow timing_ms score_type support auto`（タブ区切り、見出しあり）。
 `uid` / `fast` / `slow` / `timing_ms` は空欄にする。
 `title` は `result.json` の `music.title` と同じ。`null` なら空欄。
-自己ベストの列（`best_before` `best_after` `new_best` `new_crown`）は、まだ空欄になる。
+`best_before` と `best_after` は、このプレイの前と後の自己ベストのスコア。更新しなかったときは同じ値になる。
+前の記録が無ければ `best_before` は空欄。スコアの読めた記録がまだ無ければ、どちらも空欄。
+`new_best` と `new_crown` は、`result.json` の同じ名前の値と同じ意味で、更新したら `1`、しなかったら `0`。
+自己ベストを判定しなかった結果では、この 4 つの欄がすべて空欄になる。
+後から書き直した行でも、4 つの欄はそのプレイの時点の値になる。
 `score_type` は `通常` / `真打`。読めなければ空欄。
 `support` と `auto` は、付けていれば `1`、付けていなければ `0`。分からなければ空欄。
 
@@ -73,7 +88,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 ## dondafolio.sqlite3
 
-プレイ履歴の SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
+プレイ履歴と自己ベストの SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
 
 曲を見分けるため、ゲームの画面から切り出した曲名の画像の形（白黒）も入る。**このファイルは公開しない。**
 

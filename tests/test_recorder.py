@@ -26,6 +26,7 @@ SHOT = f"shots/{STAMP}.png"
 FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2, score_type="通常",
                   support=False, auto=False)
 HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=0, renda=None, crown=0, course=0)
+UID = 987654321  # ほかの値と紛れない番号
 OUTPUTS = [SHOT, "result.json", "plays.tsv", "dondafolio.sqlite3"]
 
 
@@ -34,11 +35,11 @@ def picture():
 
 
 class Output:
-    def __init__(self, folder):
+    def __init__(self, folder, identify=None):
         self.folder = folder
         self.logs = []
         self.files = FileOutputs(folder)
-        self.listener = ResultOutput(folder, self.files, self.logs.append)
+        self.listener = ResultOutput(folder, self.files, self.logs.append, identify)
 
     def play(self, result=FULL, at=AT):
         self.listener.play_started(at - timedelta(seconds=90))
@@ -105,13 +106,80 @@ def test_one_result_is_written_to_all_outputs(output):
     assert {key: play[key] for key in expected} == expected
 
 
+@pytest.fixture
+def known(tmp_path):
+    """どの画像でも曲が決まる出力。"""
+    output = Output(tmp_path, lambda image: IdentifiedSong("曲名", Music(UID, "", "曲名")))
+    yield output
+    output.listener.close()
+
+
+def bests(output):
+    """plays.tsv の自己ベストの欄。"""
+    return [tuple(row[name] for name in ("best_before", "best_after", "new_best", "new_crown"))
+            for row in output.rows()]
+
+
+def test_judged_result_matches_the_documented_example_and_hides_the_uid(known):
+    known.play()
+    text = Path(__file__).parents[1].joinpath("docs/file-output.md").read_text(encoding="utf-8")
+    example = json.loads(re.search(r"```json\n(.*?)```", text, re.S)[1])
+    written = (known.folder / "result.json").read_text(encoding="utf-8")
+    assert json.dumps(json.loads(written)) == json.dumps(example)
+    assert bests(known) == [("", "700000", "1", "1")]
+    known.play(replace(FULL, score=600000), AT + timedelta(minutes=5))  # 前の自己ベストがあるとき
+    for name in ("result.json", "plays.tsv"):
+        assert str(UID) not in (known.folder / name).read_text(encoding="utf-8")
+    assert [play["uid"] for play in known.plays()] == [UID, UID]
+
+
+@pytest.mark.parametrize(("missing", "cells", "judged"), [
+    ("score", ("700000", "700000", "", "1"), (None, True)),
+    ("crown", ("700000", "800000", "1", ""), (True, None)),
+])
+def test_only_the_unread_judgement_is_empty(known, missing, cells, judged):
+    known.play()
+    better = replace(FULL, score=800000, crown=3)
+    known.play(replace(better, **{missing: None}), AT + timedelta(minutes=5))
+    assert bests(known)[1] == cells
+    written = json.loads((known.folder / "result.json").read_text(encoding="utf-8"))
+    assert (written["new_best"], written["new_crown"]) == judged
+
+
+def test_waiting_rows_keep_the_judgement_of_their_own_play(known, locked):
+    known.play()
+    known.play(replace(FULL, score=800000, crown=3), AT + timedelta(minutes=5))
+    assert not (known.folder / "plays.tsv").exists()
+    locked["on"] = False
+    known.play(replace(FULL, score=600000), AT + timedelta(minutes=10))
+    assert known.stamps() == [STAMP, "20260102-030905", "20260102-031405"]
+    assert bests(known) == [
+        ("", "700000", "1", "1"), ("700000", "800000", "1", "1"), ("800000", "800000", "0", "0")]
+
+
+@pytest.mark.parametrize(("method", "cells"), [
+    ("record", ("", "", "", "")),
+    ("set_shot", ("", "700000", "1", "1")),  # 判定は決まっている
+])
+def test_interrupt_in_the_database_keeps_the_row(known, monkeypatch, method, cells):
+    def interrupted(*args):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(Store, method, interrupted)
+    with pytest.raises(KeyboardInterrupt):
+        known.play()
+    known.listener.close()
+    assert known.stamps() == [STAMP]
+    assert bests(known) == [cells]
+
+
 def test_best_is_kept_in_the_database_when_the_song_is_known(tmp_path):
     song = IdentifiedSong("架空の曲", Music(7, "", "架空の曲"))
     listener = ResultOutput(tmp_path, FileOutputs(tmp_path), pytest.fail, lambda image: song)
     listener.play_started(AT - timedelta(seconds=90))
     written = listener.result_decided(FULL, AT, picture())
     listener.close()
-    assert (written["new_best"], written["new_crown"]) == (None, None)  # ファイルにはまだ書かない
+    assert (written["new_best"], written["new_crown"]) == (True, True)
     with closing(Store(tmp_path / "dondafolio.sqlite3")) as store:
         [play] = store.plays()
         assert (play["best_after"], play["new_best"], play["first_play"], play["shot"]) == (700000, 1, 1, SHOT)
