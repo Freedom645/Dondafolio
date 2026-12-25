@@ -14,11 +14,16 @@ from .templates import Templates
 # リザルト画面には必ずプレイの結果があるので、未プレイ（-1）は無い
 CROWNS = tuple(number for number in CROWN_NAMES if number != -1)
 COURSES = tuple(COURSE_NAMES)
+# おに(裏) の文字は「おに」と同じ。違いは絵の色だけ
+_TEXT_COURSE = {course: 3 if course == 4 else course for course in COURSES}
+_TEXT_COURSES = tuple(dict.fromkeys(_TEXT_COURSE.values()))
 
-# しきい値は合成画像のテストでだけ確かめた。実画像では未確認。差は 0〜255 の色の差
-DIFFERENCE_MAX = 20.0  # 一番近い見本との差がこれを超えたら読めない
+# 差は 0〜255 の色の差。値は docs/screen-layout.md の実測から決めた
+# 一番近い見本との差がこれを超えたら読めない。王冠はきらきらが重なるので大きい
+DIFFERENCE_MAX = {"crown": 100.0, "course_icon": 20.0, "course_text": 20.0}
 MARGIN_MIN = 15.0  # 別の番号の見本との差が、一番近い見本よりこれ以上大きくなければ読めない
-DUPLICATE_MAX = 2.0  # 同じ番号の見本との差がこれ以下なら、見本に加えない
+# 同じ番号の見本との差がこれ以下なら、見本に加えない。見本が多いほど読むのが遅くなる
+DUPLICATE_MAX = {"crown": 30.0, "course_icon": 10.0, "course_text": 10.0}
 SHIFT = 2  # 許す位置のずれ
 BLUR = 1.0  # 拡大や縮小による縁のにじみの違いを許すためのぼかし
 BLOCK = 16  # 差を平均する区画のおよその一辺
@@ -41,20 +46,20 @@ def learn_course(templates: Templates, frame: np.ndarray, course: int) -> None:
     if course not in COURSES:
         raise ValueError(f"難易度の番号ではない: {course}")
     _learn(templates, frame, "course_icon", course, COURSES)
-    _learn(templates, frame, "course_text", course, COURSES)
+    _learn(templates, frame, "course_text", _TEXT_COURSE[course], _TEXT_COURSES)
 
 
 def read_course(templates: Templates, frame: np.ndarray) -> int | None:
-    """難易度の番号。絵と文字が同じ番号に読めたとき以外は None。"""
+    """難易度の番号。絵と文字が同じ難易度に読めたとき以外は None。"""
     icon = _read(templates, frame, "course_icon", COURSES)
-    text = _read(templates, frame, "course_text", COURSES)
-    return icon if icon == text else None
+    text = _read(templates, frame, "course_text", _TEXT_COURSES)
+    return icon if icon is not None and _TEXT_COURSE[icon] == text else None
 
 
 def _learn(templates: Templates, frame: np.ndarray, name: str, number: int, numbers: tuple[int, ...]) -> None:
     image = _crop(frame, name, SHIFT)
     samples = _samples(templates, name, numbers)[number]
-    if _difference(image, samples) > DUPLICATE_MAX:
+    if _difference(image, samples) > DUPLICATE_MAX[name]:
         sample = _crop(frame, name)[np.newaxis]
         templates[f"{name}_{number}"] = np.concatenate([samples, sample])
 
@@ -64,7 +69,7 @@ def _read(templates: Templates, frame: np.ndarray, name: str, numbers: tuple[int
     samples = _samples(templates, name, numbers)
     differences = {number: _difference(image, images) for number, images in samples.items()}
     best = min(differences, key=differences.__getitem__)
-    if differences[best] > DIFFERENCE_MAX:
+    if differences[best] > DIFFERENCE_MAX[name]:
         return None
     others = [difference for number, difference in differences.items() if number != best]
     return best if min(others) - differences[best] >= MARGIN_MIN else None

@@ -128,8 +128,16 @@ def test_wrong_pitch_is_none(name):
 
 def test_unexplained_white_near_the_score_is_none():
     image = screen("score", 208)
-    image[600:620, 800:805] = 255
+    image[600:624, 800:805] = 255
     assert split(image, "score") is None
+
+
+def test_sparkles_near_the_score_are_ignored():
+    # 自己ベスト更新のときに出る。実測の最大は高さ 22
+    image = screen("score", 208)
+    image[595:617, 800:810] = 255
+    image[640:646, 1000:1006] = 255
+    assert len(split(image, "score")) == 3
 
 
 @pytest.mark.parametrize("name", SMALL_FIELDS)

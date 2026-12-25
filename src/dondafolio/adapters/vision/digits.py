@@ -11,7 +11,6 @@ WHITE_MIN = 240  # 字の白。BGR のどれもがこれ以上
 BLACK_MAX = 63  # 縁取りの黒。BGR のどれもがこれ以下
 TOLERANCE = 2  # 実測した位置のずれ。1280×720 からの拡大で白が縮む分もこれに収まる
 OUTLINE_MAX = 10  # 先頭の桁の縁取りを、隣の桁の跡と間違えないための余白
-SPECK_HEIGHT = 2  # これ以下の高さの白は、暗い背景でもごみとみなす
 
 
 @dataclass(frozen=True)
@@ -98,8 +97,8 @@ def _is_suspicious(blob: _Blob, digits: list[_Blob], field: DigitField) -> bool:
     if blob.y1 < field.top - TOLERANCE or blob.y0 > field.bottom + TOLERANCE:
         return False
     if not field.bright_background:
-        # 背景は暗いので、字のほかに白は無いはず
-        return blob.height > SPECK_HEIGHT
+        # 自己ベスト更新のきらきらは最大で高さ 22。欠けた桁はそれより高い
+        return blob.height * 2 >= field.height
     if _touches_edge(blob, field):
         return False
     if digits[0].x0 <= blob.x0 and blob.x1 <= digits[-1].x1:

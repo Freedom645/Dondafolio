@@ -85,13 +85,15 @@ def test_same_icon_with_another_text_is_none(course):
     templates = {}
     learn_course(templates, screen(course=course), course)
     for text in COURSES:
-        expected = course if text == course else None
+        # おに(裏) の文字は「おに」と同じ
+        same = text == course or {text, course} == {3, 4}
+        expected = course if same else None
         assert read_course(templates, screen(course=course, course_text=text)) == expected
 
 
 def test_icon_and_text_of_different_courses_are_none(templates):
-    assert read_course(templates, screen(course=3, course_text=4)) is None
-    assert read_course(templates, screen(course=4, course_text=3)) is None
+    assert read_course(templates, screen(course=3, course_text=2)) is None
+    assert read_course(templates, screen(course=2, course_text=4)) is None
 
 
 def hide(image, box, part, color):
