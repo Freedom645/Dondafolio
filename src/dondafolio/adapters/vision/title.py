@@ -3,6 +3,8 @@
 マスクは 0 か 255 の 2 次元の配列で、字全体をちょうど囲む大きさ。ゲームの画面から作るので、
 利用者の PC の外へ出さないこと。
 """
+from typing import NamedTuple
+
 import cv2
 import numpy as np
 
@@ -26,8 +28,20 @@ _AROUND = np.ones((3, 3), np.uint8)
 _REACH = np.ones((OUTLINE_REACH * 2 + 1, OUTLINE_REACH * 2 + 1), np.uint8)
 
 
+class TitleArea(NamedTuple):
+    mask: np.ndarray
+    x: int  # マスクの左上の、1920×1080 の画面での座標
+    y: int
+
+
 def extract_title(image: np.ndarray) -> np.ndarray | None:
-    """正規化前のリザルト画像から切り出した、曲名のマスク。字が無ければ None。使えない画像は ValueError。
+    """正規化前のリザルト画像から切り出した、曲名のマスク。詳しくは find_title_area。"""
+    area = find_title_area(image)
+    return None if area is None else area.mask
+
+
+def find_title_area(image: np.ndarray) -> TitleArea | None:
+    """正規化前のリザルト画像の、曲名のマスクと位置。字が無ければ None。使えない画像は ValueError。
 
     リザルト画面かどうかは確かめない。字の穴や、字に挟まれた狭い所に背景の白が入ると、
     縁に囲まれているので字と区別できない。そのマスクは、白の入らない画面のマスクとは「違う」と判定される。
@@ -55,7 +69,7 @@ def extract_title(image: np.ndarray) -> np.ndarray | None:
     if not letters.any():
         return None
     x, y, w, h = cv2.boundingRect(letters)
-    return letters[y : y + h, x : x + w].copy()
+    return TitleArea(letters[y : y + h, x : x + w].copy(), x0 + x, y0 + y)
 
 
 def is_same_title(a: np.ndarray, b: np.ndarray) -> bool:

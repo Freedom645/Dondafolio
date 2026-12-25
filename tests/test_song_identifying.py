@@ -1,0 +1,185 @@
+"""リザルト画像から曲を決める流れ。OCR は偽物、曲名は架空のもの。"""
+import sqlite3
+from contextlib import closing
+
+import numpy as np
+import pytest
+
+from dondafolio.adapters.store import Store
+from dondafolio.adapters.vision.title_ocr import ResultTitleCutter, title_between
+from dondafolio.application.ports import OcrInput
+from dondafolio.application.song_identifying import IdentifiedSong, SongIdentifier
+from dondafolio.domain.play import PlayResult
+from dondafolio.domain.records import Music
+from tests.synthetic import result_screen
+
+LONG = "そらとぶ架空のくじら"
+IMAGE = np.zeros((1080, 1920, 3), np.uint8)
+
+
+def musics(*titles):
+    return [Music(uid, "", title) for uid, title in enumerate(titles, start=1)]
+
+
+class FakeCutter:
+    """幅が width の曲名を切り出したことにする。4 枚のうち後の 2 枚は、英字で挟んだもの。"""
+
+    def __init__(self, width):
+        self.mask = np.full((50, width), 255, np.uint8)
+
+    def cut(self, image):
+        return self
+
+    def ocr_inputs(self):
+        return [OcrInput(IMAGE, way) for way in (str, str, title_between, title_between)]
+
+
+class FakeOcr:
+    def __init__(self, *answers):
+        self.answers = answers
+        self.count = 0
+
+    def read(self, image):
+        answer = self.answers[self.count % 4] if self.answers else ""
+        self.count += 1
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+
+class BrokenMemory:
+    def find_title(self, mask):
+        raise OSError("読めない")
+
+    def remember_title(self, title, mask):
+        raise OSError("書けない")
+
+
+@pytest.fixture
+def store(tmp_path):
+    with closing(Store(tmp_path / "dondafolio.sqlite3")) as opened:
+        yield opened
+
+
+@pytest.fixture
+def logs():
+    return []
+
+
+@pytest.fixture
+def identify(store, logs):
+    def run(ocr, songs, width=500, memory=store):
+        return SongIdentifier(FakeCutter(width), memory, ocr, songs, logs.append).identify(IMAGE)
+
+    return run
+
+
+def remembered(store, width=500):
+    return store.find_title(FakeCutter(width).mask)
+
+
+@pytest.mark.parametrize("place", range(4))
+def test_one_readable_image_is_enough(identify, store, logs, place):
+    songs = musics("まったく別の題名", LONG)
+    answers = ["", "読めない", "Title: is OK.", ""]
+    answers[place] = LONG if place < 2 else f"TitIe: {LONG} is 0"
+    assert identify(FakeOcr(*answers), songs) == IdentifiedSong(LONG, songs[1])
+    assert remembered(store) == LONG
+    assert logs == []
+
+
+def test_different_titles_are_not_decided(identify, store, logs):
+    ocr = FakeOcr("架空の歌", "架空の笛", "Title: 架空の歌 is OK.", "")
+    assert identify(ocr, musics("架空の歌", "架空の笛"), 200) is None
+    assert remembered(store, 200) is None
+    assert len(logs) == 1
+    assert all(repr(text) in logs[0] for text in ocr.answers)
+
+
+def test_the_second_time_does_not_need_ocr(store, logs):
+    screen = result_screen(PlayResult(score=1, good=1, ok=1, bad=1, combo=1, renda=1, crown=2, course=2),
+                           title="Drum gji")
+    songs = musics(LONG, "架空の太鼓")
+    ocr = FakeOcr("", "", "Title: 架空の太鼓 is OK.", "")
+    identifier = SongIdentifier(ResultTitleCutter(), store, ocr, songs, logs.append)
+    assert identifier.identify(screen) == IdentifiedSong("架空の太鼓", songs[1])
+    assert ocr.count == 4
+    assert identifier.identify(screen) == IdentifiedSong("架空の太鼓", songs[1])
+    assert ocr.count == 4
+
+
+def test_a_dropped_letter_is_noticed_by_the_width(identify, store, logs):
+    songs = musics("空", "空海")
+    assert identify(FakeOcr("空", "", "Title: 空 is OK.", ""), songs, 110) is None
+    assert remembered(store, 110) is None
+    assert "読み落とし" in logs[0]
+    # 読み落とした読みは数えないので、ほかの読みで決まる
+    assert identify(FakeOcr("空", "空海", "", ""), songs, 110) == IdentifiedSong("空海", songs[1])
+
+
+@pytest.mark.parametrize(("title", "limit"), [
+    ("空", 70), ("空Ａb", 175), ("THE LONG IMAGINARY SONG", 23 * 35)])
+def test_the_width_limit(identify, title, limit):
+    songs = musics(title)
+    assert identify(FakeOcr(title, "", "", ""), songs, limit + 1) is None
+    assert identify(FakeOcr(title, "", "", ""), songs, limit) == IdentifiedSong(title, songs[0])
+
+
+def test_a_near_title_is_not_remembered(identify, store):
+    songs = musics(LONG)
+    near = LONG[:-1] + "う"
+    assert identify(FakeOcr(near, near, "", ""), songs) == IdentifiedSong(LONG, songs[0])
+    assert remembered(store) is None
+    # 完全に同じ読みが 1 枚でもあれば覚える
+    assert identify(FakeOcr(near, "", "", f"Title: {LONG} is OK."), songs) == IdentifiedSong(LONG, songs[0])
+    assert remembered(store) == LONG
+
+
+def test_unreadable_titles_are_not_decided(identify, store, logs):
+    # 挟んだ英字が見つからない読みは、曲名と同じでも使わない
+    assert identify(FakeOcr("", "読めない", LONG, f"Title: {LONG}"), musics(LONG)) is None
+    assert remembered(store) is None
+    assert "読めない" in logs[0]
+
+
+def test_a_remembered_title_that_left_the_list_is_read_again(identify, store):
+    store.remember_title("消えた歌", FakeCutter(500).mask)
+    songs = musics(LONG)
+    ocr = FakeOcr(LONG, "", "", "")
+    assert identify(ocr, songs) == IdentifiedSong(LONG, songs[0])
+    assert ocr.count == 4
+
+
+def test_songs_with_the_same_title(identify):
+    songs = [Music(1, "", LONG), Music(2, "", LONG, "別の副題")]
+    ocr = FakeOcr(LONG, "", "", "")
+    assert identify(ocr, songs) == IdentifiedSong(LONG, None)
+    assert identify(ocr, songs) == IdentifiedSong(LONG, None)
+    assert ocr.count == 4  # 2 回目は覚えた画像で決まる
+
+
+def test_an_image_without_a_title(store, logs):
+    ocr = FakeOcr()
+    assert SongIdentifier(ResultTitleCutter(), store, ocr, musics(LONG), logs.append).identify(IMAGE) is None
+    assert ocr.count == 0
+    assert "見つからない" in logs[0]
+
+
+def test_ocr_failure(identify, store, logs):
+    assert identify(FakeOcr(LONG, OSError("boom"), "", ""), musics(LONG)) is None
+    assert remembered(store) is None
+    assert "boom" in logs[0] and LONG in logs[0]
+
+
+def test_memory_failure_does_not_lose_the_title(identify, logs):
+    songs = musics(LONG)
+    assert identify(FakeOcr(LONG, "", "", ""), songs, memory=BrokenMemory()) == IdentifiedSong(LONG, songs[0])
+    assert ["読めない" in logs[0], "書けない" in logs[1]] == [True, True]
+
+
+def test_database_failure_does_not_lose_the_title(identify, store, logs):
+    with closing(sqlite3.connect(store.path)) as db:
+        db.execute("DROP TABLE title_image")
+    songs = musics(LONG)
+    assert identify(FakeOcr(LONG, "", "", ""), songs) == IdentifiedSong(LONG, songs[0])
+    assert len(logs) == 2
