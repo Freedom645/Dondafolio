@@ -21,15 +21,12 @@ from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
-from .songs import BUNDLED_SONGS, SongList, SongListError, load_songs
+from .settings import InputError, WatchSettings, check_settings, read_templates
+from .songs import BUNDLED_SONGS
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
-from .vision.templates import Templates, load_templates, save_templates
-from .watch import Desktop, WindowsDesktop, open_windows_ocr, watch
-
-
-class _InputError(Exception):
-    """渡されたファイルやフォルダが使えない。文面は利用者に見せる。"""
+from .vision.templates import Templates, save_templates
+from .watch import ConsoleOutput, Desktop, WindowsDesktop, open_windows_ocr, watch
 
 
 def main(
@@ -52,7 +49,7 @@ def main(
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
-    except _InputError as error:
+    except InputError as error:
         return _fail(str(error))
 
 
@@ -89,7 +86,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def _check_images(args: argparse.Namespace) -> int:
-    reader = None if args.templates is None else TemplateResultReader(_load_templates(args.templates))
+    reader = None if args.templates is None else TemplateResultReader(read_templates(args.templates))
     matching = _match(args.folder, args.answers)
     if reader is not None:
         report = measure_reader(matching.samples, _load, reader)
@@ -131,19 +128,14 @@ def _learn_images(args: argparse.Namespace) -> int:
 
 
 def _watch(args: argparse.Namespace) -> int:
-    if args.templates is not None and not args.record:
-        return _fail("--templates は --record と一緒に使う")
-    if args.songs is not None and not args.record:
-        return _fail("--songs は --record と一緒に使う")
+    settings = WatchSettings(args.folder, args.window or "", args.record, args.templates, args.songs)
+    check_settings(settings)  # 窓の一覧を出すより先に断る
     try:
-        if not args.window:
+        if not settings.title:
             titles = [f"  「{title}」" for title in args.desktop.titles()]
             return _fail("--window に窓の題名を付ける。いま見えている窓:", *(titles or ["  （無い）"]))
-        templates: Templates | None = None
-        if args.record:
-            templates = {} if args.templates is None else _load_templates(args.templates)
-        songs = None if args.songs is None else _load_songs(args.songs)
-        watch(args.folder, args.window, args.desktop, args.wait, args.clock, templates, songs, args.open_ocr)
+        output = ConsoleOutput(with_title=settings.songs is not None)
+        watch(settings, args.desktop, args.wait, args.clock, output, args.open_ocr)
     except OSError as error:
         return _fail(str(error))
     except KeyboardInterrupt:
@@ -155,33 +147,13 @@ def _match(folder: Path, answers_path: Path) -> Matching:
     try:
         answers = load_answers(answers_path)
     except AnswerFileError as error:
-        raise _InputError(str(error)) from error
+        raise InputError(str(error)) from error
     except OSError as error:
-        raise _InputError(f"正解のファイルを読めない: {answers_path}: {error.strerror}") from error
+        raise InputError(f"正解のファイルを読めない: {answers_path}: {error.strerror}") from error
     try:
         return match_images(folder, answers)
     except OSError as error:
-        raise _InputError(f"画像のフォルダを読めない: {folder}: {error.strerror}") from error
-
-
-def _load_templates(path: Path) -> Templates:
-    try:
-        templates = load_templates(path)
-        find_missing(templates)  # 形の違う見本を、画像を読む前に見つける
-    except OSError as error:
-        raise _InputError(f"見本のファイルを読めない: {path}: {error.strerror}") from error
-    except ValueError as error:
-        raise _InputError(f"見本を使えない: {error}") from error
-    return templates
-
-
-def _load_songs(path: Path) -> SongList:
-    try:
-        return load_songs(path)
-    except OSError as error:
-        raise _InputError(f"曲リストを読めない: {path}: {error.strerror}") from error
-    except SongListError as error:
-        raise _InputError(f"曲リストを使えない: {error}") from error
+        raise InputError(f"画像のフォルダを読めない: {folder}: {error.strerror}") from error
 
 
 def _fail(*lines: str) -> int:

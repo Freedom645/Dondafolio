@@ -1,5 +1,6 @@
 """画面を見続けて `state.txt` を書き、頼まれればリザルトも記録する。使い方は docs/watch.md。"""
 import contextlib
+import copy
 import sqlite3
 import sys
 import time
@@ -12,17 +13,16 @@ import numpy as np
 
 from ..application.ports import TextReader, WindowFinder
 from ..application.recording import PlayRecorder
-from ..application.song_identifying import SongIdentifier
+from ..application.song_identifying import IdentifiedSong, SongIdentifier
 from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .recorder import DATABASE, ResultOutput, check_database
-from .songs import SongList
+from .settings import WatchSettings, load_inputs
 from .store import Store
 from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
-from .vision.templates import Templates
 from .vision.title_ocr import ResultTitleCutter
 
 
@@ -58,21 +58,55 @@ def open_windows_ocr() -> TextReader:
     return JapaneseOcr()
 
 
-class StateOutput:
-    """今の状態を `state.txt` と標準出力に出す。書けなかった状態は覚えておき、retry で書き直す。"""
+class WatchOutput(Protocol):
+    """監視の様子を知らせる先。watch を呼んだスレッドで、起きた順に呼ばれる。"""
 
-    def __init__(self, files: FileOutputs) -> None:
+    def state_changed(self, state: ScreenState) -> None:
+        """始めの `待機` と、その後に状態が変わるたびに呼ばれる。"""
+        ...
+
+    def result_recorded(self, payload: dict) -> None:
+        """結果を 1 件残した後に呼ばれる。payload は `result.json` と同じ形の写しで、書き換えてもよい。"""
+        ...
+
+    def log(self, text: str) -> None:
+        """取り込めない理由などの 1 行。"""
+        ...
+
+
+class ConsoleOutput:
+    """WatchOutput の実物。状態と結果は標準出力に、ログは標準エラーに出す。"""
+
+    def __init__(self, *, with_title: bool) -> None:
+        """with_title は、結果の行に曲名も出すか。"""
+        self._with_title = with_title
+
+    def state_changed(self, state: ScreenState) -> None:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {state}", flush=True)
+
+    def result_recorded(self, payload: dict) -> None:
+        print(result_line(payload, with_title=self._with_title), flush=True)
+
+    def log(self, text: str) -> None:
+        print(text, file=sys.stderr, flush=True)
+
+
+class StateOutput:
+    """今の状態を `state.txt` に書き、output に知らせる。書けなかった状態は覚えておき、retry で書き直す。"""
+
+    def __init__(self, files: FileOutputs, output: WatchOutput) -> None:
         self._files = files
+        self._output = output
         self._state = ScreenState.IDLE  # FileOutputs が作られたときに書いた状態
         self._failure: str | None = None
-        _say(self._state)
+        output.state_changed(self._state)
 
     def change(self, state: ScreenState) -> None:
         if state == self._state:
             return
         self._state = state
         self.retry()
-        _say(state)
+        self._output.state_changed(state)
 
     def retry(self) -> None:
         """`state.txt` が今の状態と違えば書く。同じなら何もしない。"""
@@ -81,36 +115,43 @@ class StateOutput:
         except OSError as error:
             failure = f"state.txt に書けない: {error.strerror or error}"
             if failure != self._failure:
-                log(failure)
+                self._output.log(failure)
             self._failure = failure
         else:
             self._failure = None
 
 
-class SpokenResultOutput(ResultOutput):
-    """結果を残した後、標準出力に 1 行出す。"""
+class NotifyingResultOutput(ResultOutput):
+    """結果を残した後、output に知らせる。"""
+
+    def __init__(self, folder: Path, files: FileOutputs, output: WatchOutput,
+                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None) -> None:
+        super().__init__(folder, files, output.log, identify)
+        self._output = output
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
         payload = super().result_decided(result, at, image)
-        print(_result_line(payload, with_title=self._identify is not None), flush=True)
+        # まだ書けていない plays.tsv の行と中身を共有しているので、写しを渡す
+        self._output.result_recorded(copy.deepcopy(payload))
         return payload
 
 
 def watch(
-    folder: Path,
-    title: str,
+    settings: WatchSettings,
     desktop: Desktop,
     wait: Callable[[float], object],
     clock: Callable[[], datetime],
-    templates: Templates | None = None,
-    songs: SongList | None = None,
+    output: WatchOutput,
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
+    should_stop: Callable[[], bool] = lambda: False,
 ) -> None:
-    """KeyboardInterrupt まで続ける。始められなければ OSError。
+    """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
-    templates を渡すとリザルトも記録する。空なら画像を撮り、見本の要らない項目だけを読む。
-    songs は、templates と一緒に渡す曲リスト。渡すと曲名も残す。open_ocr はそのときだけ呼ぶ。
+    should_stop は、画面を 1 回見て wait を呼ぶたびに確かめる。
+    設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は曲リストがあるときだけ呼ぶ。
     """
+    folder, title, log = settings.folder, settings.title, output.log
+    templates, songs = load_inputs(settings)
     finder = desktop.finder(title)
     ocr = None if songs is None else open_ocr()
     try:
@@ -123,31 +164,38 @@ def watch(
         except (OSError, sqlite3.Error) as error:
             raise OSError(f"SQLite を開けない: {folder}: {error}") from error
 
+    def clean_up(step: Callable[[], object]) -> None:
+        """失敗しても、止まった元の理由を隠さないよう、例外にせず知らせる。"""
+        try:
+            step()
+        except Exception as error:
+            log(f"片付けの一部に失敗: {type(error).__name__}: {error}")
+
     # 登録と逆の順に、どれかが失敗しても全部を行う
     with contextlib.ExitStack() as cleanup:
         identify = None
         if songs is not None:
             try:
                 store = Store(folder / DATABASE)
-                cleanup.callback(_clean_up, store.close)
+                cleanup.callback(clean_up, store.close)
                 musics = store.register_songs(songs.songs)
             except (OSError, sqlite3.Error) as error:
                 raise OSError(f"曲リストを SQLite に登録できない: {folder}: {error}") from error
             if songs.untitled_rows:
                 log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
             identify = SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify
-        state_output = StateOutput(files)
+        state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
         if templates is not None:
             if not templates:
                 log("見本が無いので、画像を撮り、スコアの種類・オート・サポートのほかは空のまま残す。見本の作り方は docs/watch.md")
-            results = SpokenResultOutput(folder, files, log, identify)
-            cleanup.callback(_clean_up, results.close)
+            results = NotifyingResultOutput(folder, files, output, identify)
+            cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
-            cleanup.callback(_clean_up, lambda: results.play_ended_without_result(clock()))
+            cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))
             recorder = PlayRecorder(TemplateResultReader(templates), results, clock, log)
-            cleanup.callback(_clean_up, recorder.close)
+            cleanup.callback(clean_up, recorder.close)
 
         def notify(state: ScreenState) -> None:
             state_output.change(state)
@@ -161,18 +209,11 @@ def watch(
             state_output.retry()
 
         observe = recorder.observe_result if recorder else None
-        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe).run(lambda: False, wait_and_retry)
+        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe).run(should_stop, wait_and_retry)
 
 
-def _clean_up(step: Callable[[], object]) -> None:
-    """失敗しても、止まった元の理由を隠さないよう、例外にせず知らせる。"""
-    try:
-        step()
-    except Exception as error:
-        log(f"片付けの一部に失敗: {type(error).__name__}: {error}")
-
-
-def _result_line(payload: dict, *, with_title: bool) -> str:
+def result_line(payload: dict, *, with_title: bool) -> str:
+    """`result.json` と同じ形の値を、人が読む 1 行にする。"""
     play = payload["play"]
     values = {"曲名": payload["music"]["title"]} if with_title else {}
     values |= {
@@ -191,11 +232,3 @@ def _result_line(payload: dict, *, with_title: bool) -> str:
     marks = {"オート": "auto", "サポート": "support", "自己ベスト更新": "new_best", "王冠更新": "new_crown"}
     cells += [name for name, key in marks.items() if payload[key]]
     return "  ".join([payload["stamp"], *cells])
-
-
-def log(text: str) -> None:
-    print(text, file=sys.stderr, flush=True)
-
-
-def _say(state: ScreenState) -> None:
-    print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {state}", flush=True)
