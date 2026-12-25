@@ -1,8 +1,9 @@
-"""コマンドラインの入口。使い方は docs/check-images.md。"""
+"""コマンドラインの入口。使い方は docs/check-images.md と docs/watch.md。"""
 import argparse
 import sys
+import time
 import unicodedata
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 import numpy as np
@@ -21,19 +22,28 @@ from .samples import AnswerFileError, ImageFileError, Matching, load_answers, ma
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, load_templates, save_templates
+from .watch import Desktop, WindowsDesktop, watch
 
 
 class _InputError(Exception):
     """渡されたファイルやフォルダが使えない。文面は利用者に見せる。"""
 
 
-def main(argv: Sequence[str] | None = None) -> int:
-    """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。"""
+def main(
+    argv: Sequence[str] | None = None,
+    desktop: Desktop | None = None,
+    wait: Callable[[float], object] = time.sleep,
+) -> int:
+    """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
+
+    desktop と wait は watch だけが使う。省けば、本物の画面を実際の時間で見る。
+    """
     for stream in (sys.stdout, sys.stderr):
         # Windows でファイルやパイプへ出すと、表せない文字で落ちることがある
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    args = _parser().parse_args(argv)
+    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait)
+    args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
     except _InputError as error:
@@ -56,6 +66,10 @@ def _parser() -> argparse.ArgumentParser:
     learn.add_argument("output", type=Path, metavar="<保存先.npz>")
     learn.add_argument("--overwrite", action="store_true", help="保存先がすでにあれば、新しい見本で置き換える")
     learn.set_defaults(run=_learn_images)
+    watching = commands.add_parser("watch", help="ゲームの窓を見続けて、画面の状態を state.txt に書く。Ctrl+C で止める")
+    watching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    watching.add_argument("--window", metavar="<窓の題名>", help="省くと、見えている窓の題名の一覧を出して終わる")
+    watching.set_defaults(run=_watch)
     return parser
 
 
@@ -98,6 +112,19 @@ def _learn_images(args: argparse.Namespace) -> int:
     except OSError as error:
         return _fail(f"見本を保存できない: {output}: {error.strerror}")
     print("\n".join([f"見本を保存した: {output}", "", *details, "", *_missing_lines(find_missing(templates))]))
+    return 0
+
+
+def _watch(args: argparse.Namespace) -> int:
+    try:
+        if not args.window:
+            titles = [f"  「{title}」" for title in args.desktop.titles()]
+            return _fail("--window に窓の題名を付ける。いま見えている窓:", *(titles or ["  （無い）"]))
+        watch(args.folder, args.window, args.desktop, args.wait)
+    except OSError as error:
+        return _fail(str(error))
+    except KeyboardInterrupt:
+        pass  # 利用者が止めた
     return 0
 
 
