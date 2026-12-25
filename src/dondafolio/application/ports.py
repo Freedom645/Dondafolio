@@ -1,4 +1,7 @@
-"""処理の流れが外の世界に求めるもの。実装は adapters に置く。"""
+"""処理の流れが外の世界に求めるもの。実装は adapters か infra に置く。
+
+infra は application を import できない。infra が満たすものは、標準の型と numpy だけで書く。
+"""
 from typing import Protocol
 
 import numpy as np
@@ -26,4 +29,28 @@ class ResultReader(Protocol):
 
         読めなかった項目だけが None になる。使えない大きさや形の画像は ValueError。
         """
+        ...
+
+
+class CaptureSource(Protocol):
+    """見つけた窓 1 つの取り込み元。取り込めなくなったら、どのメソッドも OSError を出してよい。"""
+
+    def latest(self) -> np.ndarray | None:
+        """取り込んだままの BGR の最新の画像。前回から新しい画像が無ければ None。"""
+        ...
+
+    def is_closed(self) -> bool:
+        """窓が閉じたか。"""
+        ...
+
+    def close(self) -> None:
+        """取り込みをやめて後始末する。窓が閉じた後や、OSError の後にも呼ばれる。"""
+        ...
+
+
+class WindowFinder(Protocol):
+    """ゲームの窓を探す。"""
+
+    def find(self) -> CaptureSource | None:
+        """見つかれば取り込みを始めて返す。窓が無ければ None。取り込みを始められなければ OSError。"""
         ...
