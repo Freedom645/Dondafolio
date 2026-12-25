@@ -138,6 +138,22 @@ def test_score_type_is_checked_but_not_learned(tmp_path, output, capsys):
     assert "  s1.png  score_type  正解 真打  読んだ値 通常" in lines
 
 
+def test_options_are_checked_but_not_learned(tmp_path, output, capsys):
+    folder = make(tmp_path / "learn", [replace(play, support=True, auto=False) for play in KINDS])
+    answers = folder / "plays.tsv"
+    header, *lines = answers.read_text(encoding="utf-8").splitlines()
+    lines = [f"{header}\tsupport\tauto", *(f"{line}\t1\t1" for line in lines)]
+    answers.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    assert learn(folder, output) == 0
+    assert "覚えなかった項目: 0 件" in capsys.readouterr().out
+    assert check(folder, output) == 0
+    lines = capsys.readouterr().out.splitlines()
+    table = [line.split() for line in lines]
+    assert ["support", "100.0%", "4", "0", "0", "0"] in table
+    assert ["auto", "0.0%", "0", "4", "0", "0"] in table
+    assert "  s1.png  auto  正解 1  読んだ値 0" in lines
+
+
 def test_nothing_learned_makes_no_file(tmp_path, output, capsys):
     folder = tmp_path / "learn"
     folder.mkdir()

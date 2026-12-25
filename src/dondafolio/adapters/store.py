@@ -47,7 +47,9 @@ CREATE TABLE IF NOT EXISTS play (
     business_date TEXT,      -- プレイ日（AM6:00 境界）
     session_id INTEGER,      -- play_session への紐付け
     star INTEGER,
-    score_type TEXT          -- 通常 / 真打。読めなければ NULL
+    score_type TEXT,         -- 通常 / 真打。読めなければ NULL
+    support INTEGER,         -- サポートを付けたか。1 / 0。分からなければ NULL
+    auto INTEGER             -- オートを付けたか。1 / 0。分からなければ NULL
 );
 CREATE INDEX IF NOT EXISTS play_uid ON play(uid, course);
 CREATE INDEX IF NOT EXISTS play_day ON play(business_date);
@@ -72,6 +74,9 @@ CREATE TABLE IF NOT EXISTS play_session (
 CREATE INDEX IF NOT EXISTS session_day ON play_session (business_date);
 """
 
+# play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
+ADDED_PLAY_COLUMNS = {"score_type": "TEXT", "support": "INTEGER", "auto": "INTEGER"}
+
 STATUS_PLAYING = "playing"
 STATUS_DONE = "done"
 STATUS_ABANDONED = "abandoned"
@@ -95,9 +100,10 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
-        # score_type が無かったころのデータベースに足す
-        if "score_type" not in [row["name"] for row in self.db.execute("PRAGMA table_info(play)")]:
-            self.db.execute("ALTER TABLE play ADD COLUMN score_type TEXT")
+        existing = {row["name"] for row in self.db.execute("PRAGMA table_info(play)")}
+        for name, kind in ADDED_PLAY_COLUMNS.items():
+            if name not in existing:
+                self.db.execute(f"ALTER TABLE play ADD COLUMN {name} {kind}")
         self.db.commit()
 
     def close(self):
@@ -143,6 +149,7 @@ class Store:
             "first_play": int(bool(payload.get("first_play"))),
             "business_date": _business_date_of(played_at), "star": music.get("star"),
             "score_type": payload.get("score_type"),
+            "support": _flag(payload.get("support")), "auto": _flag(payload.get("auto")),
         }
         with self.lock, self.db:
             cur = self.db.execute(
@@ -345,6 +352,11 @@ class Store:
                 " FROM play_session WHERE business_date=? AND status != ?",
                 (date, STATUS_PLAYING)).fetchone()
         return keycount.from_judge(dict(r))
+
+
+def _flag(value):
+    """1 / 0。分からなければ None。"""
+    return None if value is None else int(value)
 
 
 def _duration(started, ended):

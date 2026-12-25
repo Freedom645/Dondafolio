@@ -132,6 +132,29 @@ def test_duplicated_score_type_column(tmp_path):
         load_answers(path)
 
 
+def test_options_are_optional(tmp_path):
+    path = tmp_path / "plays.tsv"
+    rows = [{**GOOD_ROW, "stamp": stamp, "support": support, "auto": auto}
+            for stamp, support, auto in (("a", "1", "0"), ("b", "0", "1"), ("c", "", ""))]
+
+    def options():
+        return [(answer.support, answer.auto) for answer in load_answers(path).values()]
+
+    write_rows(path, *rows, columns=(*GOOD_ROW, "support", "auto"))
+    assert options() == [(True, False), (False, True), (None, None)]
+    write_rows(path, *rows)
+    assert options() == [(None, None)] * 3
+
+
+@pytest.mark.parametrize("column", ["support", "auto"])
+@pytest.mark.parametrize("value", ["2", "-1", "01", " 1", "True"])
+def test_unknown_option_value_is_an_error(tmp_path, column, value):
+    row = {**GOOD_ROW, column: value}
+    path = write_rows(tmp_path / "plays.tsv", row, columns=tuple(row))
+    with pytest.raises(AnswerFileError, match=f"2 行目: 列 {column} "):
+        load_answers(path)
+
+
 def test_empty_answer_file(tmp_path):
     path = tmp_path / "plays.tsv"
     path.touch()

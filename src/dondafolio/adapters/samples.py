@@ -14,7 +14,8 @@ from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 _VALUE_COLUMNS = [field.name for field in fields(PlayResult)]
-_OPTIONAL_COLUMNS = {"score_type"}  # 後から足した列。無ければ None として読む
+_FLAG_COLUMNS = {"support", "auto"}
+_OPTIONAL_COLUMNS = {"score_type", *_FLAG_COLUMNS}  # 後から足した列。無ければ None として読む
 _ALLOWED = {
     "course": set(COURSE_NAMES),
     "crown": set(CROWN_NAMES) - {-1},  # 未プレイはリザルト画面に出ない
@@ -92,6 +93,10 @@ def _parse(cell: str, column: str, where: str) -> int | str | None:
         if cell not in SCORE_TYPES:
             raise AnswerFileError(f"{where}: 列 {column} に使えない語: {cell!r}")
         return cell
+    if column in _FLAG_COLUMNS:
+        if cell not in ("0", "1"):
+            raise AnswerFileError(f"{where}: 列 {column} が 1 か 0 ではない: {cell!r}")
+        return cell == "1"
     # int() は "1_000" や前後の空白も受け入れてしまう
     if not re.fullmatch(r"-?[0-9]{1,18}", cell):
         raise AnswerFileError(f"{where}: 列 {column} が整数ではない: {cell!r}")

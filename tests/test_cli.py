@@ -16,7 +16,7 @@ from dondafolio.application.accuracy import FieldCount
 from dondafolio.domain.play import PlayResult
 from tests.synthetic import result_screen
 
-NAMES = [f.name for f in fields(PlayResult) if f.name != "score_type"]  # 必ず要る列
+NAMES = [f.name for f in fields(PlayResult) if f.name not in ("score_type", "support", "auto")]  # 必ず要る列
 # 合わせて 0〜9 と、クリアと失敗それぞれの背景での難易度がそろう
 KINDS = [
     PlayResult(987650, 120, 34, 5, 678, 9, crown=2, course=2),

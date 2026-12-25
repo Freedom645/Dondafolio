@@ -23,7 +23,7 @@ PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
                  "best_before", "best_after", "new_best", "new_crown",
                  # この 3 列と uid は画面から分からないので、いつも空欄（docs/file-output.md）
                  "fast", "slow", "timing_ms",
-                 "score_type"]
+                 "score_type", "support", "auto"]
 
 SCORES_COLUMNS = ["uid", "title", "subtitle", "course", "course_name", "star",
                   "score", "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
@@ -103,9 +103,9 @@ def _cell(value):
     return "" if value is None else value
 
 
-def _flag(payload, key):
-    """判定していない（None）なら空欄。キーが無ければ 0。"""
-    value = payload.get(key, False)
+def _flag(payload, key, default=False):
+    """分からない（None）なら空欄。キーが無ければ default とみなす。"""
+    value = payload.get(key, default)
     return "" if value is None else int(bool(value))
 
 
@@ -128,6 +128,8 @@ def append_play(path, payload):
         "new_best": _flag(payload, "new_best"),
         "new_crown": _flag(payload, "new_crown"),
         "score_type": _cell(payload.get("score_type")),
+        "support": _flag(payload, "support", None),
+        "auto": _flag(payload, "auto", None),
     }
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     columns = _prepare_columns(path)

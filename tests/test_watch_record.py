@@ -20,9 +20,10 @@ from tests.test_cli import KINDS
 from tests.test_watch import CLOSED, TITLE, FakeDesktop, Source
 
 START = datetime(2026, 1, 2, 3, 0, 0)
-FULL = PlayResult(876540, 208, 59, 13, 1467, 63, crown=3, course=3, score_type="真打")
-SECOND = PlayResult(723456, 943, 0, 86, 72, 111, crown=2, course=2, score_type="通常")
+FULL = PlayResult(876540, 208, 59, 13, 1467, 63, crown=3, course=3, score_type="真打", support=False, auto=False)
+SECOND = PlayResult(723456, 943, 0, 86, 72, 111, crown=2, course=2, score_type="通常", support=False, auto=False)
 UNREAD = PlayResult()
+ADDED = ("score_type", "support", "auto")
 
 
 def completed(play):
@@ -113,16 +114,30 @@ def test_one_play_is_recorded_once_from_the_completed_screen(out, screens, templ
     assert values == FULL
     written = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert written["stamp"] == stamp == "20260102-030010"  # 完成した画面を最初に見た 11 枚目
-    assert {**written["play"], "course": written["course"], "score_type": written["score_type"]} == asdict(FULL)
+    assert {**written["play"], "course": written["course"], **{name: written[name] for name in ADDED}} == asdict(FULL)
     assert run.shots() == [stamp]
     assert np.array_equal(read_image(out / "shots" / f"{stamp}.png"), screens["完成"])
-    assert run.query("SELECT stamp, shot, score, good, ok, bad, combo, renda, crown, course, score_type FROM play") == [
+    columns = "stamp, shot, score, good, ok, bad, combo, renda, crown, course, score_type, support, auto"
+    assert run.query(f"SELECT {columns} FROM play") == [
         (stamp, f"shots/{stamp}.png", *astuple(FULL))]
     assert run.sessions() == ["done"]
     printed = capsys.readouterr()
     assert [line for line in printed.out.splitlines() if stamp in line] == [
         f"{stamp}  スコア 876540  良 208  可 59  不可 13  最大コンボ 1467  連打 63  王冠 フルコンボ  難易度 おに  スコアの種類 真打"]
     assert printed.err == ""
+
+
+@pytest.mark.parametrize(("support", "auto", "expected"), [
+    (True, False, "  サポート"), (False, True, "  オート"), (True, True, "  オート  サポート"),
+    (True, None, "  サポート"), (None, None, ""),
+])
+def test_options_are_recorded_and_printed_only_when_used(out, screens, templates, capsys, support, auto, expected):
+    play = replace(FULL, support=support, auto=auto)
+    run = Recording(out, [*one_play(screens, play), *[screens["選曲"]] * 2], "--templates", templates).run()
+    [(stamp, values)] = run.answers().items()
+    assert values == play
+    [line] = [line for line in capsys.readouterr().out.splitlines() if stamp in line]
+    assert line.partition("スコアの種類 真打")[2] == expected
 
 
 def test_two_plays_are_recorded_separately(out, screens, templates):

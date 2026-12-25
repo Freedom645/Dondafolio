@@ -64,7 +64,8 @@ python -m dondafolio watch live --window "<窓の題名>" --record --templates l
 **`shots` はゲームの画像なので、公開したり、人に渡したり、リポジトリに入れたりしない。**
 出力先は、リポジトリの外か、git が無視する `live/` か `local/` にする。
 
-- 記録すると、`stamp` と読めた値が標準出力に 1 行出る。読めなかった項目は「読めない」と出て、ファイルでは空になる
+- 記録すると、`stamp` と読めた値が標準出力に 1 行出る。読めなかった項目は「読めない」と出て、ファイルでは空になる。
+  「オート」「サポート」は、付けていたときだけ行の最後に出る。付けたか分からないときは何も出ず、ファイルで空になる
 - **曲名と自己ベストはまだ入らない**
 - 完成した画面を何枚か見て、同じ値を 3 回読め、違う値が 1 度も出なかった項目だけを残す。
   数秒かかることがあり、すぐに次へ進むと空の項目が増える
@@ -85,7 +86,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 
 ### 見本が無いところから始める
 
-1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）のほかは空のまま残る
+1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）・サポート（`support`）・オート（`auto`）のほかは空のまま残る
 
    ```
    python -m dondafolio watch live --window "<窓の題名>" --record
@@ -93,7 +94,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 
 2. 監視を止め、`live/plays.tsv` を `local/answers.tsv` へ写す（`local` フォルダは作っておく）。元のファイルは直さない
 3. `live/shots` の画像を見ながら、写したほうの値を直す。行と画像は `stamp` で対応する。UTF-8 のタブ区切りのまま保存する。
-   直すのは `score` `good` `ok` `bad` `combo` `renda` `crown` `course`。`score_type` が違っていれば、それも直す。
+   直すのは `score` `good` `ok` `bad` `combo` `renda` `crown` `course`。`score_type` `support` `auto` が違っていれば、それも直す。
    番号と書き方は[正解の plays.tsv](check-images.md#正解の-playstsv) のとおりで、王冠の出ていない失敗の `crown` は `0`
 4. 見本を作る。「足りない見本」が出たら、[足りない種類を補う](check-images.md#足りない種類を補う)
 
@@ -143,6 +144,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 | フルコンボする | 王冠が `フルコンボ`。未クリアにならず、画像に王冠が写っている | `result_reader.py` の `BALLOON_BLACK_MAX` と `BALLOON_BLACK_RATIO_MIN`、座標 `RESULT_BALLOON` |
 | 自己ベストを更新し、スコアの周りにきらきらが出る | スコアが正しい。違う値や「読めない」にならない | `domain/confirm.py` の `SAME_VALUE_COUNT` と `MAX_RESULTS` |
 | 演奏オプションのスコアの種類を変え、通常と真打で 1 回ずつ遊ぶ | スコアの種類が、選んだとおりに `通常`・`真打` になる | `result_reader.py` の `SHINUCHI_RATIO_MIN` と `NORMAL_RATIO_MAX`、座標 `RESULT_SCORE_TYPE` |
+| サポートだけ、オートだけ、両方、どちらも無しで 1 回ずつ遊ぶ | 標準出力の行の最後に、付けたものだけが出る。`plays.tsv` の `support` と `auto` が、付けたとおりに `1`・`0` になる | `result_reader.py` の `OPTION_` で始まる定数、`SUPPORT_ORANGE_MIN`、`NOT_SUPPORT_ORANGE_MAX`、`AUTO_GRAY_MIN`、`NOT_AUTO_GRAY_MAX`、座標 `RESULT_OPTIONS` |
 | ポイントの窓を 1 分ほど開いたままにしてから閉じる | 閉じた後の完成した画面が 1 件だけ残る | `BALLOON_BLACK_RATIO_MIN`。2 件になるなら `domain/screen.py` の `CONFIRM_COUNT` |
 | 完成した画面が出たら、すぐに次へ進む | 1 件残る。読めた値は正しく、残りは「読めない」 | `SAME_VALUE_COUNT`、`application/watching.py` の `CAPTURE_INTERVAL` |
 | ポーズからやり直し、最後まで遊ぶ | やり直した後の結果だけが 1 件残る | `CONFIRM_COUNT`、下の表の「別の画面で、ある状態が出る」 |
