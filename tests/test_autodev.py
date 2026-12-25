@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from autodev import agent, flow, guard
+from autodev import agent, flow, guard, usage
 
 
 def check(path, status="M", added=(), lines=1, binary=()):
@@ -82,6 +82,86 @@ def test_choose_order_and_skips():
     assert flow.choose(issues)["number"] == 4
     assert flow.choose(issues[:3])["number"] == 3
     assert flow.choose(issues[:2]) is None
+
+
+def test_choose_only_the_requested_issue():
+    issues = [issue(3, "OWNER", "autodev"), issue(4, flow.BOT, "autodev"), issue(5, "OWNER", "autodev", "blocked")]
+    assert flow.choose(issues, 4)["number"] == 4
+    assert flow.choose(issues, 5) is None
+    assert flow.choose(issues, 9) is None
+
+
+LIMITS = {"five_hour": 60, "seven_day": 60}
+
+
+def usage_output(five=0.1, week=0.1, status="allowed"):
+    windows = {"five_hour": {"utilization": five, "resetsAt": 1798176600}, "seven_day": {"utilization": week}}
+    return "\n".join(json.dumps(e) for e in [
+        {"type": "system"},
+        {"type": "rate_limit_event", "rate_limit_info": {"status": status, "unifiedWindows": windows}},
+        {"type": "result", "api_error_status": None}])
+
+
+@pytest.mark.parametrize("five, week, ok", [
+    (0, 0.03, True), (0.599, 0.599, True), (0.6, 0, False), (0, 0.6, False), (1.0, 1.0, False)])
+def test_usage_stops_at_either_limit(five, week, ok):
+    assert usage.judge(usage_output(five, week), LIMITS)[0] == ok
+
+
+def test_usage_shows_reset_time():
+    assert "12/25 14:30 JST" in usage.judge(usage_output(), LIMITS)[1]
+
+
+def test_exhausted_usage_stops_without_error():
+    assert not usage.judge(usage_output(status="rejected"), LIMITS)[0]
+    assert not usage.judge(json.dumps({"type": "result", "api_error_status": 429}), LIMITS)[0]
+
+
+@pytest.mark.parametrize("stdout", ["", '{"type": "result"}', usage_output(week=None)])
+def test_unreadable_usage_never_goes(monkeypatch, tmp_path, stdout):
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    monkeypatch.setattr(usage, "probe", lambda: stdout)
+    assert usage.main() == 1
+    assert not (tmp_path / "output").exists()
+
+
+@pytest.fixture
+def gate(tmp_path, monkeypatch):
+    """定期実行の 1 回分。今日すでに、AI を動かした回が worked、何もしなかった回が 5 ある。"""
+    def go(worked=0, **env):
+        jobs = {i: "success" if i < worked else "skipped" for i in range(worked + 5)}
+
+        def api(path, **fields):
+            if "/workflows/" in path:
+                assert "event=schedule" in path
+                return {"workflow_runs": [{"id": i} for i in [*jobs, 1000]]}
+            if path.startswith("actions/runs/"):
+                return {"jobs": [{"name": "gate", "conclusion": "success"},
+                                 {"name": "implement", "conclusion": jobs[int(path.split("/")[2])]}]}
+            return [issue(3, flow.BOT, "autodev")]
+
+        monkeypatch.setattr(flow, "api", api)
+        values = {"GITHUB_RUN_ID": "1000", "GITHUB_REPOSITORY_OWNER": "OWNER", "AUTODEV_ENABLED": "true",
+                  "HAS_TOKEN": "true", "USAGE_GO": "true", "AUTODEV_DAILY_LIMIT": "3", "HUMAN": "false",
+                  "REQUESTED": "", "GITHUB_OUTPUT": str(tmp_path / "out"),
+                  "GITHUB_STEP_SUMMARY": str(tmp_path / "sum"), **env}
+        for k, v in values.items():
+            monkeypatch.setenv(k, v)
+        flow.gate()
+        return (tmp_path / "out").read_text() == "go=true\nplan=false\n"
+
+    return go
+
+
+@pytest.mark.parametrize("args, ok", [
+    ({}, True), ({"worked": 2}, True), ({"worked": 3}, False),
+    ({"USAGE_GO": "false"}, False), ({"USAGE_GO": ""}, False),
+    ({"USAGE_GO": "", "HUMAN": "true", "worked": 3}, True),
+    ({"USAGE_GO": "", "HUMAN": "true", "REQUESTED": "9"}, True),
+    ({"HUMAN": "true", "AUTODEV_ENABLED": "false"}, False)])
+def test_gate_limits_only_scheduled_runs(gate, args, ok):
+    assert gate(**args) == ok
 
 
 def test_later_issues_of_a_stopped_plan_wait():

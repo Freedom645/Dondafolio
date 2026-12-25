@@ -78,7 +78,12 @@ def plan_id(issue: dict) -> str | None:
     return found[1] if found and issue["user"]["login"] == BOT else None
 
 
-def choose(issues: list[dict]) -> dict | None:
+def requested() -> int | None:
+    """所有者がラベルを付けて頼んだ Issue の番号。定期実行と手動の実行では None。"""
+    return int(os.environ.get("REQUESTED") or 0) or None
+
+
+def choose(issues: list[dict], only: int | None = None) -> dict | None:
     stopped = [i for i in issues if labels(i) & {HUMAN, BLOCKED}]
 
     def waits(issue: dict) -> bool:
@@ -86,7 +91,8 @@ def choose(issues: list[dict]) -> dict | None:
         plan = plan_id(issue)
         return plan is not None and any(plan_id(s) == plan and s["number"] < issue["number"] for s in stopped)
 
-    ready = [i for i in issues if READY in labels(i) and i not in stopped and not waits(i)]
+    ready = [i for i in issues if READY in labels(i) and i not in stopped and not waits(i)
+             and only in (None, i["number"])]
     # 所有者が自分で書いた Issue を先に、あとは番号の順に
     return min(ready, key=lambda i: (i["user"]["login"] == BOT, i["number"]), default=None)
 
@@ -97,21 +103,33 @@ def situation(issues: list[dict]) -> str:
     return f"<!-- situation:{run('git', 'rev-parse', 'HEAD').strip()}:{stopped} -->"
 
 
-def gate() -> None:
-    """動いてよいかと、計画が要るかを決める。"""
-    limit = int(os.environ.get("AUTODEV_DAILY_LIMIT") or 6)
+def worked_today() -> int:
+    """今日の定期実行のうち、AI を動かした回数。何もせず終わった回と、人間が頼んだ回は数えない。"""
     today = datetime.now(UTC).date().isoformat()
-    runs = api(f"actions/workflows/autodev.yml/runs?created=%3E%3D{today}&per_page=1")["total_count"]
+    runs = api(f"actions/workflows/autodev.yml/runs?event=schedule&created=%3E%3D{today}&per_page=100")
+    return sum(any(j["name"] in ("plan", "implement") and j["conclusion"] != "skipped"
+                   for j in api(f"actions/runs/{r['id']}/jobs?per_page=100")["jobs"])
+               for r in runs["workflow_runs"] if str(r["id"]) != os.environ["GITHUB_RUN_ID"])
+
+
+def gate() -> None:
+    """動いてよいかと、計画が要るかを決める。人間が頼んだ回には、使用率と回数の上限を当てはめない。"""
+    human = os.environ.get("HUMAN") == "true"
+    limit = int(os.environ.get("AUTODEV_DAILY_LIMIT") or 6)
     stop = None
     if os.environ.get("AUTODEV_ENABLED") != "true":
         stop = "停止中です（変数 AUTODEV_ENABLED が true ではありません）"
     elif os.environ.get("HAS_TOKEN") != "true":
         stop = "シークレット CLAUDE_CODE_OAUTH_TOKEN が未登録です"
-    elif runs > limit:
+    elif not human and os.environ.get("USAGE_GO") != "true":
+        stop = "利用枠の残りが少ないので、枠が戻るまで待ちます"
+    elif not human and worked_today() >= limit:
         stop = f"今日の上限（{limit} 回）に達しました"
     if stop:
         summary(stop)
         return output(go="false", plan="false")
+    if requested():
+        return output(go="true", plan="false")
     issues = all_issues("open")
     plan = choose(issues) is None
     for idle in [i for i in issues if IDLE in labels(i)]:
@@ -141,7 +159,7 @@ def file_issues() -> None:
 
 
 def pick() -> None:
-    issue = choose(all_issues("open"))
+    issue = choose(all_issues("open"), requested())
     if not issue:
         summary("実装できる Issue がありません")
         return output(number="")
@@ -217,7 +235,7 @@ def publish() -> None:
     number, base = os.environ["ISSUE"], os.environ["BASE_SHA"]
     made, review = read("implement.json"), read("review.json")
     if not made:
-        return summary("実装の AI が動きませんでした。回数には数えません（利用枠の上限など）")
+        return summary("実装の AI が動きませんでした。回数には数えません（利用枠の残りが少ないときなど）")
     if made["status"] == "needs_human":
         return ask_human(number, f"人間の作業が必要です。終わったら結果をコメントに書き、"
                                  f"ラベル `{HUMAN}` を外してください。\n\n{made['summary']}")
