@@ -216,8 +216,7 @@ class TemplateResultReader:
             if answer.crown is not None:
                 learn_crown(templates, frame, answer.crown)
                 learned.add("crown")
-            if answer.course is not None:
-                learn_course(templates, frame, answer.course)
+            if answer.course is not None and learn_course(templates, frame, answer.course):
                 learned.add("course")
             self._templates.update(templates)
         names = [field.name for field in fields(PlayResult) if field.name not in WITHOUT_TEMPLATES]

@@ -80,8 +80,8 @@ def test_lists_missing_kinds(tmp_path, output, capsys):
         "  スコアの数字: 5, 6, 7, 8, 9",
         "  ほかの項目の数字: 9",
         "  王冠: 2 クリア, 3 フルコンボ, 4 ドンダフル",
-        # おに(裏) と文字が同じでも、「おに」の絵は無い
-        "  難易度: 0 かんたん, 1 ふつう, 2 むずかしい, 3 おに",
+        # 「おに」は、文字が同じ おに(裏) を覚えたので足りている
+        "  難易度: 0 かんたん, 1 ふつう, 2 むずかしい",
     ]
     assert learn(make(tmp_path / "all", [*KINDS, *REST]), output, "--overwrite") == 0
     assert "足りない見本は無い" in capsys.readouterr().out.splitlines()
