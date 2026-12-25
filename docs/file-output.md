@@ -31,6 +31,7 @@
 - `crown`: -1 未プレイ / 0 未クリア / 2 クリア / 3 フルコンボ / 4 ドンダフル
 - `uid` は使わない欄で、いつも `null`
 - 読めなかった値は `null`
+- `new_best` / `new_crown`: 判定していないときは `null`、`plays.tsv` では空欄
 
 ## plays.tsv
 

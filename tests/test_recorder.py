@@ -1,0 +1,301 @@
+"""決まった結果を残す（docs/file-output.md の約束）。"""
+import csv
+import json
+import re
+import sqlite3
+from datetime import datetime, timedelta
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from dondafolio.adapters import files as files_module
+from dondafolio.adapters.files import FileOutputs, append_play
+from dondafolio.adapters.recorder import ResultOutput, result_payload
+from dondafolio.adapters.samples import load_answers, match_images, read_image
+from dondafolio.adapters.store import Store
+from dondafolio.domain.play import PlayResult
+
+AT = datetime(2026, 1, 2, 3, 4, 5)
+STAMP = "20260102-030405"
+SHOT = f"shots/{STAMP}.png"
+FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2)
+HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=0, renda=None, crown=0, course=0)
+OUTPUTS = [SHOT, "result.json", "plays.tsv", "dondafolio.sqlite3"]
+
+
+def picture():
+    return np.random.default_rng(0).integers(0, 256, (45, 83, 3), np.uint8)
+
+
+class Output:
+    def __init__(self, folder):
+        self.folder = folder
+        self.logs = []
+        self.files = FileOutputs(folder)
+        self.listener = ResultOutput(folder, self.files, self.logs.append)
+
+    def play(self, result=FULL, at=AT):
+        self.listener.play_started(at - timedelta(seconds=90))
+        self.listener.result_decided(result, at, picture())
+
+    def rows(self):
+        with open(self.folder / "plays.tsv", encoding="utf-8", newline="") as f:
+            return list(csv.DictReader(f, delimiter="\t"))
+
+    def stamps(self):
+        return [row["stamp"] for row in self.rows()]
+
+    def query(self, sql):
+        db = sqlite3.connect(self.folder / "dondafolio.sqlite3")
+        db.row_factory = sqlite3.Row
+        try:
+            return [dict(row) for row in db.execute(sql)]
+        finally:
+            db.close()
+
+    def plays(self):
+        return self.query("SELECT * FROM play ORDER BY id")
+
+    def sessions(self):
+        return self.query("SELECT * FROM play_session ORDER BY session_id")
+
+
+@pytest.fixture
+def output(tmp_path):
+    output = Output(tmp_path / "出力先")
+    yield output
+    output.listener.close()
+
+
+@pytest.fixture
+def locked(monkeypatch):
+    """on の間、plays.tsv に書けない。"""
+    state = {"on": True}
+
+    def append(path, payload):
+        if state["on"]:
+            raise PermissionError(13, "開かれている")
+        append_play(path, payload)
+
+    monkeypatch.setattr(files_module, "append_play", append)
+    return state
+
+
+def test_one_result_is_written_to_all_outputs(output):
+    output.play()
+    assert output.logs == []
+    assert np.array_equal(read_image(output.folder / SHOT), picture())
+    written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
+    assert (written["stamp"], written["time"], written["score"]) == (STAMP, "2026-01-02 03:04:05", 700000)
+    [row] = output.rows()
+    assert (row["stamp"], row["score"], row["course_name"], row["crown_name"]) == (STAMP, "700000", "むずかしい", "クリア")
+    assert (row["title"], row["new_best"], row["new_crown"]) == ("", "", "")
+    [play] = output.plays()
+    expected = {
+        "stamp": STAMP, "played_at": "2026-01-02 03:04:05", "business_date": "2026-01-01",
+        "score": 700000, "good": 200, "ok": 50, "bad": 10, "combo": 120, "renda": 60, "crown": 2, "course": 2,
+        "shot": SHOT, "title": None, "uid": None,
+    }
+    assert {key: play[key] for key in expected} == expected
+
+
+def test_payload_matches_the_documented_example():
+    text = Path(__file__).parents[1].joinpath("docs/file-output.md").read_text(encoding="utf-8")
+    example = json.loads(re.search(r"```json\n(.*?)```", text, re.S)[1])
+    example["music"]["title"] = example["new_best"] = example["new_crown"] = None
+    # 文字列で比べて、入れ子の中のキーの順番も確かめる
+    assert json.dumps(result_payload(FULL, AT)) == json.dumps(example)
+
+
+def test_unread_values_are_null_and_zero_stays_zero(output):
+    output.play(HOLES)
+    written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
+    assert written["play"] == {"score": 0, "good": None, "ok": 0, "bad": None, "combo": 0, "renda": None, "crown": 0}
+    assert (written["score"], written["crown"], written["crown_name"]) == (0, 0, "未クリア")
+    assert (written["course"], written["course_name"]) == (0, "かんたん")
+
+
+def test_result_without_any_value_is_kept(output):
+    output.play(PlayResult())
+    written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
+    assert [written[k] for k in ("course", "course_name", "score", "crown", "crown_name")] == [None] * 5
+    assert load_answers(output.folder / "plays.tsv") == {STAMP: PlayResult()}
+    assert output.plays()[0]["shot"] == SHOT and (output.folder / SHOT).exists()
+    assert output.logs == []
+
+
+def test_plays_tsv_is_read_back_and_matched_with_the_shots(output):
+    results = [FULL, HOLES, PlayResult()]
+    for index, result in enumerate(results):
+        output.play(result, AT + timedelta(minutes=index))
+    answers = load_answers(output.folder / "plays.tsv")
+    assert list(answers.values()) == results
+    matching = match_images(output.folder / "shots", answers)
+    assert [(s.stamp, s.answer) for s in matching.samples] == list(answers.items())
+    assert matching.images_without_answer == [] and matching.stamps_without_image == []
+
+
+def test_existing_shot_is_not_overwritten(output):
+    path = output.folder / SHOT
+    path.parent.mkdir()
+    path.write_bytes(b"before")
+    output.play()
+    assert path.read_bytes() == b"before"
+    # 別のプレイの画像を、この結果の画像として残さない
+    assert output.plays()[0]["shot"] is None
+    assert len(output.logs) == 1 and SHOT in output.logs[0]
+
+
+def test_sessions_are_closed_and_linked(output):
+    output.play()
+    output.listener.play_started(AT + timedelta(hours=4))
+    assert [s["status"] for s in output.sessions()] == ["done", "playing"]
+    output.listener.play_ended_without_result(AT + timedelta(hours=4, seconds=30))
+    done, abandoned = output.sessions()
+    assert (done["status"], done["business_date"], done["good"], done["renda"]) == ("done", "2026-01-01", 200, 60)
+    assert (abandoned["status"], abandoned["business_date"], abandoned["good"]) == ("abandoned", "2026-01-02", 0)
+    [play] = output.plays()
+    assert play["session_id"] == done["session_id"]
+    seconds = [
+        (datetime.fromisoformat(s["ended_at"]) - datetime.fromisoformat(s["started_at"])).total_seconds()
+        for s in (done, abandoned)
+    ]
+    assert seconds == [90, 30]
+
+
+def test_session_left_open_is_closed_on_the_next_start(tmp_path):
+    first = Output(tmp_path)
+    first.listener.play_started(AT)
+    first.listener.close()
+    assert [s["status"] for s in first.sessions()] == ["playing"]
+    second = Output(tmp_path)
+    assert [s["status"] for s in second.sessions()] == ["abandoned"]
+    second.listener.close()
+
+
+@pytest.mark.parametrize("broken", OUTPUTS)
+def test_the_others_are_written_when_one_fails(output, monkeypatch, broken):
+    def fail(*args):
+        raise (sqlite3.OperationalError if broken == "dondafolio.sqlite3" else OSError)("わざと")
+
+    target, name = {
+        SHOT: ("dondafolio.adapters.recorder", "write_bytes_atomic"),
+        "result.json": ("dondafolio.adapters.files", "write_atomic"),
+        "plays.tsv": ("dondafolio.adapters.files", "append_play"),
+        "dondafolio.sqlite3": ("dondafolio.adapters.store.Store", "add_play"),
+    }[broken]
+    monkeypatch.setattr(f"{target}.{name}", fail)
+    output.play()
+    written = {name: (output.folder / name).exists() for name in OUTPUTS[:3]}
+    written["dondafolio.sqlite3"] = bool(output.plays())
+    assert written == {name: name != broken for name in OUTPUTS}
+    assert output.logs == [f"{broken} に書けない: わざと"]
+    assert [s["status"] for s in output.sessions()] == ["done"]
+
+
+def test_database_that_cannot_be_opened_is_tried_again(tmp_path):
+    database = tmp_path / "dondafolio.sqlite3"
+    database.mkdir()
+    output = Output(tmp_path)
+    output.play()
+    assert output.stamps() == [STAMP] and (tmp_path / SHOT).exists()
+    assert output.logs and all("dondafolio.sqlite3 に書けない" in line for line in output.logs)
+    database.rmdir()
+    output.play(at=AT + timedelta(minutes=5))
+    assert [play["stamp"] for play in output.plays()] == ["20260102-030905"]
+    output.listener.close()
+
+
+def test_unwritten_rows_are_written_once_in_order(output, locked):
+    output.play()
+    output.play(HOLES, AT + timedelta(minutes=5))
+    assert not (output.folder / "plays.tsv").exists()
+    locked["on"] = False
+    output.listener.play_started(AT + timedelta(minutes=6))
+    expected = [STAMP, "20260102-030905"]
+    assert output.stamps() == expected
+    output.listener.play_ended_without_result(AT + timedelta(minutes=7))
+    output.listener.close()
+    assert output.stamps() == expected
+
+
+def test_unwritten_row_is_written_before_the_next_result(output, locked):
+    output.play()
+    locked["on"] = False
+    output.listener.result_decided(HOLES, AT + timedelta(minutes=5), picture())
+    assert output.stamps() == [STAMP, "20260102-030905"]
+
+
+def test_close_writes_the_unwritten_rows(output, locked):
+    output.play()
+    locked["on"] = False
+    output.listener.close()
+    assert output.stamps() == [STAMP]
+
+
+def test_close_reports_rows_that_were_never_written_once(output, locked):
+    output.play()
+    output.play(HOLES, AT + timedelta(minutes=5))
+    output.logs.clear()
+    output.listener.close()
+    assert f"{STAMP}, 20260102-030905" in output.logs[-1]
+    count = len(output.logs)
+    output.listener.close()
+    assert len(output.logs) == count
+
+
+def test_close_closes_the_store(output, monkeypatch):
+    closed = []
+    close = Store.close
+    monkeypatch.setattr(Store, "close", lambda store: (closed.append(store), close(store)))
+    output.listener.close()
+    output.listener.close()
+    assert len(closed) == 1
+
+
+class HalfWriter:
+    """途中で容量が尽きたファイル。"""
+
+    def __init__(self, *args, **options):
+        self._file = open(*args, **options)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self._file.close()
+
+    def __getattr__(self, name):
+        return getattr(self._file, name)
+
+    def write(self, data):
+        return self._file.write(data[: len(data) // 2])
+
+
+def test_partly_written_row_is_undone(tmp_path, monkeypatch):
+    path = tmp_path / "plays.tsv"
+    payload = result_payload(FULL, AT)
+
+    def fail_halfway():
+        with monkeypatch.context() as patch:
+            patch.setattr(files_module, "open", HalfWriter, raising=False)
+            with pytest.raises(OSError, match="途中まで"):
+                append_play(path, payload)
+
+    fail_halfway()
+    append_play(path, payload)  # 見出しも書き直される
+    before = path.read_bytes()
+    fail_halfway()
+    assert path.read_bytes() == before
+    assert load_answers(path) == {STAMP: FULL}
+
+
+def test_flags_keep_their_meaning_in_plays_tsv(output):
+    missing = result_payload(FULL, AT)
+    del missing["new_best"], missing["new_crown"]
+    path = output.folder / "plays.tsv"
+    append_play(path, missing)
+    append_play(path, {**missing, "new_best": True, "new_crown": False})
+    append_play(path, {**missing, "new_best": None, "new_crown": None})
+    assert [(r["new_best"], r["new_crown"]) for r in output.rows()] == [("0", "0"), ("1", "0"), ("", "")]
