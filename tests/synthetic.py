@@ -1,4 +1,4 @@
-"""リザルト画面をまねた画像を合成する。ゲームの画像や字は使わない。
+"""ゲームの画面をまねた画像を合成する。ゲームの画像や字は使わない。
 
 位置は docs/screen-layout.md から書き写す。本体の layout.py を使うと、写し間違いに気づけない。
 """
@@ -127,3 +127,75 @@ def _draw_course_text(image: np.ndarray, course: int, offset: tuple[int, int]) -
     origin = (COURSE_TEXT_BOX[0] + 15 + offset[0], COURSE_TEXT_BOX[3] - 9 + offset[1])
     for color, thickness in (((255, 255, 255), 9), ((0, 0, 0), 3)):
         cv2.putText(image, COURSES[course][2], origin, cv2.FONT_HERSHEY_SIMPLEX, 1, color, thickness)
+
+
+# 選曲画面と演奏中。色は文書に言葉でしか無いので、それらしい値を決めたもの
+YELLOW = (40, 225, 255)
+SELECT_TITLE_BOX = (77, 56, 503, 102)
+COURSE_FRAME_BOXES = [(115, 560, 362, 885), (368, 560, 615, 885), (621, 560, 868, 885), (873, 560, 1120, 885)]
+SONG_FRAME_BOX = (421, 409, 1498, 710)
+PLAY_PANEL_BOX = (0, 290, 490, 530)
+SIDES = ("top", "bottom", "left", "right")
+
+
+def course_select_screen(selected: tuple[int, ...]) -> np.ndarray:
+    """難易度の選択。selected は黄色い枠を付ける場所（左から 0〜3）。"""
+    image = _patterned_background()
+    x0, y0, x1, y1 = SELECT_TITLE_BOX
+    mask = glyph("H", 40, y1 - y0 + 1)
+    for left in np.linspace(x0, x1 - 39, 9).astype(int):
+        image[y0 : y1 + 1, left : left + 40][mask > 0] = (255, 255, 255)
+    cv2.rectangle(image, (77, 140), (1160, 971), (225, 240, 245), -1)
+    for place, box in enumerate(COURSE_FRAME_BOXES):
+        cv2.rectangle(image, (box[0] + 10, box[1] + 10), (box[2] - 10, box[3] - 10), (170, 200, 150), -1)
+        if place in selected:
+            _draw_frame(image, box, SIDES)
+    return image
+
+
+def song_list_screen(sides: tuple[str, ...] = SIDES) -> np.ndarray:
+    """曲の一覧。sides は中央の枠のうち、黄色を付ける辺。"""
+    image = _patterned_background()
+    x0, y0, x1, y1 = SONG_FRAME_BOX
+    cv2.rectangle(image, (x0, y0), (x1, y1), (200, 120, 60), -1)
+    _draw_frame(image, SONG_FRAME_BOX, sides)
+    return image
+
+
+def playing_screen(*, panel: bool = True, lane: bool = True, notes: tuple[int, ...] = ()) -> np.ndarray:
+    """演奏中。notes は暗い帯に描く、音符の代わりの円の中心の x。"""
+    image = _patterned_background()
+    x0, y0, x1, y1 = PLAY_PANEL_BOX
+    if lane:
+        cv2.rectangle(image, (x1 + 1, y0), (1919, y1), (40, 40, 40), -1)
+    if panel:
+        cv2.rectangle(image, (x0, y0), (x1, y1), (40, 50, 225), -1)
+        cv2.circle(image, (100, 410), 70, (133, 24, 219), -1)
+        cv2.putText(image, "123456", (200, 380), cv2.FONT_HERSHEY_SIMPLEX, 2, (255, 255, 255), 6)
+    for i, x in enumerate(notes):
+        cv2.circle(image, (x, (y0 + y1) // 2), 60, (255, 255, 255), -1)
+        cv2.circle(image, (x, (y0 + y1) // 2), 50, ((40, 70, 240), (200, 180, 90))[i % 2], -1)
+    return image
+
+
+def _patterned_background() -> np.ndarray:
+    image = np.zeros((1080, 1920, 3), np.uint8)
+    cv2.rectangle(image, (0, 0), (1919, 1079), (90, 160, 80), -1)
+    for x in range(0, 1920, 160):
+        for y in range(0, 1080, 160):
+            cv2.circle(image, (x, y), 50, (120, 190, 110), -1)
+    return image
+
+
+def _draw_frame(image: np.ndarray, box: tuple[int, int, int, int], sides: tuple[str, ...]) -> None:
+    """box を外側とする、太さ 8 の黄色い枠。"""
+    x0, y0, x1, y1 = box
+    bars = {
+        "top": (x0, y0, x1, y0 + 7),
+        "bottom": (x0, y1 - 7, x1, y1),
+        "left": (x0, y0, x0 + 7, y1),
+        "right": (x1 - 7, y0, x1, y1),
+    }
+    for side in sides:
+        left, top, right, bottom = bars[side]
+        cv2.rectangle(image, (left, top), (right, bottom), YELLOW, -1)

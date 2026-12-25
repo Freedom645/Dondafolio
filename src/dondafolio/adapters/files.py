@@ -10,8 +10,10 @@ import json
 import os
 import time
 
-STATE_IDLE = "待機"
-STATE_WORDS = ("選曲画面", "プレイ中", "プレイ終了", STATE_IDLE)
+from dondafolio.domain.screen import ScreenState
+
+STATE_IDLE = ScreenState.IDLE.value
+STATE_WORDS = tuple(state.value for state in ScreenState)
 
 PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
                  "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
