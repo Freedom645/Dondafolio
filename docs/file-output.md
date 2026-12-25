@@ -38,6 +38,15 @@
 `stamp uid title course course_name score good ok bad combo renda crown crown_name best_before
 best_after new_best new_crown fast slow timing_ms`（タブ区切り、見出しあり）。
 `uid` / `fast` / `slow` / `timing_ms` は空欄にする。
+曲名と自己ベストの列（`title` `best_before` `best_after` `new_best` `new_crown`）も、まだ空欄になる。
+
+## shots/
+
+`<stamp>.png`。完成したリザルト画面を、取り込んだままの大きさで残す。ゲームの画像なので公開しない。
+
+## dondafolio.sqlite3
+
+プレイ履歴の SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
 
 ## scores.tsv
 

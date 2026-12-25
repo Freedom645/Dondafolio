@@ -42,6 +42,15 @@ def result_payload(result: PlayResult, at: datetime) -> dict:
     }
 
 
+def check_database(folder: Path) -> None:
+    """SQLite を開いて書けることを確かめる。だめなら OSError か sqlite3.Error。"""
+    store = Store(folder / DATABASE)
+    try:
+        store.abandon_open_sessions()
+    finally:
+        store.close()
+
+
 def save_shot(path: Path, image: np.ndarray) -> None:
     """PNG で保存する。同じ名前があれば上書きせず FileExistsError。"""
     if path.exists():
@@ -82,10 +91,10 @@ class ResultOutput:
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> None:
         payload = result_payload(result, at)
+        self._unwritten.append(payload)  # 保存の途中で止められても、close で書けるようにする
         shot = f"{SHOTS}/{payload['stamp']}.png"
         saved = self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
         self._attempt("result.json", lambda: self._files.write_result_json(payload))
-        self._unwritten.append(payload)
         self._write_plays()
         self._store_result(payload, at, shot if saved else None)
 
