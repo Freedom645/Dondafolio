@@ -187,8 +187,9 @@ def _result_line(payload: dict, *, with_title: bool) -> str:
         "スコアの種類": payload["score_type"],
     }
     cells = [f"{name} {'読めない' if value is None else value}" for name, value in values.items()]
-    # 付けていないときと分からないときは出さない
-    cells += [name for name, value in (("オート", payload["auto"]), ("サポート", payload["support"])) if value]
+    # 偽のときと、分からないか判定していないときは出さない
+    marks = {"オート": "auto", "サポート": "support", "自己ベスト更新": "new_best", "王冠更新": "new_crown"}
+    cells += [name for name, key in marks.items() if payload[key]]
     return "  ".join([payload["stamp"], *cells])
 
 
