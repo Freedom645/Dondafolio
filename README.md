@@ -5,7 +5,7 @@ Windows 用ツール（開発中）。ゲームのプロセスやファイルに
 
 使い方:
 
-- [画面を見続けて `state.txt` を書く](docs/watch.md)（実機では未確認）
+- [画面を見続けて `state.txt` を書く](docs/watch.md)（実機では一部だけ確認）
 - [手元のスクリーンショットで読み取りを確かめる](docs/check-images.md)
 
 このリポジトリは AI が自動で開発しています。人間は [`GOALS.md`](GOALS.md) に目標を書きます。
