@@ -1,34 +1,42 @@
 """画像 1 枚から、どの画面かを判定する。確かでなければ None。"""
+from collections.abc import Callable
+
 import cv2
 import numpy as np
 
 from dondafolio.domain.screen import ScreenState
 
-from .digits import WHITE_MIN
 from .frame import normalize
-from .layout import COURSE_FRAMES, PLAY_LANE, PLAY_PANEL, SELECT_TITLE, SONG_FRAME
+from .layout import COURSE_FRAMES, PLAY_LANE_LINES, PLAY_PANEL, SELECT_TITLE, SONG_FRAME
 from .result_reader import split_result
 
 Box = tuple[int, int, int, int]  # (x0, y0, x1, y1)。両端を含む
 
-# **以下の色・割合・幅は、どれも実画像では未確認。** 文書の言葉から厳しめに決めた。
-# 色は OpenCV の HSV（H は 0〜179、S と V は 0〜255）の下限と上限
-YELLOW = ((20, 150, 180), (35, 255, 255))
-REDS = (((0, 150, 120), (8, 255, 255)), ((172, 150, 120), (179, 255, 255)))  # 赤は H の両端に分かれる
-DARK_MAX = 90  # 暗い帯。BGR のどれもがこれ以下
+# 色と割合は、録画 3 本と選曲画面 70 枚の実測から決めた（docs/screen-layout.md）
+WHITE_MIN = 235  # BGR のどれもがこれ以上
+BLACK_MAX = 40  # BGR のどれもがこれ以下
+# 黄色。R と G が明るく、B との差がある。枠の光は端ほど薄いので、差の下限は小さい
+YELLOW_BRIGHT = 215
+YELLOW_DIFFERENCE = 40
+# 赤。OpenCV の HSV（H は 0〜179、S と V は 0〜255）の下限と上限。H の両端に分かれる
+REDS = (((0, 150, 120), (8, 255, 255)), ((172, 150, 120), (179, 255, 255)))
 
-TITLE_MARGIN = 12  # 見出しの周りも見て、もっと広い白と区別する
-TITLE_TOLERANCE = 4  # 見出しの白い部分の、各辺のずれ
-SIDE_MIN = 0.8  # 枠の 1 辺のうち、黄色がある長さの割合
-# 枠の辺を探す範囲。座標から内側へ何 px か（負は外側）
-COURSE_SIDE = (-2, 10)  # 隣の枠まで 5px ほどしかないので、外側は狭く
-SONG_SIDE = (-12, 12)  # 座標がおよそなので広く
-# 曲の一覧の枠のすぐ内側。ここも黄色なら枠ではなく、黄色い背景やパネル
-SONG_INSIDE = (25, 40)
+# 見出しの字の白と、縁取りの黒の割合。背景に白い雲が流れるので、白の範囲では決められない
+TITLE_OUTLINE = 6  # 字の外側の縁取りの太さ
+TITLE_WHITE = (0.25, 0.55)
+TITLE_BLACK_MIN = 0.25
+
+SIDE_MIN = 0.8  # 枠の 1 辺のうち、その色がある長さの割合
+CORNER = 30  # 枠の角は丸いので、辺の両端は見ない
+# 枠の辺を探す範囲。座標から内側へ何 px か
+COURSE_SIDE = (0, 13)
+SONG_SIDE = (0, 9)
+# 曲の枠の白いふちのすぐ内側。ジャンルの色が付く。ここも白ければ枠ではなく、白い背景やパネル
+SONG_INSIDE = (12, 20)
 INSIDE_MAX = 0.5
+
 PANEL_RED_MIN = 0.3  # 赤い枠には難易度の絵や数字も載る
-LANE_DARK_MIN = 0.6  # 帯には音符が流れる
-LANE_INSET = 10  # 座標がおよそなので、帯の端は見ない
+LINE_MIN = 0.7  # 帯の上下の黒い線。上の線には、飛んでいく音符などが重なる
 
 
 class LayoutScreenReader:
@@ -49,58 +57,64 @@ class LayoutScreenReader:
 def _is_course_select(frame: np.ndarray) -> bool:
     if not _has_title(frame):
         return False
-    return sum(_has_yellow_sides(frame, box, COURSE_SIDE) for box in COURSE_FRAMES) == 1
+    return sum(_has_sides(_yellow, frame, box, COURSE_SIDE) for box in COURSE_FRAMES) == 1
 
 
 def _has_title(frame: np.ndarray) -> bool:
-    area = _crop(frame, _inset(SELECT_TITLE, -TITLE_MARGIN))
-    ys, xs = np.nonzero(area.min(axis=2) >= WHITE_MIN)
-    if len(xs) == 0:
-        return False
-    x0, y0, x1, y1 = SELECT_TITLE
-    wanted = np.array([0, 0, x1 - x0, y1 - y0]) + TITLE_MARGIN
-    found = np.array([xs.min(), ys.min(), xs.max(), ys.max()])
-    return bool(np.abs(found - wanted).max() <= TITLE_TOLERANCE)
+    low, high = TITLE_WHITE
+    white = _white(_crop(frame, SELECT_TITLE)).mean()
+    black = _black(_crop(frame, _inset(SELECT_TITLE, -TITLE_OUTLINE))).mean()
+    return bool(low <= white <= high and black >= TITLE_BLACK_MIN)
 
 
 def _is_song_list(frame: np.ndarray) -> bool:
-    if not _has_yellow_sides(frame, SONG_FRAME, SONG_SIDE):
+    """中央の枠の白いふちで見分ける。その外側の黄色い光は、点滅して消えかけることがある。"""
+    if not _has_sides(_white, frame, SONG_FRAME, SONG_SIDE):
         return False
-    inside = _sides(SONG_FRAME, SONG_INSIDE)
-    return all(_yellow(_crop(frame, side)).mean() <= INSIDE_MAX for side in inside)
+    return all(_white(_crop(frame, side)).mean() <= INSIDE_MAX for side in _sides(SONG_FRAME, SONG_INSIDE))
 
 
 def _is_playing(frame: np.ndarray) -> bool:
+    """帯の中は赤や紫に色づき、連打や祝いの表示で覆われるので、帯の上下の線で見分ける。"""
     panel = cv2.cvtColor(_crop(frame, PLAY_PANEL), cv2.COLOR_BGR2HSV)
     red = sum((cv2.inRange(panel, low, high) > 0).mean() for low, high in REDS)
-    lane = _crop(frame, _inset(PLAY_LANE, LANE_INSET))
-    dark = (lane.max(axis=2) <= DARK_MAX).mean()
-    return bool(red >= PANEL_RED_MIN and dark >= LANE_DARK_MIN)
+    lines = [_black(_crop(frame, line)).mean() for line in PLAY_LANE_LINES]
+    return bool(red >= PANEL_RED_MIN and min(lines) >= LINE_MIN)
 
 
-def _has_yellow_sides(frame: np.ndarray, box: Box, depth: tuple[int, int]) -> bool:
-    """4 辺のどれにも、ほぼ端から端まで黄色があるか。線の太さは問わない。"""
-    # 上下の辺は列ごと、左右の辺は行ごとに、黄色が 1 画素でもあるかを見る
+def _has_sides(color: Callable[[np.ndarray], np.ndarray], frame: np.ndarray, box: Box,
+               depth: tuple[int, int]) -> bool:
+    """4 辺のどれにも、ほぼ端から端まで color の色があるか。線の太さは問わない。"""
+    # 上下の辺は列ごと、左右の辺は行ごとに、その色が 1 画素でもあるかを見る
     return all(
-        _yellow(_crop(frame, side)).any(axis=axis).mean() >= SIDE_MIN
+        color(_crop(frame, side)).any(axis=axis).mean() >= SIDE_MIN
         for side, axis in zip(_sides(box, depth), (0, 0, 1, 1), strict=True)
     )
 
 
 def _sides(box: Box, depth: tuple[int, int]) -> tuple[Box, Box, Box, Box]:
-    """box の上・下・左・右の辺に沿った帯。depth は辺から内側へ測った範囲。"""
+    """box の上・下・左・右の辺に沿った帯。角は除く。depth は辺から内側へ測った範囲。"""
     x0, y0, x1, y1 = box
     near, far = depth
     return (
-        (x0, y0 + near, x1, y0 + far),
-        (x0, y1 - far, x1, y1 - near),
-        (x0 + near, y0, x0 + far, y1),
-        (x1 - far, y0, x1 - near, y1),
+        (x0 + CORNER, y0 + near, x1 - CORNER, y0 + far),
+        (x0 + CORNER, y1 - far, x1 - CORNER, y1 - near),
+        (x0 + near, y0 + CORNER, x0 + far, y1 - CORNER),
+        (x1 - far, y0 + CORNER, x1 - near, y1 - CORNER),
     )
 
 
+def _white(image: np.ndarray) -> np.ndarray:
+    return image.min(axis=2) >= WHITE_MIN
+
+
+def _black(image: np.ndarray) -> np.ndarray:
+    return image.max(axis=2) <= BLACK_MAX
+
+
 def _yellow(image: np.ndarray) -> np.ndarray:
-    return cv2.inRange(cv2.cvtColor(image, cv2.COLOR_BGR2HSV), *YELLOW) > 0
+    bright = image[..., 1:].min(axis=2).astype(np.int16)
+    return (bright >= YELLOW_BRIGHT) & (bright - image[..., 0] >= YELLOW_DIFFERENCE)
 
 
 def _inset(box: Box, amount: int) -> Box:

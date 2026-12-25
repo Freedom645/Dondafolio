@@ -129,45 +129,62 @@ def _draw_course_text(image: np.ndarray, course: int, offset: tuple[int, int]) -
         cv2.putText(image, COURSES[course][2], origin, cv2.FONT_HERSHEY_SIMPLEX, 1, color, thickness)
 
 
-# 選曲画面と演奏中。色は文書に言葉でしか無いので、それらしい値を決めたもの
-YELLOW = (40, 225, 255)
+# 選曲画面と演奏中
+YELLOW = (86, 253, 249)
+FADED_YELLOW = (205, 240, 237)  # 曲の一覧の枠の光が、点滅で消えかけたとき
+LANE_COLORS = {"gray": (40, 40, 40), "red": (37, 23, 97), "purple": (58, 41, 67)}
 SELECT_TITLE_BOX = (77, 56, 503, 102)
-COURSE_FRAME_BOXES = [(115, 560, 362, 885), (368, 560, 615, 885), (621, 560, 868, 885), (873, 560, 1120, 885)]
-SONG_FRAME_BOX = (421, 409, 1498, 710)
+COURSE_FRAME_BOXES = [(115, 406, 362, 885), (368, 406, 615, 885), (621, 406, 868, 885), (873, 406, 1120, 885)]
+SONG_FRAME_BOX = (420, 408, 1499, 711)  # 白いふちの外側
 PLAY_PANEL_BOX = (0, 290, 490, 530)
+PLAY_LINE_ROWS = {"top": (276, 287), "bottom": (528, 539)}
 SIDES = ("top", "bottom", "left", "right")
 
 
 def course_select_screen(selected: tuple[int, ...]) -> np.ndarray:
     """難易度の選択。selected は黄色い枠を付ける場所（左から 0〜3）。"""
     image = _patterned_background()
+    cv2.circle(image, (480, 130), 60, (255, 255, 255), -1)  # 見出しの後ろを流れる白い雲
     x0, y0, x1, y1 = SELECT_TITLE_BOX
-    mask = glyph("H", 40, y1 - y0 + 1)
-    for left in np.linspace(x0, x1 - 39, 9).astype(int):
-        image[y0 : y1 + 1, left : left + 40][mask > 0] = (255, 255, 255)
+    letters = np.zeros(image.shape[:2], np.uint8)
+    for left in np.linspace(x0, x1 - 29, 9).astype(int):
+        letters[y0 : y1 + 1, left : left + 30] = glyph("C", 30, y1 - y0 + 1)
+    image[cv2.dilate(letters, np.ones((13, 13), np.uint8)) > 0] = (0, 0, 0)
+    image[letters > 0] = (255, 255, 255)
     cv2.rectangle(image, (77, 140), (1160, 971), (225, 240, 245), -1)
     for place, box in enumerate(COURSE_FRAME_BOXES):
         cv2.rectangle(image, (box[0] + 10, box[1] + 10), (box[2] - 10, box[3] - 10), (170, 200, 150), -1)
         if place in selected:
-            _draw_frame(image, box, SIDES)
+            _draw_frame(image, box, SIDES, YELLOW)
     return image
 
 
-def song_list_screen(sides: tuple[str, ...] = SIDES) -> np.ndarray:
-    """曲の一覧。sides は中央の枠のうち、黄色を付ける辺。"""
+def song_list_screen(sides: tuple[str, ...] = SIDES, glow: tuple[int, int, int] = YELLOW) -> np.ndarray:
+    """曲の一覧。sides は中央の枠のうち、白いふちを付ける辺。glow はその外側の光の色。"""
     image = _patterned_background()
     x0, y0, x1, y1 = SONG_FRAME_BOX
-    cv2.rectangle(image, (x0, y0), (x1, y1), (200, 120, 60), -1)
-    _draw_frame(image, SONG_FRAME_BOX, sides)
+    cv2.rectangle(image, (x0 - 16, y0 - 16), (x1 + 16, y1 + 16), glow, -1)
+    cv2.rectangle(image, (x0, y0), (x1, y1), (24, 78, 240), -1)
+    cv2.rectangle(image, (x0 + 68, y0 + 14), (x1 - 70, y1 - 14), (222, 239, 248), -1)
+    _draw_frame(image, SONG_FRAME_BOX, sides, (255, 255, 255))
     return image
 
 
-def playing_screen(*, panel: bool = True, lane: bool = True, notes: tuple[int, ...] = ()) -> np.ndarray:
-    """演奏中。notes は暗い帯に描く、音符の代わりの円の中心の x。"""
+def playing_screen(*, panel: bool = True, lane: str | None = "gray", lines: tuple[str, ...] = ("top", "bottom"),
+                   notes: tuple[int, ...] = (), banner: bool = False) -> np.ndarray:
+    """演奏中。lane は帯の色で、None なら帯も線も無い。lines は帯の上下に付ける黒い線。
+
+    notes は帯に描く、音符の代わりの円の中心の x。banner は帯を覆う、祝いの表示。
+    """
     image = _patterned_background()
     x0, y0, x1, y1 = PLAY_PANEL_BOX
     if lane:
-        cv2.rectangle(image, (x1 + 1, y0), (1919, y1), (40, 40, 40), -1)
+        cv2.rectangle(image, (x1 + 1, y0 - 2), (1919, y1 - 3), LANE_COLORS[lane], -1)
+        for line in lines:
+            top, bottom = PLAY_LINE_ROWS[line]
+            cv2.rectangle(image, (x1 + 1, top), (1919, bottom), (0, 0, 0), -1)
+    if banner:
+        cv2.rectangle(image, (560, y0 + 10), (1860, y1 - 12), (40, 170, 250), -1)
     if panel:
         cv2.rectangle(image, (x0, y0), (x1, y1), (40, 50, 225), -1)
         cv2.circle(image, (100, 410), 70, (133, 24, 219), -1)
@@ -187,8 +204,9 @@ def _patterned_background() -> np.ndarray:
     return image
 
 
-def _draw_frame(image: np.ndarray, box: tuple[int, int, int, int], sides: tuple[str, ...]) -> None:
-    """box を外側とする、太さ 8 の黄色い枠。"""
+def _draw_frame(image: np.ndarray, box: tuple[int, int, int, int], sides: tuple[str, ...],
+                color: tuple[int, int, int]) -> None:
+    """box を外側とする、太さ 8 の枠。"""
     x0, y0, x1, y1 = box
     bars = {
         "top": (x0, y0, x1, y0 + 7),
@@ -198,4 +216,4 @@ def _draw_frame(image: np.ndarray, box: tuple[int, int, int, int], sides: tuple[
     }
     for side in sides:
         left, top, right, bottom = bars[side]
-        cv2.rectangle(image, (left, top), (right, bottom), YELLOW, -1)
+        cv2.rectangle(image, (left, top), (right, bottom), color, -1)
