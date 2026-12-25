@@ -1,4 +1,4 @@
-"""利用者が用意した曲リスト。形は `docs/song-list.md`。"""
+"""曲リスト。利用者が用意したものと、同梱のもの。形と出どころは `docs/song-list.md`。"""
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -6,6 +6,7 @@ from ..domain.records import COURSES, UID_UNASSIGNED, Music
 from .tsv import parse_int, read_rows
 
 MAX_STAR = 10
+BUNDLED_SONGS = Path(__file__).resolve().parents[1] / "data" / "songs.tsv"
 
 
 class SongListError(ValueError):

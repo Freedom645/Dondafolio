@@ -88,13 +88,14 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 ### 曲名も記録する
 
 ```
-python -m dondafolio watch live --window "<窓の題名>" --record --templates local/templates.npz --songs local/songs.tsv
+python -m dondafolio watch live --window "<窓の題名>" --record --templates local/templates.npz --songs
 ```
 
-`--songs` には、自分で用意した[曲リスト](song-list.md)を渡す。`--templates` が無くても使えるが、
-難易度が読めないので★は入らない。
+`--songs` だけを付けると、[同梱の曲リスト](song-list.md#同梱の曲リスト)を使う。曲名と副題は入るが、★は入らない。
+自分で用意した曲リストを使うときは、`--songs local/songs.tsv` のようにファイルを続ける。
+`--templates` が無くても使えるが、難易度が読めないので、リストに★があっても入らない。
 
-- `result.json` に曲名・副題・★、`plays.tsv` に曲名が入る。標準出力の行にも曲名が出る
+- `result.json` に曲名・副題と、分かれば★、`plays.tsv` に曲名が入る。標準出力の行にも曲名が出る
 - 始めるときに、リストの曲を出力先の `dondafolio.sqlite3` に登録する。リストを直したら、監視を始め直す
 - `title` が空で使わなかった行があれば、その数を標準エラーに 1 回出す
 - 曲名は Windows 標準の日本語の OCR で読む。画像を外へ送ることはない。
