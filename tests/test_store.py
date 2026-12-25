@@ -7,7 +7,7 @@ import tempfile
 import unittest
 
 from dondafolio.adapters.store import STATUS_ABANDONED, Store
-from dondafolio.domain.records import Best, Music
+from dondafolio.domain.records import UID_UNASSIGNED, Best, Music
 
 
 def payload(stamp="20261204-204604", time="2026-12-04 20:46:04", uid=28, course=3,
@@ -100,6 +100,40 @@ class Results(Base):
         self.store.set_shot(play_id, "a.png")
         self.assertEqual([(b["title"], b["score"]) for b in self.store.bests()], [("曲名", 900000)])
         self.assertEqual([p["shot"] for p in self.store.plays()], [None, "a.png"])
+
+
+class Songs(Base):
+
+    @staticmethod
+    def song(title, subtitle="", stars=(0, 0, 0, 0, 0)):
+        return Music(UID_UNASSIGNED, "", title, subtitle, stars=stars)
+
+    def test_uids_do_not_change(self):
+        a, b, c = self.song("曲"), self.song("曲", "副題"), self.song("別の曲")
+        first = self.store.register_songs([a, b])
+        self.assertEqual(first, [Music(1, "", "曲"), Music(2, "", "曲", "副題")])
+        self.assertEqual(self.store.register_songs([a, b]), first)
+        self.assertEqual([m.uid for m in self.store.register_songs([c, b])], [3, 2])
+        # リストから外した曲も残る
+        self.assertEqual([(m.uid, m.title) for m in self.store.tables()[0]],
+                         [(1, "曲"), (2, "曲"), (3, "別の曲")])
+
+    def test_unknown_values_do_not_erase_known_ones(self):
+        self.store.upsert_musics([Music(28, "song", "曲", "", 3, (1, 2, 3, 8, 0))])
+        got = self.store.register_songs([self.song("曲", stars=(0, 0, 4, 0, 10)), self.song("新しい曲")])
+        self.assertEqual(got, [Music(28, "song", "曲", "", 3, (1, 2, 4, 8, 10)), Music(29, "", "新しい曲")])
+        self.assertEqual(self.store.tables()[0], got)
+
+    def test_a_uid_that_only_plays_have_is_not_reused(self):
+        self.store.add_play(payload(uid=40))
+        self.assertEqual(self.store.register_songs([self.song("曲")])[0].uid, 41)
+
+    def test_nothing_is_registered_when_one_fails(self):
+        broken = self.song("壊れた曲", stars=(object(),) * 5)
+        with self.assertRaises(sqlite3.Error):
+            self.store.register_songs([self.song("曲"), broken])
+        self.assertEqual(self.store.tables()[0], [])
+        self.assertEqual(self.store.register_songs([self.song("曲")])[0].uid, 1)
 
 
 class ScoreType(Base):
