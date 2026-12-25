@@ -6,9 +6,9 @@ import pytest
 
 from dondafolio.adapters.vision import result_reader
 from dondafolio.adapters.vision.result_reader import TemplateResultReader
-from dondafolio.application.ports import ResultReader
+from dondafolio.application.ports import CompletedResultReader, ResultReader
 from dondafolio.domain.play import PlayResult
-from tests.synthetic import CROWN_BOX, result_screen
+from tests.synthetic import BALLOON_BOX, CROWN_BOX, digit_box, result_screen
 
 DIGITS = ("score", "good", "ok", "bad", "combo", "renda")
 ALL = (*DIGITS, "crown", "course")
@@ -24,8 +24,15 @@ FAILED = PlayResult(889, 943, 0, 86, 72, 111, crown=0, course=2)
 both_results = pytest.mark.parametrize("values", [CLEARED, FAILED], ids=["cleared", "failed"])
 
 
-def screen(values):
-    return result_screen(values, cleared=values.crown != 0)
+both_balloons = pytest.mark.parametrize("balloon", ["normal", "full"])
+
+
+def screen(values, balloon=None):
+    return result_screen(values, cleared=values.crown != 0, balloon=balloon)
+
+
+def shrink(image):
+    return cv2.resize(image, (1280, 720), interpolation=cv2.INTER_AREA)
 
 
 def count(templates):
@@ -159,3 +166,103 @@ def test_wrong_answer_leaves_the_templates_unchanged():
     with pytest.raises(ValueError):
         TemplateResultReader(templates).learn(screen(CLEARED), replace(CLEARED, course=9))
     assert templates == {}
+
+
+@pytest.mark.parametrize(("balloon", "low", "high"), [("normal", 0.10, 0.17), ("full", 0.06, 0.07)])
+def test_synthetic_balloon_is_as_black_as_the_real_one(balloon, low, high):
+    x0, y0, x1, y1 = BALLOON_BOX
+    region = screen(CLEARED, balloon)[y0 : y1 + 1, x0 : x1 + 1]
+    assert low <= (region.max(axis=2) <= 63).mean() <= high
+
+
+@both_results
+@both_balloons
+def test_completed_screen_reads_the_same(reader, values, balloon):
+    port: CompletedResultReader = reader
+    image = screen(values, balloon)
+    assert port.read_completed(image) == reader.read(image) == values
+
+
+@both_results
+def test_screen_without_a_balloon_is_not_completed(reader, values):
+    image = screen(values)
+    assert reader.read(image) == values
+    assert reader.read_completed(image) is None
+    # 未完成の画面にも、実測で最大 0.7% の黒がある
+    x0, y0, _, y1 = BALLOON_BOX
+    image[y0 : y1 + 1, x0 : x0 + 4] = 0
+    assert reader.read_completed(image) is None
+
+
+def test_incomplete_screen_is_not_compared_with_templates(reader, monkeypatch):
+    def fail(*args):
+        raise AssertionError("見本と比べた")
+
+    for name in ("read_digits", "read_crown", "read_course"):
+        monkeypatch.setattr(result_reader, name, fail)
+    assert reader.read_completed(screen(CLEARED)) is None
+
+
+@both_results
+@pytest.mark.parametrize("name", DIGITS)
+def test_hidden_digit_is_not_completed(reader, values, name):
+    image = screen(values, "normal")
+    image[digit_box(name, 0)] = 128
+    assert reader.read_completed(image) is None
+
+
+@both_results
+def test_completed_screen_without_templates_has_no_values(values):
+    assert TemplateResultReader({}).read_completed(screen(values, "normal")) == PlayResult()
+
+
+def test_completed_screen_loses_only_the_hidden_crown(reader):
+    image = screen(CLEARED, "normal")
+    x0, y0, x1, y1 = CROWN_BOX
+    image[y0 : y1 + 1, x0 : x1 + 1] = 128
+    assert reader.read_completed(image) == replace(CLEARED, crown=None)
+
+
+@both_results
+@both_balloons
+def test_smaller_screen_is_completed_only_with_a_balloon(reader, values, balloon):
+    completed = shrink(screen(values, balloon))
+    result = reader.read_completed(completed)
+    assert result is not None
+    assert result == reader.read(completed)
+    incomplete = shrink(screen(values))
+    assert reader.read(incomplete) is not None
+    assert reader.read_completed(incomplete) is None
+
+
+@both_results
+def test_overlay_in_the_corner_does_not_change_completion(reader, values):
+    for balloon, expected in (("normal", values), (None, None)):
+        image = screen(values, balloon)
+        cv2.rectangle(image, (0, 0), (260, 70), (0, 0, 0), -1)
+        cv2.circle(image, (330, 60), 40, (0, 255, 0), -1)
+        assert reader.read_completed(image) == expected
+
+
+def test_completed_screen_is_processed_once(reader, monkeypatch):
+    calls = []
+
+    def count_calls(name):
+        original = getattr(result_reader, name)
+
+        def counted(*args):
+            calls.append(name)
+            return original(*args)
+
+        monkeypatch.setattr(result_reader, name, counted)
+
+    count_calls("normalize")
+    count_calls("split_digits")
+    assert reader.read_completed(screen(CLEARED, "normal")) == CLEARED
+    assert (calls.count("normalize"), calls.count("split_digits")) == (1, len(DIGITS))
+
+
+@pytest.mark.parametrize("shape", [(1080, 1440, 3), (0, 0, 3), (1080, 1920)])
+def test_unusable_image_is_an_error_for_completed(shape):
+    with pytest.raises(ValueError):
+        TemplateResultReader({}).read_completed(np.zeros(shape, np.uint8))

@@ -26,6 +26,9 @@ FAILED = {"back": (190, 90, 30), "panel": (235, 170, 90), "score": (80, 40, 25),
 CROWN_BOX = (545, 400, 675, 522)
 COURSE_ICON_BOX = (520, 540, 695, 690)
 COURSE_TEXT_BOX = (515, 690, 700, 730)
+BALLOON_BOX = (780, 322, 1379, 423)
+# 吹き出しの代わりの字。黒の割合を実測に合わせてある。ドンダフルコンボは字が短く、黒が少ない
+BALLOONS = {"normal": "RESULT SCREEN", "full": "BEAUTY"}
 # 王冠はどれも同じ形で、色だけが違う。0 は何も描かない
 CROWN_COLORS = {2: (237, 213, 167), 3: (40, 190, 240), 4: (200, 60, 230)}
 # 難易度: (絵の色, 絵の角の数, 文字)。実物と同じく、3 と 4 は文字が同じで絵だけが違う
@@ -39,11 +42,13 @@ COURSES = {
 
 
 def result_screen(
-    values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0), course_text: int | None = None
+    values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0), course_text: int | None = None,
+    balloon: str | None = None,
 ) -> np.ndarray:
     """values の数字・王冠・難易度を描いた 1920×1080 の画像。None の項目は描かない。
 
     offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。曲名は描かない。
+    balloon は、完成した画面の吹き出しの種類（BALLOONS のキー）。None なら描かない。
     """
     colors = CLEAR if cleared else FAILED
     dx, dy = offset
@@ -67,6 +72,8 @@ def result_screen(
     if values.course is not None:
         _draw_course_icon(image, values.course, offset)
         _draw_course_text(image, values.course if course_text is None else course_text, offset)
+    if balloon is not None:
+        _draw_balloon(image, BALLOONS[balloon], offset)
     return image
 
 
@@ -127,6 +134,13 @@ def _draw_course_text(image: np.ndarray, course: int, offset: tuple[int, int]) -
     origin = (COURSE_TEXT_BOX[0] + 15 + offset[0], COURSE_TEXT_BOX[3] - 9 + offset[1])
     for color, thickness in (((255, 255, 255), 9), ((0, 0, 0), 3)):
         cv2.putText(image, COURSES[course][2], origin, cv2.FONT_HERSHEY_SIMPLEX, 1, color, thickness)
+
+
+def _draw_balloon(image: np.ndarray, text: str, offset: tuple[int, int]) -> None:
+    x0, y0, x1, y1 = BALLOON_BOX
+    dx, dy = offset
+    cv2.rectangle(image, (x0 + dx, y0 + dy), (x1 + dx, y1 + dy), (255, 255, 255), -1)
+    cv2.putText(image, text, (x0 + 40 + dx, y1 - 30 + dy), cv2.FONT_HERSHEY_SIMPLEX, 2, (0, 0, 0), 6)
 
 
 # 選曲画面と演奏中

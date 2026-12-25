@@ -32,6 +32,18 @@ class ResultReader(Protocol):
         ...
 
 
+class CompletedResultReader(Protocol):
+    """王冠まで出そろった、完成したリザルト画面だけを読む。"""
+
+    def read_completed(self, image: np.ndarray) -> PlayResult | None:
+        """image は取り込んだままの BGR の画像。完成したリザルト画面でなければ None。
+
+        数字が出そろっても王冠がまだ無い画面は None。
+        読めなかった項目だけが None になる。使えない大きさや形の画像は ValueError。
+        """
+        ...
+
+
 class CaptureSource(Protocol):
     """見つけた窓 1 つの取り込み元。取り込めなくなったら、どのメソッドも OSError を出してよい。"""
 
