@@ -10,6 +10,8 @@ from dondafolio.domain.play import PlayResult
 from dondafolio.domain.screen import ScreenState
 from tests.synthetic import (
     COURSE_FRAME_BOXES,
+    FADED_YELLOW,
+    LANE_COLORS,
     SIDES,
     SONG_FRAME_BOX,
     YELLOW,
@@ -24,8 +26,11 @@ NOTES = (600, 760, 900, 1100, 1300, 1420, 1700)
 SCREENS = {
     **{f"course{i}": (lambda i=i: course_select_screen((i,)), ScreenState.SELECT) for i in range(4)},
     "songs": (song_list_screen, ScreenState.SELECT),
+    "faded songs": (lambda: song_list_screen(glow=FADED_YELLOW), ScreenState.SELECT),
     "playing": (playing_screen, ScreenState.PLAYING),
-    "notes": (lambda: playing_screen(notes=NOTES), ScreenState.PLAYING),
+    **{f"{color} lane": (lambda color=color: playing_screen(lane=color, notes=NOTES), ScreenState.PLAYING)
+       for color in LANE_COLORS},
+    "banner": (lambda: playing_screen(banner=True), ScreenState.PLAYING),
     "cleared": (lambda: result_screen(VALUES), ScreenState.RESULT),
     "failed": (lambda: result_screen(replace(VALUES, crown=0), cleared=False), ScreenState.RESULT),
 }
@@ -74,16 +79,22 @@ def test_song_list_needs_all_sides(missing):
     assert read(song_list_screen(tuple(side for side in SIDES if side != missing))) is None
 
 
-def test_yellow_area_is_not_a_song_frame():
+@pytest.mark.parametrize("color", [YELLOW, (255, 255, 255)], ids=["yellow", "white"])
+def test_filled_area_is_not_a_song_frame(color):
     image = song_list_screen()
     x0, y0, x1, y1 = SONG_FRAME_BOX
-    image[y0 - 60 : y1 + 60, x0 - 60 : x1 + 60] = YELLOW
+    image[y0 - 60 : y1 + 60, x0 - 60 : x1 + 60] = color
     assert read(image) is None
 
 
 def test_playing_needs_both_the_panel_and_the_lane():
-    assert read(playing_screen(lane=False)) is None
+    assert read(playing_screen(lane=None)) is None
     assert read(playing_screen(panel=False)) is None
+
+
+@pytest.mark.parametrize("lines", [("top",), ("bottom",)])
+def test_playing_needs_both_lines(lines):
+    assert read(playing_screen(lines=lines)) is None
 
 
 def test_two_states_at_once_is_unknown():
