@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import io
 import json
 import os
 import time
@@ -28,12 +29,16 @@ SCORES_COLUMNS = ["uid", "title", "subtitle", "course", "course_name", "star",
 
 
 def write_atomic(path, text):
+    write_bytes_atomic(path, text.encode("utf-8"))
+
+
+def write_bytes_atomic(path, data):
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     tmp = f"{path}.tmp"
     try:
-        with open(tmp, "w", encoding="utf-8", newline="") as f:
-            f.write(text)
+        with open(tmp, "wb") as f:
+            f.write(data)
         _replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
@@ -82,7 +87,13 @@ class FileOutputs:
         self.state_text = text
 
     def write_result(self, payload):
+        self.write_result_json(payload)
+        self.append_play(payload)
+
+    def write_result_json(self, payload):
         write_atomic(self.result_json, json.dumps(payload, ensure_ascii=False, indent=2))
+
+    def append_play(self, payload):
         append_play(self.plays_tsv, payload)
 
 
@@ -90,7 +101,14 @@ def _cell(value):
     return "" if value is None else value
 
 
+def _flag(payload, key):
+    """判定していない（None）なら空欄。キーが無ければ 0。"""
+    value = payload.get(key, False)
+    return "" if value is None else int(bool(value))
+
+
 def append_play(path, payload):
+    """1 行足す。失敗したら書く前の中身に戻すので、同じ行を書き直してよい。"""
     play = payload.get("play") or {}
     row = {
         "stamp": payload["stamp"],
@@ -102,17 +120,26 @@ def append_play(path, payload):
         "crown_name": _cell(payload.get("crown_name")),
         "best_before": _cell((payload.get("best_before") or {}).get("score")),
         "best_after": _cell((payload.get("best_after") or {}).get("score")),
-        "new_best": int(bool(payload.get("new_best"))),
-        "new_crown": int(bool(payload.get("new_crown"))),
+        "new_best": _flag(payload, "new_best"),
+        "new_crown": _flag(payload, "new_crown"),
     }
-    new = not os.path.exists(path)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-    with open(path, "a", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=PLAYS_COLUMNS, restval="", delimiter="\t",
+    with open(path, "ab", buffering=0) as f:
+        size = f.tell()
+        text = io.StringIO()
+        w = csv.DictWriter(text, fieldnames=PLAYS_COLUMNS, restval="", delimiter="\t",
                            lineterminator="\n")
-        if new:
+        if not size:
             w.writeheader()
         w.writerow(row)
+        data = text.getvalue().encode("utf-8")
+        try:
+            if f.write(data) != len(data):
+                raise OSError("途中までしか書けない")
+        except BaseException:
+            with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
+                f.truncate(size)
+            raise
 
 
 def write_scores(path, bests):
