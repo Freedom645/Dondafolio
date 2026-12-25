@@ -3,6 +3,7 @@
 土台は**曲の一覧**（`records.Music`）で、自己ベスト（`records.Best`）を後から重ねる。
 逆にすると、まだ遊んでいない譜面が消えてしまう。譜面の無い難易度（★が 0）は出さない。
 譜面の識別子は `uid`（このツールが曲に振る番号）と `course`（0-4）の組。
+自己ベストはスコアの種類（通常 / 真打）ごとに別なので、どちらか 1 つの種類だけを受け取る。
 """
 from __future__ import annotations
 
@@ -46,7 +47,7 @@ def chart(music, course, best=None):
         "course": course,
         "course_name": course_name(course),
         "star": music.star(course),
-        # ここから下は自己ベスト。遊んでいなければ None / 0
+        # ここから下は自己ベスト。遊んでいなければ None / 0。遊んでいても、分からない値は None
         "score": best.score if played else None,
         "good": best.good if played else None,
         "ok": best.ok if played else None,
@@ -96,7 +97,7 @@ def _arrange(rows, sort, order):
 
     1. 同点の決め方（曲名 → 難易度）を先に敷く。並びが毎回変わらないように
     2. 目的の軸で並べる
-    3. **まだ遊んでいない譜面を末尾へ回す。** 向きによらず後ろに置きたい
+    3. **値の無い譜面（まだ遊んでいないか、分からない）を末尾へ回す。** 向きによらず後ろに置きたい
     """
     def value(e):
         v = e.get(sort)

@@ -49,6 +49,15 @@ class Build(unittest.TestCase):
         self.assertEqual(e["star"], 8)
         self.assertEqual(e["course_name"], "おに")
 
+    def test_unknown_values_stay_unknown(self):
+        records = {(1, ONI): Best(1, ONI, play_count=1), (1, HARD): Best(1, HARD, score=1), (2, ONI): Best(2, ONI)}
+        entries = {(e["uid"], e["course"]): e for e in bests.build(MUSICS, records)}
+        self.assertEqual([entries[1, ONI][k] for k in ("played", "score", "good", "crown", "crown_name")],
+                         [True, None, None, None, None])
+        self.assertEqual([entries[k]["played"] for k in ((1, HARD), (2, ONI))], [True, False])
+        for sort in bests.SORTS:
+            self.assertEqual(bests.select(entries.values(), sort=sort)[0], 9)
+
     def test_ura_only_when_charted(self):
         r = rows()
         self.assertFalse(any(e["uid"] == 1 and e["course"] == URA for e in r))

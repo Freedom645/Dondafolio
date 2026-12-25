@@ -1,7 +1,7 @@
 """自己ベストとプレイ履歴の SQLite。
 
     music         曲の一覧。足す・上書きするだけで**消さない**（履歴の曲名が引けなくなるため）
-    best          自己ベスト。リザルトのたびに更新する
+    best          自己ベスト。譜面とスコアの種類の組ごと。リザルトのたびに `domain/best_update.py` の規則で更新する
     play          リザルト 1 件。**消さない**
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
     title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
@@ -19,11 +19,13 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import astuple, dataclass, fields, replace
 
 import numpy as np
 
 from ..domain import keycount
+from ..domain.best_update import BestUpdate, update_best
+from ..domain.play import PlayResult
 from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
 from .vision.title import SIZE_DIFFERENCE_MAX, is_same_title
@@ -33,13 +35,6 @@ CREATE TABLE IF NOT EXISTS music (
     uid INTEGER PRIMARY KEY,
     id TEXT, title TEXT, subtitle TEXT, genre INTEGER,
     star0 INTEGER, star1 INTEGER, star2 INTEGER, star3 INTEGER, star4 INTEGER
-);
-CREATE TABLE IF NOT EXISTS best (
-    uid INTEGER, course INTEGER,
-    score INTEGER, good INTEGER, ok INTEGER, bad INTEGER,
-    combo INTEGER, renda INTEGER, crown INTEGER, play_count INTEGER,
-    updated_at TEXT,
-    PRIMARY KEY (uid, course)
 );
 CREATE TABLE IF NOT EXISTS play (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -89,6 +84,20 @@ CREATE TABLE IF NOT EXISTS title_image (
 );
 """
 
+# 新しいデータベースでも、古い形からの作り直しでも、Store._rebuild_best が作る
+BEST_SCHEMA = """
+CREATE TABLE best (
+    uid INTEGER NOT NULL, course INTEGER NOT NULL,
+    score INTEGER, good INTEGER, ok INTEGER, bad INTEGER,
+    combo INTEGER, renda INTEGER, crown INTEGER, play_count INTEGER NOT NULL,
+    score_type TEXT NOT NULL,    -- 通常 / 真打
+    updated_at TEXT,
+    PRIMARY KEY (uid, course, score_type)
+)
+"""
+OLD_BEST = "best_without_score_type"  # スコアの種類を分けていなかったころの行を残す表
+BEST_COLUMNS = tuple(field.name for field in fields(Best))
+
 # play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
 ADDED_PLAY_COLUMNS = {"score_type": "TEXT", "support": "INTEGER", "auto": "INTEGER"}
 
@@ -114,6 +123,14 @@ def _as_os_error(failure):
         raise OSError(f"{failure}: {error}") from error
 
 
+@dataclass(frozen=True)
+class Recorded:
+    """`Store.record` の結果。"""
+
+    play_id: int                # 履歴の番号
+    update: BestUpdate | None   # 自己ベストの判定。対象にならない結果なら None
+
+
 class Store:
 
     def __init__(self, path):
@@ -123,12 +140,44 @@ class Store:
         self.lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
+        try:
+            self._prepare_tables()
+        except BaseException:
+            self.db.close()
+            raise
+
+    def _prepare_tables(self):
         self.db.executescript(SCHEMA)
-        existing = {row["name"] for row in self.db.execute("PRAGMA table_info(play)")}
+        existing = self._columns("play")
         for name, kind in ADDED_PLAY_COLUMNS.items():
             if name not in existing:
                 self.db.execute(f"ALTER TABLE play ADD COLUMN {name} {kind}")
         self.db.commit()
+        if "score_type" not in self._columns("best"):
+            with self.db:
+                self.db.execute("BEGIN IMMEDIATE")
+                if "score_type" not in self._columns("best"):  # 待つ間に、ほかの接続が作り直したかもしれない
+                    self._rebuild_best()
+
+    def _columns(self, table):
+        """列の名前。表が無ければ空。"""
+        return {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}
+
+    def _rebuild_best(self):
+        """best 表を今の形で作り、すでにある履歴から自己ベストを求める。トランザクションの中で呼ぶ。"""
+        if self._columns("best"):
+            if self.db.execute("SELECT 1 FROM best LIMIT 1").fetchone():
+                self.db.execute(f"ALTER TABLE best RENAME TO {OLD_BEST}")
+            else:
+                self.db.execute("DROP TABLE best")
+        self.db.execute(BEST_SCHEMA)
+        bests = {}
+        for row in self.db.execute("SELECT * FROM play ORDER BY id"):
+            key = (row["uid"], row["course"], row["score_type"])
+            update = update_best(bests.get(key), row["uid"], _result(row))
+            if update:
+                bests[key] = update.best
+        self._put_bests(bests.values())
 
     def close(self):
         with self.lock:
@@ -137,11 +186,28 @@ class Store:
     # ---- 書く ----
 
     def record(self, payload):
-        """リザルト 1 件を履歴に足し、自己ベストがあれば更新する。履歴の番号を返す。"""
-        play_id = self.add_play(payload)
-        if payload.get("best_after"):
-            self.upsert_bests([Best(**payload["best_after"])])
-        return play_id
+        """リザルト 1 件を履歴に足し、対象になる結果なら自己ベストを更新する。`Recorded` を返す。
+
+        片方だけが残ることは無い。`payload` に自己ベストや判定の値があっても使わない。
+        """
+        row = _play_row(payload)
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 前の自己ベストを読んでから書くまでに、割り込ませない
+            before = self.db.execute(
+                "SELECT * FROM best WHERE uid=? AND course=? AND score_type=?",
+                (row["uid"], row["course"], row["score_type"])).fetchone()
+            update = update_best(_best(before) if before else None, row["uid"], _result(row))
+            if update:
+                row.update(
+                    best_before=update.before.score if update.before else None,
+                    best_after=update.best.score,
+                    new_best=_flag(update.new_best), new_crown=_flag(update.new_crown),
+                    first_play=_flag(update.first_play))
+                self._put_bests([update.best])
+            cur = self.db.execute(
+                f"INSERT INTO play ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
+                tuple(row.values()))
+            return Recorded(cur.lastrowid, update)
 
     def upsert_musics(self, musics):
         with self.lock, self.db:
@@ -186,36 +252,15 @@ class Store:
         return list(registered.values())
 
     def upsert_bests(self, bests):
-        now = time.strftime("%Y-%m-%d %H:%M:%S")
         with self.lock, self.db:
-            self.db.executemany(
-                "INSERT OR REPLACE INTO best VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                [(b.uid, b.course, b.score, b.good, b.ok, b.bad, b.combo, b.renda,
-                  b.crown, b.play_count, now) for b in bests])
+            self._put_bests(bests)
 
-    def add_play(self, payload):
-        play = payload.get("play") or {}
-        music = payload.get("music") or {}
-        before = payload.get("best_before") or {}
-        after = payload.get("best_after") or {}
-        played_at = payload.get("time") or time.strftime("%Y-%m-%d %H:%M:%S")
-        row = {
-            "stamp": payload["stamp"], "played_at": played_at,
-            "uid": payload["uid"], "course": payload["course"], "title": music.get("title"),
-            **{k: play.get(k) for k in ("score", "good", "ok", "bad", "combo", "renda", "crown")},
-            "best_before": before.get("score"), "best_after": after.get("score"),
-            "new_best": int(bool(payload.get("new_best"))),
-            "new_crown": int(bool(payload.get("new_crown"))),
-            "first_play": int(bool(payload.get("first_play"))),
-            "business_date": _business_date_of(played_at), "star": music.get("star"),
-            "score_type": payload.get("score_type"),
-            "support": _flag(payload.get("support")), "auto": _flag(payload.get("auto")),
-        }
-        with self.lock, self.db:
-            cur = self.db.execute(
-                f"INSERT INTO play ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
-                tuple(row.values()))
-            return cur.lastrowid
+    def _put_bests(self, bests):
+        now = time.strftime("%Y-%m-%d %H:%M:%S")
+        self.db.executemany(
+            f"INSERT OR REPLACE INTO best ({', '.join(BEST_COLUMNS)}, updated_at)"
+            f" VALUES ({', '.join('?' * len(BEST_COLUMNS))}, ?)",
+            [(*astuple(b), now) for b in bests])
 
     def set_shot(self, play_id, path):
         with self.lock, self.db:
@@ -319,14 +364,14 @@ class Store:
     # ---- 読む ----
 
     def bests(self):
-        """自己ベスト一覧（曲名つき）。GUI と TSV 出力が使う。"""
+        """自己ベスト一覧（曲名つき）。スコアの種類ごとに 1 行。GUI と TSV 出力が使う。"""
         with self.lock:
             rows = self.db.execute(
                 "SELECT b.*, m.title, m.subtitle, m.genre,"
                 " CASE b.course WHEN 0 THEN m.star0 WHEN 1 THEN m.star1 WHEN 2 THEN m.star2"
                 " WHEN 3 THEN m.star3 ELSE m.star4 END AS star"
                 " FROM best b LEFT JOIN music m ON m.uid = b.uid"
-                " ORDER BY m.title, b.course").fetchall()
+                " ORDER BY m.title, b.course, b.score_type").fetchall()
         out = []
         for r in rows:
             d = dict(r)
@@ -335,19 +380,15 @@ class Store:
             out.append(d)
         return out
 
-    def tables(self):
-        """domain の形で返す: `(list[Music], {(uid, course): Best})`。`/scores/` の材料。"""
+    def tables(self, score_type):
+        """domain の形で返す: `(list[Music], {(uid, course): Best})`。`/scores/` の材料。
+
+        自己ベストは、渡したスコアの種類（`play.SCORE_TYPES` のどれか）のものだけ。
+        """
         with self.lock:
             ms = self.db.execute("SELECT * FROM music").fetchall()
-            bs = self.db.execute("SELECT * FROM best").fetchall()
-        musics = [_music(r) for r in ms]
-        records = {}
-        for r in bs:
-            b = Best(r["uid"], r["course"], r["score"] or 0, r["good"] or 0, r["ok"] or 0,
-                     r["bad"] or 0, r["combo"] or 0, r["renda"] or 0,
-                     r["crown"] if r["crown"] is not None else -1, r["play_count"] or 0)
-            records[(b.uid, b.course)] = b
-        return musics, records
+            bs = self.db.execute("SELECT * FROM best WHERE score_type=?", (score_type,)).fetchall()
+        return [_music(r) for r in ms], {(r["uid"], r["course"]): _best(r) for r in bs}
 
     def plays(self, limit=500):
         with self.lock:
@@ -475,6 +516,37 @@ def _flag(value):
     return None if value is None else int(value)
 
 
+def _bool(value):
+    """`_flag` の逆。"""
+    return None if value is None else bool(value)
+
+
+def _best(row):
+    """best 表の 1 行を domain の形にする。"""
+    return Best(**{name: row[name] for name in BEST_COLUMNS})
+
+
+def _play_row(payload):
+    """`result.json` の形を play 表の 1 行にする。自己ベストの列は入れない。"""
+    play = payload.get("play") or {}
+    music = payload.get("music") or {}
+    played_at = payload.get("time") or time.strftime("%Y-%m-%d %H:%M:%S")
+    return {
+        "stamp": payload["stamp"], "played_at": played_at,
+        "uid": payload["uid"], "course": payload["course"], "title": music.get("title"),
+        **{k: play.get(k) for k in ("score", "good", "ok", "bad", "combo", "renda", "crown")},
+        "business_date": _business_date_of(played_at), "star": music.get("star"),
+        "score_type": payload.get("score_type"),
+        "support": _flag(payload.get("support")), "auto": _flag(payload.get("auto")),
+    }
+
+
+def _result(row):
+    """play 表の 1 行を domain の形にする。"""
+    values = {field.name: row[field.name] for field in fields(PlayResult)}
+    return PlayResult(**{**values, "support": _bool(row["support"]), "auto": _bool(row["auto"])})
+
+
 def _duration(started, ended):
     """秒。片方でも無ければ None。"""
     if not started or not ended:
@@ -551,9 +623,10 @@ def _entry(row):
                   else keycount.from_judge(dict(row))),
         "best_before": None if row["best_before"] is None else {"score": row["best_before"]},
         "best_after": None if row["best_after"] is None else {"score": row["best_after"]},
-        "new_best": bool(row["new_best"]),
-        "new_crown": bool(row["new_crown"]),
-        "first_play": bool(row["first_play"]),
+        # 判定しなかったものは None
+        "new_best": _bool(row["new_best"]),
+        "new_crown": _bool(row["new_crown"]),
+        "first_play": _bool(row["first_play"]),
         "score_delta": ((row["best_after"] or 0) - (row["best_before"] or 0)
                         if row["new_best"] else 0),
         "has_shot": bool(row["shot"]),

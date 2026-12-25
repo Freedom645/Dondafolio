@@ -27,7 +27,7 @@ PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
 
 SCORES_COLUMNS = ["uid", "title", "subtitle", "course", "course_name", "star",
                   "score", "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
-                  "play_count"]
+                  "play_count", "score_type"]
 
 
 def write_atomic(path, text):

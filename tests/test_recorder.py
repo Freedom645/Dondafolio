@@ -3,6 +3,7 @@ import csv
 import json
 import re
 import sqlite3
+from contextlib import closing
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -15,7 +16,9 @@ from dondafolio.adapters.files import FileOutputs, append_play
 from dondafolio.adapters.recorder import ResultOutput, result_payload
 from dondafolio.adapters.samples import load_answers, match_images, read_image
 from dondafolio.adapters.store import Store
+from dondafolio.application.song_identifying import IdentifiedSong
 from dondafolio.domain.play import PlayResult
+from dondafolio.domain.records import Best, Music
 
 AT = datetime(2026, 1, 2, 3, 4, 5)
 STAMP = "20260102-030405"
@@ -100,6 +103,20 @@ def test_one_result_is_written_to_all_outputs(output):
         "shot": SHOT, "title": None, "uid": None,
     }
     assert {key: play[key] for key in expected} == expected
+
+
+def test_best_is_kept_in_the_database_when_the_song_is_known(tmp_path):
+    song = IdentifiedSong("架空の曲", Music(7, "", "架空の曲"))
+    listener = ResultOutput(tmp_path, FileOutputs(tmp_path), pytest.fail, lambda image: song)
+    listener.play_started(AT - timedelta(seconds=90))
+    written = listener.result_decided(FULL, AT, picture())
+    listener.close()
+    assert (written["new_best"], written["new_crown"]) == (None, None)  # ファイルにはまだ書かない
+    with closing(Store(tmp_path / "dondafolio.sqlite3")) as store:
+        [play] = store.plays()
+        assert (play["best_after"], play["new_best"], play["first_play"], play["shot"]) == (700000, 1, 1, SHOT)
+        assert play["session_id"] is not None
+        assert store.tables("通常")[1] == {(7, 2): Best(7, 2, 700000, 200, 50, 10, 120, 60, 2, 1, "通常")}
 
 
 def test_payload_matches_the_documented_example():
@@ -212,7 +229,7 @@ def test_the_others_are_written_when_one_fails(output, monkeypatch, broken):
         SHOT: ("dondafolio.adapters.recorder", "write_bytes_atomic"),
         "result.json": ("dondafolio.adapters.files", "write_atomic"),
         "plays.tsv": ("dondafolio.adapters.files", "append_play"),
-        "dondafolio.sqlite3": ("dondafolio.adapters.store.Store", "add_play"),
+        "dondafolio.sqlite3": ("dondafolio.adapters.store.Store", "record"),
     }[broken]
     monkeypatch.setattr(f"{target}.{name}", fail)
     output.play()
