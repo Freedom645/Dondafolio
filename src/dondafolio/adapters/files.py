@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import csv
 import json
 import os
@@ -30,9 +31,14 @@ def write_atomic(path, text):
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     tmp = f"{path}.tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write(text)
-    _replace(tmp, path)
+    try:
+        with open(tmp, "w", encoding="utf-8", newline="") as f:
+            f.write(text)
+        _replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
+            os.remove(tmp)
+        raise
 
 
 # **Windows では、読み手が開いている間ファイルを置き換えられない**
@@ -71,6 +77,7 @@ class FileOutputs:
             return
         if text not in STATE_WORDS:
             raise ValueError(f"知らない状態です: {text}")
+        self.state_text = None  # 途中で止められると、書けたかどうか分からない
         write_atomic(self.state_txt, text)
         self.state_text = text
 

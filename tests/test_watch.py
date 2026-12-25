@@ -1,0 +1,206 @@
+"""watch コマンドの入口から、偽の画面と本物の判定で確かめる。実際には待たない。"""
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from dondafolio.adapters import files
+from dondafolio.adapters.cli import main
+from dondafolio.domain.play import PlayResult
+from tests.synthetic import playing_screen, result_screen, song_list_screen
+
+TITLE = "架空の窓"
+CLOSED = "窓が閉じた"
+
+
+@pytest.fixture(scope="module")
+def screens():
+    return {
+        "選曲画面": song_list_screen(),
+        "プレイ中": playing_screen(),
+        "プレイ終了": result_screen(PlayResult(723456, 208, 59, 10, 1467, 63, crown=2, course=3)),
+        "不明": np.zeros((1080, 1920, 3), np.uint8),
+        "4:3": np.zeros((960, 1280, 3), np.uint8),
+    }
+
+
+class Source:
+    def __init__(self, *images):
+        self.images = list(images)
+        self.closed = 0
+
+    def is_closed(self):
+        return bool(self.images) and self.images[0] is CLOSED
+
+    def latest(self):
+        return self.images.pop(0) if self.images else None
+
+    def close(self):
+        self.closed += 1
+
+
+class FakeDesktop:
+    """found は窓を探すたびに 1 つずつ返すもの。尽きたら窓は無い。"""
+
+    def __init__(self, *found, titles=()):
+        self.found = list(found)
+        self._titles = list(titles)
+        self.asked = []
+
+    def titles(self):
+        return self._titles
+
+    def finder(self, title):
+        self.asked.append(title)
+        return self
+
+    def find(self):
+        return self.found.pop(0) if self.found else None
+
+
+class Run:
+    """steps 回待ったところで Ctrl+C を押す。contents は、待つたびの state.txt の中身。"""
+
+    def __init__(self, folder, desktop, steps, on_wait=lambda: None):
+        self.path = folder / "state.txt"
+        self.contents = []
+        self.steps = steps
+        self.on_wait = on_wait
+        self.code = main(["watch", str(folder), "--window", TITLE], desktop, self.wait)
+
+    def wait(self, seconds):
+        assert seconds > 0
+        self.contents.append(self.path.read_text(encoding="utf-8"))
+        self.on_wait()
+        if len(self.contents) >= self.steps:
+            raise KeyboardInterrupt
+
+
+def states(output):
+    return [line.split()[-1] for line in output.splitlines()]
+
+
+def test_states_are_written_in_order_and_cleaned_up_on_interrupt(tmp_path, capsys, screens):
+    names = ["選曲画面", "選曲画面", "プレイ中", "プレイ中", "プレイ終了", "プレイ終了"]
+    source = Source(*(screens[name] for name in names))
+    desktop = FakeDesktop(source)
+    out = tmp_path / "out"
+    run = Run(out, desktop, 6)
+    # 続けて 2 枚で確定する
+    assert run.contents == ["待機", "選曲画面", "選曲画面", "プレイ中", "プレイ中", "プレイ終了"]
+    assert run.code == 0
+    assert source.closed == 1
+    assert desktop.asked == [TITLE]
+    assert run.path.read_text(encoding="utf-8") == "待機"
+    assert [p.name for p in out.iterdir()] == ["state.txt"]
+    printed = capsys.readouterr()
+    assert states(printed.out) == ["待機", "選曲画面", "プレイ中", "プレイ終了", "待機"]
+    assert printed.err == ""
+
+
+def test_undecided_images_do_not_touch_the_file(tmp_path, capsys, screens):
+    source = Source(*[screens["プレイ中"]] * 2, *[screens["不明"]] * 3, *[screens["4:3"]] * 3)
+    times = []
+    run = Run(tmp_path, FakeDesktop(source), 8,
+              lambda: times.append((tmp_path / "state.txt").stat().st_mtime_ns))
+    assert run.contents == ["待機", *["プレイ中"] * 7]
+    assert len(set(times[1:])) == 1
+    assert capsys.readouterr().err.count("16:9") == 1
+
+
+def test_waits_for_the_window_and_resumes_after_it_closes(tmp_path, capsys, screens):
+    first = Source(*[screens["選曲画面"]] * 2, CLOSED)
+    second = Source(*[screens["プレイ中"]] * 2)
+    run = Run(tmp_path, FakeDesktop(None, None, first, None, second), 8)
+    assert run.contents == ["待機", "待機", "待機", "選曲画面", "待機", "待機", "待機", "プレイ中"]
+    assert (first.closed, second.closed) == (1, 1)
+    printed = capsys.readouterr()
+    assert states(printed.out) == ["待機", "選曲画面", "待機", "プレイ中", "待機"]
+    assert printed.err.count("現れるのを待つ") == 2  # 初めと、閉じた後に 1 回ずつ
+
+
+def test_waiting_is_announced_once(tmp_path, capsys):
+    assert Run(tmp_path, FakeDesktop(), 5).code == 0
+    printed = capsys.readouterr()
+    assert states(printed.out) == ["待機"]
+    assert len(printed.err.splitlines()) == 1 and TITLE in printed.err
+
+
+def test_failed_write_is_retried_without_a_new_image(tmp_path, capsys, monkeypatch, screens):
+    real, attempts = os.replace, []
+
+    def replace(source, target):
+        attempts.append(target)
+        if 2 <= len(attempts) <= 4:  # 始めの 待機 の後、3 回続けて失敗する
+            raise OSError(28, "空きが無い")
+        real(source, target)
+
+    monkeypatch.setattr(files.os, "replace", replace)
+    leftovers = []
+    run = Run(tmp_path, FakeDesktop(Source(*[screens["選曲画面"]] * 2)), 7,
+              lambda: leftovers.extend(p.name for p in tmp_path.iterdir() if p.name != "state.txt"))
+    assert run.contents == ["待機", "待機", "待機", "待機", "選曲画面", "選曲画面", "選曲画面"]
+    assert run.code == 0
+    assert len(attempts) == 6  # 書けた後は、変わるまで書かない
+    assert leftovers == []
+    assert run.path.read_text(encoding="utf-8") == "待機"
+    printed = capsys.readouterr()
+    assert printed.err.count("空きが無い") == 1
+    assert states(printed.out) == ["待機", "選曲画面", "待機"]
+
+
+def test_interrupt_during_a_write_still_ends_idle(tmp_path, monkeypatch, screens):
+    real, attempts = os.replace, []
+
+    def replace(source, target):
+        real(source, target)
+        attempts.append(target)
+        if len(attempts) == 2:
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(files.os, "replace", replace)
+    source = Source(*[screens["選曲画面"]] * 2)
+    assert Run(tmp_path, FakeDesktop(source), 9).code == 0
+    assert source.closed == 1
+    assert (tmp_path / "state.txt").read_text(encoding="utf-8") == "待機"
+
+
+@pytest.mark.parametrize("option", [[], ["--window", ""]])
+def test_without_a_title_lists_the_windows(tmp_path, capsys, option):
+    out = tmp_path / "out"
+    desktop = FakeDesktop(titles=["架空の窓", "別の窓 2"])
+    assert main(["watch", str(out), *option], desktop) == 2
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "「架空の窓」" in printed.err and "「別の窓 2」" in printed.err
+    assert desktop.asked == []
+    assert not out.exists()
+
+
+def test_unwritable_folder_is_explained(tmp_path, capsys):
+    out = tmp_path / "file"
+    out.write_text("x", encoding="utf-8")
+    assert main(["watch", str(out), "--window", TITLE], FakeDesktop()) == 2
+    printed = capsys.readouterr()
+    assert printed.out == ""
+    assert "出力先に書けない" in printed.err and str(out) in printed.err
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
+@pytest.mark.parametrize("option", [[], ["--window", TITLE]])
+def test_other_systems_are_explained(tmp_path, capsys, option):
+    out = tmp_path / "out"
+    assert main(["watch", str(out), *option]) == 2
+    printed = capsys.readouterr()
+    assert "Windows だけ" in printed.err and len(printed.err.splitlines()) == 1
+    assert not out.exists()
+
+
+def test_infra_is_not_loaded_by_other_commands():
+    code = ("import sys, dondafolio.adapters.cli\n"
+            "sys.exit(any(name.startswith('dondafolio.infra') for name in sys.modules))")
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")}
+    assert subprocess.run([sys.executable, "-c", code], env=env).returncode == 0
