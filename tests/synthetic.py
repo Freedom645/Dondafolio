@@ -40,6 +40,10 @@ OPTION_MARKS = {
     "ほか": ((200, 90, 30), (235, 235, 235), 24),
     None: ((200, 90, 30), (30, 110, 240), 20),
 }
+# 曲名の白い字。短ければ中心の x にそろえ、右端が上限を超える長さなら、上限から左へ伸ばす
+TITLE_CENTER = 1687
+TITLE_RIGHT = 1833
+TITLE_ROWS = (45, 101)
 # 王冠はどれも同じ形で、色だけが違う。0 は何も描かない
 CROWN_COLORS = {2: (237, 213, 167), 3: (40, 190, 240), 4: (200, 60, 230)}
 # 難易度: (絵の色, 絵の角の数, 文字)。実物と同じく、3 と 4 は文字が同じで絵だけが違う
@@ -55,14 +59,16 @@ COURSES = {
 def result_screen(
     values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0), course_text: int | None = None,
     balloon: str | None = None, other_option: bool = False,
+    title: str | None = None, title_marks: tuple[tuple[int, int, int, int], ...] = (),
 ) -> np.ndarray:
     """values の数字・王冠・難易度を描いた 1920×1080 の画像。None の項目は描かない。
     ただし score_type が None なら、通常とも真打とも言えない、半端な印を描く。
     演奏オプションも同じで、support か auto が None なら、それが決まらない場所に半端な印を描く。
 
-    offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。曲名は描かない。
+    offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。
     balloon は、完成した画面の吹き出しの種類（BALLOONS のキー）。None なら描かない。
     other_option は、サポートとオートの後に、ほかの演奏オプションの印を並べるか。
+    title は曲名の代わりの英数字。None なら描かない。title_marks は draw_title の marks。
     """
     colors = CLEAR if cleared else FAILED
     dx, dy = offset
@@ -91,7 +97,34 @@ def result_screen(
         _draw_course_text(image, values.course if course_text is None else course_text, offset)
     if balloon is not None:
         _draw_balloon(image, BALLOONS[balloon], offset)
+    if title is not None:
+        draw_title(image, title, title_marks, offset)
     return image
+
+
+def draw_title(image: np.ndarray, text: str, marks: tuple[tuple[int, int, int, int], ...] = (),
+               offset: tuple[int, int] = (0, 0)) -> np.ndarray:
+    """曲名の代わりの字を描き、白くした画素を字全体の範囲で切り出したマスク（0 か 255）を返す。
+
+    marks は、濁点などの代わりに足す四角 (x, y, 幅, 高さ)。x は字の左端から、y は TITLE_ROWS の上端から数える。
+    marks があっても、字の位置は変わらない。
+    """
+    top, bottom = TITLE_ROWS
+    canvas = np.zeros((bottom - top + 1, 3000), np.uint8)
+    cv2.putText(canvas, text, (20, 43), cv2.FONT_HERSHEY_SIMPLEX, 1.6, 255, 5)
+    canvas = np.where(canvas > 127, 255, 0).astype(np.uint8)  # OpenCV の版によっては縁が灰色になる
+    x, _, width, _ = cv2.boundingRect(canvas)
+    left = min(TITLE_CENTER - width // 2, TITLE_RIGHT - width + 1)
+    letters = np.zeros(image.shape[:2], np.uint8)
+    letters[top + offset[1] : bottom + 1 + offset[1], left + offset[0] : left + width + offset[0]] = canvas[:, x : x + width]
+    for mark_x, mark_y, w, h in marks:
+        x0, y0 = left + mark_x + offset[0], top + mark_y + offset[1]
+        letters[y0 : y0 + h, x0 : x0 + w] = 255
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (OUTLINE * 2 + 1, OUTLINE * 2 + 1))
+    image[cv2.dilate(letters, kernel) > 0] = (0, 0, 0)
+    image[letters > 0] = (255, 255, 255)
+    x, y, w, h = cv2.boundingRect(letters)
+    return letters[y : y + h, x : x + w]
 
 
 def digit_box(name: str, slot: int, offset: tuple[int, int] = (0, 0)) -> tuple[slice, slice]:

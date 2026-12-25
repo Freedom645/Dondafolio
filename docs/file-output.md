@@ -66,6 +66,8 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 プレイ履歴の SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
 
+曲を見分けるため、ゲームの画面から切り出した曲名の画像の形（白黒）も入る。**このファイルは公開しない。**
+
 ## scores.tsv
 
 `uid title subtitle course course_name star score good ok bad combo renda crown crown_name play_count`

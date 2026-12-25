@@ -4,6 +4,7 @@
     best          自己ベスト。リザルトのたびに更新する
     play          リザルト 1 件。**消さない**
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
+    title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
 
 **リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
 残さないと、そのプレイの打鍵数が日次から落ちる。日次の打鍵数は `play_session` の合計で出す。
@@ -19,9 +20,12 @@ import threading
 import time
 from dataclasses import replace
 
+import numpy as np
+
 from ..domain import keycount
 from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
+from .vision.title import SIZE_DIFFERENCE_MAX, is_same_title
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS music (
@@ -73,6 +77,15 @@ CREATE TABLE IF NOT EXISTS play_session (
     renda          INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS session_day ON play_session (business_date);
+
+-- 曲名の画像の形。ゲームの画面から作るので、利用者の PC の外へ出さない
+CREATE TABLE IF NOT EXISTS title_image (
+    id     INTEGER PRIMARY KEY AUTOINCREMENT,
+    title  TEXT    NOT NULL,
+    width  INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    bits   BLOB    NOT NULL    -- 左上から横へ 1 画素 1 ビット。行の境目でも詰める
+);
 """
 
 # play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
@@ -204,6 +217,44 @@ class Store:
             return
         with self.lock, self.db:
             self.db.execute("UPDATE play SET session_id=? WHERE id=?", (session_id, play_id))
+
+    # ---- 曲名の画像 ----
+
+    def remember_title(self, title, mask):
+        """曲名と `extract_title` のマスクの組を覚える。同じ形をその曲名で覚えていれば、足さずに False を返す。"""
+        if not title:
+            raise ValueError("曲名が空")
+        height, width = mask.shape
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
+            if title in self._titles_like(mask):
+                return False
+            self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
+                            (title, width, height, np.packbits(mask > 0).tobytes()))
+            return True
+
+    def find_title(self, mask):
+        """マスクと同じ形で覚えた曲名。無いか、違う曲名が 2 つ以上当てはまれば None。"""
+        with self.lock:
+            titles = self._titles_like(mask)
+        return titles.pop() if len(titles) == 1 else None
+
+    def _titles_like(self, mask):
+        """マスクと同じと判定された曲名の集合。"""
+        height, width = mask.shape
+        rows = self.db.execute(
+            "SELECT title, width, height, bits FROM title_image"
+            " WHERE width BETWEEN ? AND ? AND height BETWEEN ? AND ?",
+            (width - SIZE_DIFFERENCE_MAX, width + SIZE_DIFFERENCE_MAX,
+             height - SIZE_DIFFERENCE_MAX, height + SIZE_DIFFERENCE_MAX)).fetchall()
+        titles = set()
+        for row in rows:
+            if row["title"] in titles:
+                continue
+            known = _title_mask(row)
+            if known is not None and is_same_title(mask, known):
+                titles.add(row["title"])
+        return titles
 
     # ---- セッション ----
 
@@ -394,6 +445,17 @@ def _music(row):
     return Music(row["uid"], row["id"] or "", row["title"] or "", row["subtitle"] or "",
                  row["genre"] if row["genre"] is not None else -1,
                  tuple(row[f"star{i}"] or 0 for i in range(5)))
+
+
+def _title_mask(row):
+    """title_image 表の 1 行をマスクに戻す。大きさとビット列の長さが合わなければ None。"""
+    width, height, bits = row["width"], row["height"], row["bits"]
+    if not (isinstance(width, int) and isinstance(height, int) and isinstance(bits, bytes)):
+        return None
+    if width <= 0 or height <= 0 or len(bits) != (width * height + 7) // 8:
+        return None
+    pixels = np.unpackbits(np.frombuffer(bits, np.uint8), count=width * height)
+    return pixels.reshape(height, width) * np.uint8(255)
 
 
 def _flag(value):
