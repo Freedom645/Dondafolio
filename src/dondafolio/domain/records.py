@@ -55,7 +55,8 @@ class Best:
 
     @property
     def played(self):
-        return self.play_count > 0 or (self.score or 0) > 0
+        # 取り込んだ自己ベストは play_count が 0 で、0 点のことも、スコアが分からないこともある
+        return self.play_count > 0 or (self.score or 0) > 0 or self.crown not in (None, CROWN_UNPLAYED)
 
     def to_dict(self):
         return asdict(self)

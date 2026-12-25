@@ -4,6 +4,7 @@
     best          自己ベスト。譜面とスコアの種類の組ごと。リザルトのたびに `domain/best_update.py` の規則で更新する
     play          リザルト 1 件。**消さない**
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
+    best_import   `scores.tsv` の取り込みが済んだスコアの種類。種類ごとに一度だけ取り込む
     title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
 
 **リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
@@ -24,7 +25,7 @@ from dataclasses import astuple, dataclass, fields, replace
 import numpy as np
 
 from ..domain import keycount
-from ..domain.best_update import BestUpdate, update_best
+from ..domain.best_update import BestUpdate, merge_best, update_best
 from ..domain.play import PlayResult
 from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
@@ -74,6 +75,12 @@ CREATE TABLE IF NOT EXISTS play_session (
 );
 CREATE INDEX IF NOT EXISTS session_day ON play_session (business_date);
 
+-- 自己ベストの取り込みが済んだスコアの種類
+CREATE TABLE IF NOT EXISTS best_import (
+    score_type  TEXT NOT NULL PRIMARY KEY,   -- 通常 / 真打
+    imported_at TEXT NOT NULL                -- ISO 8601 + offset
+);
+
 -- 曲名の画像の形。ゲームの画面から作るので、利用者の PC の外へ出さない
 CREATE TABLE IF NOT EXISTS title_image (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -121,6 +128,10 @@ def _as_os_error(failure):
         yield
     except sqlite3.Error as error:
         raise OSError(f"{failure}: {error}") from error
+
+
+class AlreadyImportedError(Exception):
+    """そのスコアの種類の自己ベストは、もう取り込んである。"""
 
 
 @dataclass(frozen=True)
@@ -193,10 +204,8 @@ class Store:
         row = _play_row(payload)
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 前の自己ベストを読んでから書くまでに、割り込ませない
-            before = self.db.execute(
-                "SELECT * FROM best WHERE uid=? AND course=? AND score_type=?",
-                (row["uid"], row["course"], row["score_type"])).fetchone()
-            update = update_best(_best(before) if before else None, row["uid"], _result(row))
+            before = self._find_best(row["uid"], row["course"], row["score_type"])
+            update = update_best(before, row["uid"], _result(row))
             if update:
                 row.update(
                     best_before=update.before.score if update.before else None,
@@ -208,6 +217,35 @@ class Store:
                 f"INSERT INTO play ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
                 tuple(row.values()))
             return Recorded(cur.lastrowid, update)
+
+    def _find_best(self, uid, course, score_type):
+        row = self.db.execute("SELECT * FROM best WHERE uid=? AND course=? AND score_type=?",
+                              (uid, course, score_type)).fetchone()
+        return _best(row) if row else None
+
+    def import_bests(self, songs, bests, score_types):
+        """曲リストの曲を登録し、取り込む自己ベストと、すでにあるものの良いほうを残す。
+
+        `bests` は、`songs` の曲と `Best` の組の列。`Best.uid` は見ず、登録した曲の番号にする。
+        `score_types` は済んだ印を付ける種類。1 つでも済んでいれば `AlreadyImportedError`。
+        失敗したら、曲も自己ベストも印も変えない。
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 済んでいないと確かめてから書くまでに、割り込ませない
+            done = [f"{row['score_type']}（{row['imported_at']}）"
+                    for row in self.db.execute("SELECT * FROM best_import ORDER BY score_type")
+                    if row["score_type"] in score_types]
+            if done:
+                raise AlreadyImportedError(f"もう取り込んだスコアの種類: {'、'.join(done)}")
+            uids = {(music.title, music.subtitle): music.uid for music in self._register_songs(songs)}
+            merged = []
+            for music, best in bests:
+                best = replace(best, uid=uids[music.title, music.subtitle])
+                merged.append(merge_best(self._find_best(best.uid, best.course, best.score_type), best))
+            self._put_bests(merged)
+            now = now_iso()
+            self.db.executemany("INSERT INTO best_import (score_type, imported_at) VALUES (?,?)",
+                                [(score_type, now) for score_type in score_types])
 
     def upsert_musics(self, musics):
         with self.lock, self.db:
@@ -226,29 +264,33 @@ class Store:
         """
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 番号を調べてから書くまでに、割り込ませない
-            known = {}
-            for row in self.db.execute("SELECT * FROM music ORDER BY uid"):
-                music = _music(row)
-                known.setdefault((music.title, music.subtitle), music)
-            # 履歴だけに残る番号も避ける。使うと、別の曲の記録がこの曲のものになる
-            last = self.db.execute(
-                "SELECT MAX(uid) FROM (SELECT uid FROM music UNION ALL SELECT uid FROM best"
-                " UNION ALL SELECT uid FROM play UNION ALL SELECT uid FROM play_session)").fetchone()[0]
-            last = max(last or 0, UID_UNASSIGNED)
-            registered = {}
-            for song in songs:
-                key = (song.title, song.subtitle)
-                old = known.get(key)
-                if old is None:
-                    last += 1
-                    music = replace(song, uid=last)
-                else:
-                    music = replace(
-                        song, uid=old.uid, id=song.id or old.id,
-                        genre=old.genre if song.genre == -1 else song.genre,
-                        stars=tuple(new or before for new, before in zip(song.stars, old.stars, strict=True)))
-                known[key] = registered[key] = music
-            self._put_musics(registered.values())
+            return self._register_songs(songs)
+
+    def _register_songs(self, songs):
+        """`register_songs` の中身。トランザクションの中で呼ぶ。"""
+        known = {}
+        for row in self.db.execute("SELECT * FROM music ORDER BY uid"):
+            music = _music(row)
+            known.setdefault((music.title, music.subtitle), music)
+        # 履歴だけに残る番号も避ける。使うと、別の曲の記録がこの曲のものになる
+        last = self.db.execute(
+            "SELECT MAX(uid) FROM (SELECT uid FROM music UNION ALL SELECT uid FROM best"
+            " UNION ALL SELECT uid FROM play UNION ALL SELECT uid FROM play_session)").fetchone()[0]
+        last = max(last or 0, UID_UNASSIGNED)
+        registered = {}
+        for song in songs:
+            key = (song.title, song.subtitle)
+            old = known.get(key)
+            if old is None:
+                last += 1
+                music = replace(song, uid=last)
+            else:
+                music = replace(
+                    song, uid=old.uid, id=song.id or old.id,
+                    genre=old.genre if song.genre == -1 else song.genre,
+                    stars=tuple(new or before for new, before in zip(song.stars, old.stars, strict=True)))
+            known[key] = registered[key] = music
+        self._put_musics(registered.values())
         return list(registered.values())
 
     def upsert_bests(self, bests):

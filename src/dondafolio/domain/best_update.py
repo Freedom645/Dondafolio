@@ -35,14 +35,29 @@ def update_best(before: Best | None, uid: int | None, result: PlayResult) -> Bes
     new_crown = _is_better(result.crown, best.crown, first)
     if new_crown and result.crown < CROWN_CLEAR:
         new_crown = False
-    changes = {"play_count": best.play_count + 1}
-    if _should_replace(result.score, best.score):
-        # 別々のプレイの値を混ぜないよう、読めなかった None も含めてまとめて置き換える
-        changes.update(score=result.score, good=result.good, ok=result.ok, bad=result.bad,
-                       combo=result.combo, renda=result.renda)
-    if _should_replace(result.crown, best.crown):
-        changes["crown"] = result.crown
-    return BestUpdate(before, replace(best, **changes), new_best, new_crown, first)
+    updated = replace(_take_better(best, result), play_count=best.play_count + 1)
+    return BestUpdate(before, updated, new_best, new_crown, first)
+
+
+def merge_best(before: Best | None, imported: Best) -> Best:
+    """取り込む自己ベストと比べ、良いほうを残す。before は、同じ譜面・同じスコアの種類のもの。
+
+    このツールで記録したプレイではないので、`play_count` は変えない。
+    """
+    best = before or Best(imported.uid, imported.course, score_type=imported.score_type)
+    return _take_better(best, imported)
+
+
+def _take_better(best: Best, other: PlayResult | Best) -> Best:
+    """スコアと王冠を別々に比べ、良いほうにする。同点なら best のまま。"""
+    changes = {}
+    if _should_replace(other.score, best.score):
+        # 別々のプレイの値を混ぜないよう、分からない None も含めてまとめて置き換える
+        changes.update(score=other.score, good=other.good, ok=other.ok, bad=other.bad,
+                       combo=other.combo, renda=other.renda)
+    if _should_replace(other.crown, best.crown):
+        changes["crown"] = other.crown
+    return replace(best, **changes)
 
 
 def _is_better(value: int | None, old: int | None, first: bool) -> bool | None:

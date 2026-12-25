@@ -14,7 +14,7 @@ import datetime
 import json
 
 from ..domain import bests
-from ..domain.records import COURSES, course_name, crown_name
+from ..domain.records import COURSES, CROWN_UNPLAYED, course_name, crown_name
 from ..domain.summary import DAYS_DEFAULT, DAYS_MAX
 from ..domain.timefmt import now_iso, to_iso  # noqa: F401 - 使う側は protocol 経由で呼ぶ
 
@@ -110,10 +110,9 @@ def record_object(r):
     if r is None:
         return None
     get = r.get if isinstance(r, dict) else (lambda k: getattr(r, k, None))
-    score, plays = get("score") or 0, get("play_count") or 0
-    if not score and not plays:
+    score, plays, crown = get("score") or 0, get("play_count") or 0, get("crown")
+    if not score and not plays and crown in (None, CROWN_UNPLAYED):  # `records.Best.played` と同じ決め方
         return None
-    crown = get("crown")
     return {
         "score": get("score"),
         "good": get("good"),

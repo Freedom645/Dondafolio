@@ -50,6 +50,35 @@ def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
     return SongMatch(title, bool(same), found[0] if len(found) == 1 else None)
 
 
+def match_names(
+    names: Iterable[tuple[str, str | None]], musics: Iterable[Music]
+) -> dict[tuple[str, str | None], Music]:
+    """ファイルに書かれた曲名と副題の組ごとに、曲リストの曲を決める。決まらない組は入れない。
+
+    副題が分からなければ None。names には、そのファイルにある組をすべて渡す。同じ曲名で副題の違う組があると、
+    副題の書き方が違うだけなのか、別の曲なのか分からないので決めない。
+    """
+    names = set(names)
+    same_song: dict[tuple[str, str | None], Music] = {}
+    same_form: dict[str, list[Music]] = {}
+    for music in musics:
+        same_song[music.title, music.subtitle] = music
+        same_form.setdefault(normalize(music.title), []).append(music)
+    subtitles: dict[str, set[str | None]] = {}
+    for title, subtitle in names:
+        subtitles.setdefault(normalize(title), set()).add(subtitle)
+
+    found = {}
+    for name in names:
+        form = normalize(name[0])
+        candidates = same_form.get(form, [])
+        if name in same_song:
+            found[name] = same_song[name]
+        elif len(candidates) == 1 and len(subtitles[form]) == 1:
+            found[name] = candidates[0]
+    return found
+
+
 def _closest(read: str, forms: dict[str, str]) -> str | None:
     ranked = sorted(((_similarity(read, form), title) for title, form in forms.items()), reverse=True)
     if not ranked:
