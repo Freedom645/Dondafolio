@@ -148,7 +148,7 @@ def test_failed_replacement_keeps_the_old_file(tmp_path, monkeypatch):
 def test_scores_tsv(tmp_path):
     store = Store(tmp_path / "x.sqlite3")
     store.upsert_musics([Music(1, "x", "曲名", "", 0, (1, 2, 3, 4, 0))])
-    store.upsert_bests([Best(1, 2, score=800000, crown=2, play_count=3)])
+    store.upsert_bests([Best(1, 2, score=800000, crown=2, play_count=3, score_type="真打")])
     path = write_scores(tmp_path / "scores.tsv", store.bests())
     store.close()
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
@@ -156,3 +156,5 @@ def test_scores_tsv(tmp_path):
         rows = list(csv.DictReader(f, delimiter="\t"))
     assert list(rows[0]) == SCORES_COLUMNS
     assert (rows[0]["title"], rows[0]["score"], rows[0]["star"]) == ("曲名", "800000", "3")
+    # 分からない値は 0 でなく空欄。score_type は後から足したので末尾
+    assert (rows[0]["good"], rows[0]["score_type"], SCORES_COLUMNS[-2:]) == ("", "真打", ["play_count", "score_type"])

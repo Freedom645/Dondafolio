@@ -24,7 +24,8 @@ def load_songs(path: Path) -> SongList:
     stars: dict[tuple[str, str], list[int]] = {}
     seen = set()
     untitled = 0
-    rows = read_rows(path, ["title"], ["subtitle", "course", "star"], SongListError, allow_blank=True)
+    rows = read_rows(path, ["title"], ["subtitle", "course", "star", "score_type"], SongListError,
+                     allow_blank=True)
     for where, row in rows:
         title = row["title"]
         if not title.strip():
@@ -33,12 +34,16 @@ def load_songs(path: Path) -> SongList:
         subtitle = row.get("subtitle", "")
         course = _number(row, "course", max(COURSES), where)
         star = _number(row, "star", MAX_STAR, where)
-        if (title, subtitle, course) in seen:
+        # scores.tsv には、同じ譜面の行がスコアの種類ごとにある
+        key = (title, subtitle, course, row.get("score_type", ""))
+        if key in seen:
             raise SongListError(f"{where}: 列 title・subtitle・course の組が前の行と重複している: {title}")
-        seen.add((title, subtitle, course))
+        seen.add(key)
         song_stars = stars.setdefault((title, subtitle), [0] * len(COURSES))
-        if course is not None:
-            song_stars[course] = star or 0
+        if course is not None and star:
+            if song_stars[course] not in (0, star):
+                raise SongListError(f"{where}: 列 star が、同じ譜面の前の行と食い違っている: {title}")
+            song_stars[course] = star
     if not stars:
         raise SongListError(f"{path.name}: 使える曲が 1 つも無い")
     songs = [Music(UID_UNASSIGNED, "", title, subtitle, stars=tuple(s)) for (title, subtitle), s in stars.items()]

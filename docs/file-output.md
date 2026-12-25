@@ -48,7 +48,11 @@
 
 オートとサポートの結果は、自力の記録ではない。オートの結果はドンダフルコンボになる。
 **自己ベストは、`support` と `auto` がどちらも偽の結果だけで更新する。分からないときも更新しない。**
+曲（曲リストのどの曲か）か難易度が分からない結果でも更新しない。
 履歴（`plays.tsv` と SQLite）には、オートやサポートの結果も残す。
+
+自己ベストのスコアは、前より高いときだけ、良・可・不可・コンボ・連打と一緒に置き換える。同点なら前のまま。
+王冠はスコアとは別に、一番良いものを残す。スコアの低い回の王冠でも更新する。
 
 ## plays.tsv
 
@@ -75,5 +79,8 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 ## scores.tsv
 
-`uid title subtitle course course_name star score good ok bad combo renda crown crown_name play_count`
-（タブ区切り、BOM 付き）。
+`uid title subtitle course course_name star score good ok bad combo renda crown crown_name play_count
+score_type`（タブ区切り、BOM 付き）。
+
+1 行は、譜面とスコアの種類の組 1 つの自己ベスト。同じ譜面に `通常` と `真打` の 2 行があることもある。
+`play_count` は、このツールで記録した、自己ベストの対象になる結果の数。分からない値は空欄。

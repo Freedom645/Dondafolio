@@ -24,7 +24,7 @@ T = TypeVar("T")
 
 
 def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None = None) -> dict:
-    """`result.json` と `plays.tsv` に書く形にする。at はローカル時刻。自己ベストはまだ扱わないので None。
+    """`result.json` と `plays.tsv` に書く形にする。at はローカル時刻。自己ベストはまだファイルに書かないので None。
 
     `uid` は外へ出さない番号なので、曲が決まっていても None。SQLite に渡す形は database_payload が作る。
     """
@@ -170,7 +170,8 @@ class ResultOutput:
         store = self._open_store()
         if not store:
             return
-        play_id = self._attempt(DATABASE, lambda: store.record(payload))
+        recorded = self._attempt(DATABASE, lambda: store.record(payload))
+        play_id = recorded.play_id if recorded else None
         if play_id and shot:
             self._attempt(DATABASE, lambda: store.set_shot(play_id, shot))
         if play_id and self._session:

@@ -36,22 +36,26 @@ class Music:
 
 @dataclass(frozen=True)
 class Best:
-    """1 譜面の自己ベスト。"""
+    """1 譜面・1 つのスコアの種類の自己ベスト。分からない値は None。
+
+    `score` から `renda` までは、同じ 1 回のプレイの値。`crown` は別のプレイのこともある。
+    """
 
     uid: int
     course: int
-    score: int = 0
-    good: int = 0
-    ok: int = 0
-    bad: int = 0
-    combo: int = 0
-    renda: int = 0
-    crown: int = CROWN_UNPLAYED
-    play_count: int = 0              # このツールで記録した回数
+    score: int | None = None
+    good: int | None = None
+    ok: int | None = None
+    bad: int | None = None
+    combo: int | None = None
+    renda: int | None = None
+    crown: int | None = None
+    play_count: int = 0              # このツールで記録した、自己ベストの対象になる回数
+    score_type: str | None = None    # play.SCORE_TYPES のどれか
 
     @property
     def played(self):
-        return self.play_count > 0 or self.score > 0
+        return self.play_count > 0 or (self.score or 0) > 0
 
     def to_dict(self):
         return asdict(self)

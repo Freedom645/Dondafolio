@@ -67,6 +67,11 @@ class RecordObject(unittest.TestCase):
         self.assertEqual(p.record_object(b), p.record_object(b.to_dict()))
         self.assertEqual(p.record_object(b)["crown_name"], "フルコンボ")
 
+    def test_unknown_values_stay_none(self):
+        r = p.record_object(Best(1, 3, play_count=1))
+        self.assertEqual((r["score"], r["good"], r["crown"], r["crown_name"], r["play_count"]),
+                         (None, None, None, None, 1))
+
     def test_an_unplayed_chart_is_none(self):
         self.assertIsNone(p.record_object(Best(1, 3)))
         self.assertIsNone(p.record_object(None))

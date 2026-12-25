@@ -227,7 +227,7 @@ def test_watching_goes_on_when_nothing_can_be_saved(out, screens, templates, mon
     def fail(*args):
         raise sqlite3.OperationalError("わざと")
 
-    monkeypatch.setattr(Store, "add_play", fail)
+    monkeypatch.setattr(Store, "record", fail)
     out.mkdir()
     (out / "shots").write_text("", encoding="utf-8")
     (out / "result.json").mkdir()

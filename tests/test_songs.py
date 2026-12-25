@@ -25,13 +25,20 @@ def test_reads_what_write_scores_wrote(tmp_path, path):
     store = Store(tmp_path / "a.sqlite3")
     store.upsert_musics([Music(7, "x", '架空の "曲"\n改行', "副題", 2, (1, 0, 5, 8, 10)), Music(8, "y", "別の曲")])
     # 9 は曲名の分からない記録。title が空の行になる
-    store.upsert_bests([Best(7, 2), Best(7, 3), Best(7, 4), Best(8, 3), Best(9, 3)])
+    store.upsert_bests([Best(uid, course, score_type=score_type) for uid, course, score_type in [
+        (7, 2, "通常"), (7, 3, "通常"), (7, 3, "真打"), (7, 4, "真打"), (8, 3, "通常"), (8, 3, "真打"), (9, 3, "通常")]])
     write_scores(path, store.bests())
     store.close()
     loaded = load_songs(path)
     assert sorted(loaded.songs, key=lambda m: m.subtitle) == [
         song("別の曲"), song('架空の "曲"\n改行', "副題", (0, 0, 5, 8, 10))]
     assert loaded.untitled_rows == 1
+
+
+@pytest.mark.parametrize(("first", "second"), [("8", "8"), ("8", ""), ("0", "8")])
+def test_rows_of_both_score_types_are_one_chart(path, first, second):
+    write(path, f"title\tcourse\tstar\tscore_type\n曲\t3\t{first}\t通常\n曲\t3\t{second}\t真打\n")
+    assert load_songs(path).songs == [song("曲", stars=(0, 0, 0, 8, 0))]
 
 
 def test_only_titles(path):
@@ -60,7 +67,9 @@ def test_untitled_rows_are_counted_and_not_checked(path):
     ("title\tstar\n\t8\n", "使える曲が 1 つも無い"),
     ("title\n曲\n曲\n", "3 行目: 列 title・subtitle・course "),
     ("title\tsubtitle\tcourse\n曲\t副\t3\n曲\t\t3\n曲\t副\t3\n", "4 行目: 列 title・subtitle・course "),
-    ("title\tcourse\n曲\t3\n別\n", "3 行目: 列 course の欄が無い"),
+    ("title\tcourse\tscore_type\n曲\t3\t真打\n曲\t3\t通常\n曲\t3\t真打\n", "4 行目: 列 title・subtitle・course "),
+    ("title\tcourse\tstar\tscore_type\n曲\t3\t8\t通常\n曲\t3\t9\t真打\n", "3 行目: 列 star "),
+    ("title\tcourse\n曲\t3\n別\n","3 行目: 列 course の欄が無い"),
     ("title\n曲\n別\t3\n", "3 行目: 見出しより"),
     ('title\n曲\n"別\n', "3 行目: タブ区切り"),
 ])

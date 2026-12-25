@@ -62,7 +62,7 @@ def test_an_empty_title_is_an_error(path):
 
 def test_an_old_database_gets_the_table(path):
     with closing(Store(path)) as store:
-        store.add_play({"stamp": "old", "uid": None, "course": 3, "play": {"score": 123}})
+        store.record({"stamp": "old", "uid": None, "course": 3, "play": {"score": 123}})
     with closing(sqlite3.connect(path)) as db:
         db.execute("DROP TABLE title_image")
         schema = db.execute("SELECT name, sql FROM sqlite_master ORDER BY name").fetchall()
