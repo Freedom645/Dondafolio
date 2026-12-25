@@ -16,7 +16,7 @@ from dondafolio.application.accuracy import FieldCount
 from dondafolio.domain.play import PlayResult
 from tests.synthetic import result_screen
 
-NAMES = [f.name for f in fields(PlayResult)]
+NAMES = [f.name for f in fields(PlayResult) if f.name != "score_type"]  # 必ず要る列
 # 合わせて 0〜9 と、クリアと失敗それぞれの背景での難易度がそろう
 KINDS = [
     PlayResult(987650, 120, 34, 5, 678, 9, crown=2, course=2),
@@ -28,10 +28,10 @@ KINDS = [
 PLAYS = [*KINDS, *KINDS, PlayResult(723456, 208, 59, 10, 1467, 63, crown=2, course=3)]
 
 
-def write_answers(path, plays):
-    lines = [["stamp", *NAMES]]
+def write_answers(path, plays, names=NAMES):
+    lines = [["stamp", *names]]
     for stamp, play in plays.items():
-        values = [getattr(play, name) for name in NAMES]
+        values = [getattr(play, name) for name in names]
         lines.append([stamp, *("" if v is None else str(v) for v in values)])
     path.write_text("".join("\t".join(line) + "\n" for line in lines), encoding="utf-8")
 

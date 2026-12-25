@@ -12,7 +12,7 @@ from dondafolio.domain.play import PlayResult
 from dondafolio.domain.screen import ScreenState
 
 SELECT, PLAYING, RESULT, IDLE = ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT, ScreenState.IDLE
-FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4)
+FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4, score_type="真打")
 NO_CROWN = replace(FULL, crown=None)
 INCOMPLETE = "未完成"  # プレイ終了と判定されるが、完成していない
 CLOSED = "窓が閉じた"

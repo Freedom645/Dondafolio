@@ -9,12 +9,12 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
+from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
 
 IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".bmp", ".webp"}
 
 _VALUE_COLUMNS = [field.name for field in fields(PlayResult)]
-_COLUMNS = ["stamp", *_VALUE_COLUMNS]
+_OPTIONAL_COLUMNS = {"score_type"}  # 後から足した列。無ければ None として読む
 _ALLOWED = {
     "course": set(COURSE_NAMES),
     "crown": set(CROWN_NAMES) - {-1},  # 未プレイはリザルト画面に出ない
@@ -58,7 +58,9 @@ def load_answers(path: Path) -> dict[str, PlayResult]:
     line = 1
     try:
         header = next(reader, [])
-        for column in _COLUMNS:
+        value_columns = [c for c in _VALUE_COLUMNS if c in header or c not in _OPTIONAL_COLUMNS]
+        columns = ["stamp", *value_columns]
+        for column in columns:
             if header.count(column) != 1:
                 problem = "重複している" if column in header else "無い"
                 raise AnswerFileError(f"{path.name} 1 行目: 列 {column} が{problem}")
@@ -68,7 +70,7 @@ def load_answers(path: Path) -> dict[str, PlayResult]:
             if len(cells) > len(header):
                 raise AnswerFileError(f"{where}: 見出しより欄が多い")
             row = dict(zip(header, cells, strict=False))
-            for column in _COLUMNS:
+            for column in columns:
                 if column not in row:
                     raise AnswerFileError(f"{where}: 列 {column} の欄が無い")
             stamp = row["stamp"]
@@ -76,16 +78,20 @@ def load_answers(path: Path) -> dict[str, PlayResult]:
                 raise AnswerFileError(f"{where}: 列 stamp が空")
             if stamp in answers:
                 raise AnswerFileError(f"{where}: 列 stamp が前の行と重複している: {stamp}")
-            answers[stamp] = PlayResult(**{c: _parse(row[c], c, where) for c in _VALUE_COLUMNS})
+            answers[stamp] = PlayResult(**{c: _parse(row[c], c, where) for c in value_columns})
             line = reader.line_num + 1  # 引用符の中に改行があると、1 件が複数の行になる
     except csv.Error as error:
         raise AnswerFileError(f"{path.name} {line} 行目: タブ区切りとして読めない: {error}") from error
     return answers
 
 
-def _parse(cell: str, column: str, where: str) -> int | None:
+def _parse(cell: str, column: str, where: str) -> int | str | None:
     if cell == "":
         return None
+    if column == "score_type":
+        if cell not in SCORE_TYPES:
+            raise AnswerFileError(f"{where}: 列 {column} に使えない語: {cell!r}")
+        return cell
     # int() は "1_000" や前後の空白も受け入れてしまう
     if not re.fullmatch(r"-?[0-9]{1,18}", cell):
         raise AnswerFileError(f"{where}: 列 {column} が整数ではない: {cell!r}")

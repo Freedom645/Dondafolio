@@ -85,7 +85,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 
 ### 見本が無いところから始める
 
-1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像だけが撮れ、値は空のまま残る
+1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）のほかは空のまま残る
 
    ```
    python -m dondafolio watch live --window "<窓の題名>" --record
@@ -93,7 +93,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 
 2. 監視を止め、`live/plays.tsv` を `local/answers.tsv` へ写す（`local` フォルダは作っておく）。元のファイルは直さない
 3. `live/shots` の画像を見ながら、写したほうの値を直す。行と画像は `stamp` で対応する。UTF-8 のタブ区切りのまま保存する。
-   直すのは `score` `good` `ok` `bad` `combo` `renda` `crown` `course`。
+   直すのは `score` `good` `ok` `bad` `combo` `renda` `crown` `course`。`score_type` が違っていれば、それも直す。
    番号と書き方は[正解の plays.tsv](check-images.md#正解の-playstsv) のとおりで、王冠の出ていない失敗の `crown` は `0`
 4. 見本を作る。「足りない見本」が出たら、[足りない種類を補う](check-images.md#足りない種類を補う)
 
@@ -142,6 +142,7 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 |---|---|---|
 | フルコンボする | 王冠が `フルコンボ`。未クリアにならず、画像に王冠が写っている | `result_reader.py` の `BALLOON_BLACK_MAX` と `BALLOON_BLACK_RATIO_MIN`、座標 `RESULT_BALLOON` |
 | 自己ベストを更新し、スコアの周りにきらきらが出る | スコアが正しい。違う値や「読めない」にならない | `domain/confirm.py` の `SAME_VALUE_COUNT` と `MAX_RESULTS` |
+| 演奏オプションのスコアの種類を変え、通常と真打で 1 回ずつ遊ぶ | スコアの種類が、選んだとおりに `通常`・`真打` になる | `result_reader.py` の `SHINUCHI_RATIO_MIN` と `NORMAL_RATIO_MAX`、座標 `RESULT_SCORE_TYPE` |
 | ポイントの窓を 1 分ほど開いたままにしてから閉じる | 閉じた後の完成した画面が 1 件だけ残る | `BALLOON_BLACK_RATIO_MIN`。2 件になるなら `domain/screen.py` の `CONFIRM_COUNT` |
 | 完成した画面が出たら、すぐに次へ進む | 1 件残る。読めた値は正しく、残りは「読めない」 | `SAME_VALUE_COUNT`、`application/watching.py` の `CAPTURE_INTERVAL` |
 | ポーズからやり直し、最後まで遊ぶ | やり直した後の結果だけが 1 件残る | `CONFIRM_COUNT`、下の表の「別の画面で、ある状態が出る」 |

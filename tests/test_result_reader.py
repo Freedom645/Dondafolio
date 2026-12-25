@@ -8,7 +8,7 @@ from dondafolio.adapters.vision import result_reader
 from dondafolio.adapters.vision.result_reader import TemplateResultReader
 from dondafolio.application.ports import CompletedResultReader, ResultReader
 from dondafolio.domain.play import PlayResult
-from tests.synthetic import BALLOON_BOX, CROWN_BOX, digit_box, result_screen
+from tests.synthetic import BALLOON_BOX, CROWN_BOX, SCORE_TYPE_BOX, digit_box, result_screen
 
 DIGITS = ("score", "good", "ok", "bad", "combo", "renda")
 ALL = (*DIGITS, "crown", "course")
@@ -242,6 +242,37 @@ def test_overlay_in_the_corner_does_not_change_completion(reader, values):
         cv2.rectangle(image, (0, 0), (260, 70), (0, 0, 0), -1)
         cv2.circle(image, (330, 60), 40, (0, 255, 0), -1)
         assert reader.read_completed(image) == expected
+
+
+@both_results
+@pytest.mark.parametrize("score_type", ["通常", "真打", None])
+def test_score_type_is_read_without_templates_and_changes_nothing_else(reader, values, score_type):
+    values = replace(values, score_type=score_type)
+    image = screen(values, "normal")
+    for picture in (image, shrink(image)):
+        assert TemplateResultReader({}).read_completed(picture) == PlayResult(score_type=score_type)
+    assert reader.read(image) == reader.read_completed(image) == values
+
+
+@pytest.mark.parametrize(("ratio", "color", "expected"), [
+    (0.04, (255, 255, 255), "通常"), (0.06, (255, 255, 255), None),
+    (0.34, (255, 255, 255), None), (0.36, (255, 255, 255), "真打"),
+    (1.0, (120, 100, 80), "真打"), (1.0, (119, 119, 119), "通常"), (1.0, (120, 100, 79), "通常"),
+])
+def test_score_type_boundaries(ratio, color, expected):
+    image = screen(replace(CLEARED, score_type="通常"))
+    x0, y0, x1, y1 = SCORE_TYPE_BOX
+    region = image[y0 : y1 + 1, x0 : x1 + 1]
+    order = np.arange(region[..., 0].size).reshape(region.shape[:2])
+    region[order < ratio * order.size] = color
+    assert TemplateResultReader({}).read(image).score_type == expected
+
+
+def test_synthetic_mark_is_about_as_large_as_the_real_one():
+    x0, y0, x1, y1 = SCORE_TYPE_BOX
+    region = screen(replace(CLEARED, score_type="真打"))[y0 : y1 + 1, x0 : x1 + 1].astype(int)
+    high, low = region.max(axis=2), region.min(axis=2)
+    assert 0.44 <= ((high >= 120) & (high - low <= 40)).mean() <= 0.50
 
 
 def test_completed_screen_is_processed_once(reader, monkeypatch):

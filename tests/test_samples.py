@@ -107,6 +107,31 @@ def test_broken_rows_are_not_skipped(tmp_path, tail, message):
         load_answers(path)
 
 
+def test_score_type_is_optional(tmp_path):
+    path = tmp_path / "plays.tsv"
+    rows = [{**GOOD_ROW, "stamp": stamp, "score_type": value}
+            for stamp, value in (("a", "真打"), ("b", "通常"), ("c", ""))]
+    write_rows(path, *rows, columns=(*GOOD_ROW, "score_type"))
+    assert [answer.score_type for answer in load_answers(path).values()] == ["真打", "通常", None]
+    write_rows(path, *rows)
+    assert [answer.score_type for answer in load_answers(path).values()] == [None] * 3
+
+
+@pytest.mark.parametrize("value", ["真", "0", " 通常"])
+def test_unknown_score_type_is_an_error(tmp_path, value):
+    row = {**GOOD_ROW, "score_type": value}
+    path = write_rows(tmp_path / "plays.tsv", row, columns=tuple(row))
+    with pytest.raises(AnswerFileError, match="2 行目: 列 score_type "):
+        load_answers(path)
+
+
+def test_duplicated_score_type_column(tmp_path):
+    row = {**GOOD_ROW, "score_type": "通常"}
+    path = write_rows(tmp_path / "plays.tsv", row, columns=(*row, "score_type"))
+    with pytest.raises(AnswerFileError, match="列 score_type が重複"):
+        load_answers(path)
+
+
 def test_empty_answer_file(tmp_path):
     path = tmp_path / "plays.tsv"
     path.touch()

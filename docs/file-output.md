@@ -23,7 +23,8 @@
   "crown": 2,
   "crown_name": "クリア",
   "new_best": true,
-  "new_crown": true
+  "new_crown": true,
+  "score_type": "通常"
 }
 ```
 
@@ -32,13 +33,21 @@
 - `uid` は使わない欄で、いつも `null`
 - 読めなかった値は `null`
 - `new_best` / `new_crown`: 判定していないときは `null`、`plays.tsv` では空欄
+- `score_type`: スコアの種類。`"通常"` / `"真打"`。読めなければ `null`
+
+同じ譜面でも、スコアの種類で点の付き方がまったく違う。
+**自己ベストは、譜面とスコアの種類の組ごとに別に持つ。`score_type` が `null` の結果では自己ベストを更新しない。**
 
 ## plays.tsv
 
 `stamp uid title course course_name score good ok bad combo renda crown crown_name best_before
-best_after new_best new_crown fast slow timing_ms`（タブ区切り、見出しあり）。
+best_after new_best new_crown fast slow timing_ms score_type`（タブ区切り、見出しあり）。
 `uid` / `fast` / `slow` / `timing_ms` は空欄にする。
 曲名と自己ベストの列（`title` `best_before` `best_after` `new_best` `new_crown`）も、まだ空欄になる。
+`score_type` は `通常` / `真打`。読めなければ空欄。
+
+`score_type` の列が無い古いファイルに記録を足すときは、先に見出しと既存の行の末尾に列を足す。
+既存の値は変えず、足した欄は空にする。直せない（UTF-8 のタブ区切りとして読めないなど）ファイルには書かない。
 
 ## shots/
 

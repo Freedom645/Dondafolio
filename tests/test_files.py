@@ -4,7 +4,8 @@ import json
 
 import pytest
 
-from dondafolio.adapters.files import PLAYS_COLUMNS, SCORES_COLUMNS, FileOutputs, write_scores
+from dondafolio.adapters import files
+from dondafolio.adapters.files import PLAYS_COLUMNS, SCORES_COLUMNS, FileOutputs, append_play, write_scores
 from dondafolio.adapters.store import Store
 from dondafolio.domain.records import Best, Music
 
@@ -46,6 +47,96 @@ def test_result_and_plays(tmp_path):
     assert (rows[0]["ok"], rows[0]["bad"], rows[0]["crown"]) == ("0", "", "0")
     assert [rows[0][k] for k in ("uid", "fast", "slow", "timing_ms")] == ["", "", "", ""]
     assert (rows[0]["new_best"], rows[0]["best_before"], rows[0]["best_after"]) == ("1", "", "700000")
+
+
+OLD_COLUMNS = [
+    "stamp", "uid", "title", "course", "course_name", "score", "good", "ok", "bad", "combo", "renda",
+    "crown", "crown_name", "best_before", "best_after", "new_best", "new_crown", "fast", "slow", "timing_ms",
+]
+
+
+def read_cells(path, encoding="utf-8"):
+    with open(path, encoding=encoding, newline="") as f:
+        return list(csv.reader(f, delimiter="\t"))
+
+
+def write_cells(path, rows, encoding="utf-8"):
+    with open(path, "w", encoding=encoding, newline="") as f:
+        csv.writer(f, delimiter="\t", lineterminator="\n").writerows(rows)
+
+
+def old_row(stamp, title):
+    return [stamp, "", title, "2", "むずかしい", "0700", *["1"] * 14]
+
+
+def test_score_type_is_the_last_column(tmp_path):
+    assert PLAYS_COLUMNS == [*OLD_COLUMNS, "score_type"]
+    path = tmp_path / "plays.tsv"
+    for score_type in ("真打", "通常", None):
+        append_play(path, {**payload(), "score_type": score_type})
+    assert [row[-1] for row in read_cells(path)] == ["score_type", "真打", "通常", ""]
+
+
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_old_plays_tsv_gets_the_column_without_changing_values(tmp_path, encoding):
+    path = tmp_path / "plays.tsv"
+    old = [old_row("a", '引用符 " と\n改行'), old_row("b", "")]
+    write_cells(path, [OLD_COLUMNS, *old], encoding)
+    for score_type in ("真打", "通常"):
+        append_play(path, {**payload(), "score_type": score_type})
+    header, *rows = read_cells(path, encoding)
+    assert header == PLAYS_COLUMNS
+    assert rows[:2] == [[*row, ""] for row in old]
+    assert [(len(row), row[0], row[-1]) for row in rows[2:]] == [
+        (21, "20260102-030405", "真打"), (21, "20260102-030405", "通常")]
+    assert [p.name for p in tmp_path.iterdir()] == ["plays.tsv"]
+
+
+def test_row_follows_the_columns_of_the_file(tmp_path):
+    path = tmp_path / "plays.tsv"
+    write_cells(path, [["memo", *OLD_COLUMNS], ["メモ", *old_row("a", "")]])
+    append_play(path, {**payload(), "score_type": "真打"})
+    header, first, second = read_cells(path)
+    assert header == ["memo", *PLAYS_COLUMNS]
+    assert first == ["メモ", *old_row("a", ""), ""]
+    assert (second[0], second[1], second[-1]) == ("", "20260102-030405", "真打")
+
+
+@pytest.mark.parametrize("tail", [
+    b"\t" * 20 + b"\n",  # 見出しより欄が多い
+    b'"a\t1\n',  # 引用符が閉じていない
+    "曲\n".encode("cp932"),
+])
+def test_unusable_old_file_is_left_as_it_is(tmp_path, tail):
+    path = tmp_path / "plays.tsv"
+    before = "\t".join(OLD_COLUMNS).encode() + b"\n" + tail
+    path.write_bytes(before)
+    with pytest.raises(OSError):
+        append_play(path, payload())
+    assert path.read_bytes() == before
+
+
+def test_file_without_a_header_is_left_as_it_is(tmp_path):
+    path = tmp_path / "plays.tsv"
+    path.write_bytes(b"a\tb\n")
+    with pytest.raises(OSError, match="stamp"):
+        append_play(path, payload())
+    assert path.read_bytes() == b"a\tb\n"
+
+
+def test_failed_replacement_keeps_the_old_file(tmp_path, monkeypatch):
+    path = tmp_path / "plays.tsv"
+    write_cells(path, [OLD_COLUMNS, old_row("a", "")])
+    before = path.read_bytes()
+
+    def fail(*args):
+        raise PermissionError(13, "開かれている")
+
+    monkeypatch.setattr(files, "_replace", fail)
+    with pytest.raises(OSError):
+        append_play(path, payload())
+    assert path.read_bytes() == before
+    assert [p.name for p in tmp_path.iterdir()] == ["plays.tsv"]
 
 
 def test_scores_tsv(tmp_path):

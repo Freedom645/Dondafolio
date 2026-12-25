@@ -29,6 +29,8 @@ COURSE_TEXT_BOX = (515, 690, 700, 730)
 BALLOON_BOX = (780, 322, 1379, 423)
 # 吹き出しの代わりの字。黒の割合を実測に合わせてある。ドンダフルコンボは字が短く、黒が少ない
 BALLOONS = {"normal": "RESULT SCREEN", "full": "BEAUTY"}
+# スコアの種類の印。実物では、通常は何も出ず、真打は領域の 47〜50% が明るい灰色や白になる
+SCORE_TYPE_BOX = (1034, 535, 1076, 576)
 # 王冠はどれも同じ形で、色だけが違う。0 は何も描かない
 CROWN_COLORS = {2: (237, 213, 167), 3: (40, 190, 240), 4: (200, 60, 230)}
 # 難易度: (絵の色, 絵の角の数, 文字)。実物と同じく、3 と 4 は文字が同じで絵だけが違う
@@ -46,6 +48,7 @@ def result_screen(
     balloon: str | None = None,
 ) -> np.ndarray:
     """values の数字・王冠・難易度を描いた 1920×1080 の画像。None の項目は描かない。
+    ただし score_type が None なら、通常とも真打とも言えない、半端な印を描く。
 
     offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。曲名は描かない。
     balloon は、完成した画面の吹き出しの種類（BALLOONS のキー）。None なら描かない。
@@ -60,13 +63,14 @@ def result_screen(
 
     box(112, 337, 1808, 743, (255, 255, 255))
     box(120, 345, 1800, 735, colors["panel"])
-    box(715, 570, 1090, 660, colors["score"])
+    box(715, 530, 1090, 660, colors["score"])
     box(1180, 525, 1386, 730, colors["digits"])
     box(1580, 530, 1796, 728, colors["digits"])
     for name in PLACES:
         value = getattr(values, name)
         if value is not None:
             _draw_number(image, name, value, offset)
+    _draw_score_type(image, values.score_type, offset)
     if values.crown in CROWN_COLORS:
         _draw_crown(image, CROWN_COLORS[values.crown], offset)
     if values.course is not None:
@@ -114,6 +118,15 @@ def _draw_shape(image: np.ndarray, points: np.ndarray, color: tuple[int, int, in
     points = np.round(points).astype(np.int32)
     cv2.fillPoly(image, [points], color)
     cv2.polylines(image, [points], True, (0, 0, 0), OUTLINE)
+
+
+def _draw_score_type(image: np.ndarray, score_type: str | None, offset: tuple[int, int]) -> None:
+    """「真」の印の代わりの円。"""
+    radius = {"通常": 0, "真打": 16, None: 10}[score_type]
+    x0, y0, x1, y1 = SCORE_TYPE_BOX
+    if radius:
+        center = ((x0 + x1) // 2 + offset[0], (y0 + y1) // 2 + offset[1])
+        cv2.circle(image, center, radius, (225, 235, 240), -1)
 
 
 def _draw_crown(image: np.ndarray, color: tuple[int, int, int], offset: tuple[int, int]) -> None:
