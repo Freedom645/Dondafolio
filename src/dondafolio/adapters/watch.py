@@ -10,16 +10,20 @@ from typing import Protocol
 
 import numpy as np
 
-from ..application.ports import WindowFinder
+from ..application.ports import TextReader, WindowFinder
 from ..application.recording import PlayRecorder
+from ..application.song_identifying import SongIdentifier
 from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
-from .recorder import ResultOutput, check_database, result_payload
+from .recorder import DATABASE, ResultOutput, check_database
+from .songs import SongList
+from .store import Store
 from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
 from .vision.templates import Templates
+from .vision.title_ocr import ResultTitleCutter
 
 
 class Desktop(Protocol):
@@ -45,6 +49,13 @@ class WindowsDesktop:
         from ..infra.capture import TitledWindowFinder
 
         return TitledWindowFinder(title)
+
+
+def open_windows_ocr() -> TextReader:
+    """Windows 標準の日本語の OCR。使えなければ OSError。infra は使うときに読み込む。"""
+    from ..infra.ocr import JapaneseOcr
+
+    return JapaneseOcr()
 
 
 class StateOutput:
@@ -79,9 +90,10 @@ class StateOutput:
 class SpokenResultOutput(ResultOutput):
     """結果を残した後、標準出力に 1 行出す。"""
 
-    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> None:
-        super().result_decided(result, at, image)
-        print(_result_line(result, at), flush=True)
+    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
+        payload = super().result_decided(result, at, image)
+        print(_result_line(payload, with_title=self._identify is not None), flush=True)
+        return payload
 
 
 def watch(
@@ -91,12 +103,16 @@ def watch(
     wait: Callable[[float], object],
     clock: Callable[[], datetime],
     templates: Templates | None = None,
+    songs: SongList | None = None,
+    open_ocr: Callable[[], TextReader] = open_windows_ocr,
 ) -> None:
     """KeyboardInterrupt まで続ける。始められなければ OSError。
 
     templates を渡すとリザルトも記録する。空なら画像を撮り、見本の要らない項目だけを読む。
+    songs は、templates と一緒に渡す曲リスト。渡すと曲名も残す。open_ocr はそのときだけ呼ぶ。
     """
     finder = desktop.finder(title)
+    ocr = None if songs is None else open_ocr()
     try:
         files = FileOutputs(folder)
     except OSError as error:
@@ -109,13 +125,24 @@ def watch(
 
     # 登録と逆の順に、どれかが失敗しても全部を行う
     with contextlib.ExitStack() as cleanup:
+        identify = None
+        if songs is not None:
+            try:
+                store = Store(folder / DATABASE)
+                cleanup.callback(_clean_up, store.close)
+                musics = store.register_songs(songs.songs)
+            except (OSError, sqlite3.Error) as error:
+                raise OSError(f"曲リストを SQLite に登録できない: {folder}: {error}") from error
+            if songs.untitled_rows:
+                log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
+            identify = SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify
         state_output = StateOutput(files)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
         if templates is not None:
             if not templates:
                 log("見本が無いので、画像を撮り、スコアの種類・オート・サポートのほかは空のまま残す。見本の作り方は docs/watch.md")
-            results = SpokenResultOutput(folder, files, log)
+            results = SpokenResultOutput(folder, files, log, identify)
             cleanup.callback(_clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(_clean_up, lambda: results.play_ended_without_result(clock()))
@@ -145,22 +172,23 @@ def _clean_up(step: Callable[[], object]) -> None:
         log(f"片付けの一部に失敗: {type(error).__name__}: {error}")
 
 
-def _result_line(result: PlayResult, at: datetime) -> str:
-    payload = result_payload(result, at)
-    values = {
-        "スコア": result.score,
-        "良": result.good,
-        "可": result.ok,
-        "不可": result.bad,
-        "最大コンボ": result.combo,
-        "連打": result.renda,
+def _result_line(payload: dict, *, with_title: bool) -> str:
+    play = payload["play"]
+    values = {"曲名": payload["music"]["title"]} if with_title else {}
+    values |= {
+        "スコア": play["score"],
+        "良": play["good"],
+        "可": play["ok"],
+        "不可": play["bad"],
+        "最大コンボ": play["combo"],
+        "連打": play["renda"],
         "王冠": payload["crown_name"],
         "難易度": payload["course_name"],
-        "スコアの種類": result.score_type,
+        "スコアの種類": payload["score_type"],
     }
     cells = [f"{name} {'読めない' if value is None else value}" for name, value in values.items()]
     # 付けていないときと分からないときは出さない
-    cells += [name for name, value in (("オート", result.auto), ("サポート", result.support)) if value]
+    cells += [name for name, value in (("オート", payload["auto"]), ("サポート", payload["support"])) if value]
     return "  ".join([payload["stamp"], *cells])
 
 

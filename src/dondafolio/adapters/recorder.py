@@ -9,9 +9,10 @@ from typing import TypeVar
 import cv2
 import numpy as np
 
+from ..application.song_identifying import IdentifiedSong
 from ..domain.keycount import business_date
 from ..domain.play import PlayResult
-from ..domain.records import course_name, crown_name
+from ..domain.records import Music, course_name, crown_name
 from ..domain.timefmt import now_iso
 from .files import FileOutputs, write_bytes_atomic
 from .store import STATUS_ABANDONED, STATUS_DONE, Store
@@ -22,8 +23,12 @@ DATABASE = "dondafolio.sqlite3"
 T = TypeVar("T")
 
 
-def result_payload(result: PlayResult, at: datetime) -> dict:
-    """`result.json` の形にする。at はローカル時刻。曲と自己ベストはまだ分からないので None。"""
+def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None = None) -> dict:
+    """`result.json` と `plays.tsv` に書く形にする。at はローカル時刻。自己ベストはまだ扱わないので None。
+
+    `uid` は外へ出さない番号なので、曲が決まっていても None。SQLite に渡す形は database_payload が作る。
+    """
+    music = song.music if song else None
     play = asdict(result)
     course = play.pop("course")
     added = {name: play.pop(name) for name in ("score_type", "support", "auto")}  # 後から足したので末尾に置く
@@ -31,7 +36,13 @@ def result_payload(result: PlayResult, at: datetime) -> dict:
         "stamp": at.strftime("%Y%m%d-%H%M%S"),
         "time": at.strftime("%Y-%m-%d %H:%M:%S"),
         "uid": None,
-        "music": {"uid": None, "id": None, "title": None, "subtitle": None, "star": None},
+        "music": {
+            "uid": None,
+            "id": None,
+            "title": song.title if song else None,
+            "subtitle": (music.subtitle or None) if music else None,
+            "star": _star(music, result.course),
+        },
         "course": course,
         "course_name": course_name(course),
         "play": play,
@@ -42,6 +53,16 @@ def result_payload(result: PlayResult, at: datetime) -> dict:
         "new_crown": None,
         **added,
     }
+
+
+def database_payload(payload: dict, song: IdentifiedSong | None) -> dict:
+    """result_payload の値を、SQLite に渡す形にする。ファイルと違い、曲が決まっていれば `uid` を入れる。"""
+    return {**payload, "uid": song.music.uid if song and song.music else None}
+
+
+def _star(music: Music | None, course: int | None) -> int | None:
+    """★の 0 は、譜面が無いか分からないという意味なので None。"""
+    return None if music is None or course is None else music.star(course) or None
 
 
 def check_database(folder: Path) -> None:
@@ -73,11 +94,16 @@ class ResultOutput:
     使い終わったら close を呼ぶ。その後は、ほかのメソッドを呼ばない。
     """
 
-    def __init__(self, folder: Path, files: FileOutputs, log: Callable[[str], object]) -> None:
-        """files は folder に書くもの。作ると `state.txt` が `待機` に戻るので、監視と同じものを受け取る。"""
+    def __init__(self, folder: Path, files: FileOutputs, log: Callable[[str], object],
+                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None) -> None:
+        """files は folder に書くもの。作ると `state.txt` が `待機` に戻るので、監視と同じものを受け取る。
+
+        identify は、取り込んだままのリザルト画像から曲を決める。省けば曲は空のまま残す。
+        """
         self._folder = folder
         self._files = files
         self._log = log
+        self._identify = identify
         self._unwritten: list[dict] = []  # plays.tsv に書けていない結果。古い順
         self._session: int | None = None
         self._store: Store | None = None
@@ -91,14 +117,32 @@ class ResultOutput:
                 DATABASE, lambda: store.start_session(business_date(at), started_at=now_iso(at))
             )
 
-    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> None:
-        payload = result_payload(result, at)
+    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
+        """ファイルに書いた形（result_payload）を返す。"""
+        song = None
+        try:
+            song = self._identify_song(image)
+        finally:  # 曲を決めている途中で止められても、画像とほかの値は残す
+            payload = result_payload(result, at, song)
+            self._save(payload, song, at, image)
+        return payload
+
+    def _identify_song(self, image: np.ndarray) -> IdentifiedSong | None:
+        if self._identify is None:
+            return None
+        try:
+            return self._identify(image)
+        except Exception as error:  # 何が起きても、記録と監視は続ける
+            self._log(f"曲を決められない: {type(error).__name__}: {error}")
+            return None
+
+    def _save(self, payload: dict, song: IdentifiedSong | None, at: datetime, image: np.ndarray) -> None:
         self._unwritten.append(payload)  # 保存の途中で止められても、close で書けるようにする
         shot = f"{SHOTS}/{payload['stamp']}.png"
         saved = self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
         self._attempt("result.json", lambda: self._files.write_result_json(payload))
         self._write_plays()
-        self._store_result(payload, at, shot if saved else None)
+        self._store_result(database_payload(payload, song), at, shot if saved else None)
 
     def play_ended_without_result(self, at: datetime) -> None:
         self._write_plays()

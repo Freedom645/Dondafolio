@@ -32,7 +32,11 @@
 
 - `course`: 0 かんたん / 1 ふつう / 2 むずかしい / 3 おに / 4 おに(裏)
 - `crown`: -1 未プレイ / 0 未クリア / 2 クリア / 3 フルコンボ / 4 ドンダフル
-- `uid` は使わない欄で、いつも `null`
+- `uid`・`music.uid`・`music.id` は使わない欄で、いつも `null`
+- `music.title`: 曲名。[曲リスト](song-list.md)を渡していないか、曲名が決まらなければ `null`
+- `music.subtitle` と `music.star`: 曲リストに書かれた副題と、遊んだ難易度の★。
+  同じ曲名の曲が 2 つ以上あって曲が決まらないときは、どちらも `null`（上の例）。
+  副題が空のときと、難易度か★が分からないときも、それぞれ `null`
 - 読めなかった値は `null`
 - `new_best` / `new_crown`: 判定していないときは `null`、`plays.tsv` では空欄
 - `score_type`: スコアの種類。`"通常"` / `"真打"`。読めなければ `null`
@@ -51,7 +55,8 @@
 `stamp uid title course course_name score good ok bad combo renda crown crown_name best_before
 best_after new_best new_crown fast slow timing_ms score_type support auto`（タブ区切り、見出しあり）。
 `uid` / `fast` / `slow` / `timing_ms` は空欄にする。
-曲名と自己ベストの列（`title` `best_before` `best_after` `new_best` `new_crown`）も、まだ空欄になる。
+`title` は `result.json` の `music.title` と同じ。`null` なら空欄。
+自己ベストの列（`best_before` `best_after` `new_best` `new_crown`）は、まだ空欄になる。
 `score_type` は `通常` / `真打`。読めなければ空欄。
 `support` と `auto` は、付けていれば `1`、付けていなければ `0`。分からなければ空欄。
 
