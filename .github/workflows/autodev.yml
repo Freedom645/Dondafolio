@@ -4,9 +4,12 @@ on:
   schedule:
     - cron: "17 */4 * * *"
   workflow_dispatch:
+  issues:
+    types: [labeled]
 
+# 関係のないラベルの回が、順番待ちの回を押し出さないように、別の組にする
 concurrency:
-  group: autodev
+  group: ${{ (github.event_name != 'issues' || (github.event.label.name == 'autodev' && github.event.sender.login == github.repository_owner)) && 'autodev' || format('autodev-ignored-{0}', github.run_id) }}
 
 permissions:
   contents: read
@@ -15,9 +18,13 @@ env:
   PYTHONUTF8: "1"
   CLAUDE_CODE_VERSION: "2.1.358"
   AUTODEV_MODEL: ${{ vars.AUTODEV_MODEL }}
+  # 人間が頼んだ回（所有者がラベルを付けたか、手動の実行）。使用率と回数の上限を当てはめない
+  HUMAN: ${{ github.event_name != 'schedule' }}
+  REQUESTED: ${{ github.event.issue.number }}
 
 jobs:
   gate:
+    if: ${{ github.event_name != 'issues' || (github.event.label.name == 'autodev' && github.event.sender.login == github.repository_owner) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {contents: read, issues: write, actions: read}
@@ -27,12 +34,22 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with: {persist-credentials: false}
+      - if: env.HUMAN != 'true' && vars.AUTODEV_ENABLED == 'true'
+        run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
+      - id: usage
+        if: env.HUMAN != 'true' && vars.AUTODEV_ENABLED == 'true'
+        run: python3 -m autodev.usage
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          AUTODEV_LIMIT_5H: ${{ vars.AUTODEV_LIMIT_5H }}
+          AUTODEV_LIMIT_WEEK: ${{ vars.AUTODEV_LIMIT_WEEK }}
       - id: gate
         run: python3 -m autodev.flow gate
         env:
           GH_TOKEN: ${{ github.token }}
           AUTODEV_ENABLED: ${{ vars.AUTODEV_ENABLED }}
           AUTODEV_DAILY_LIMIT: ${{ vars.AUTODEV_DAILY_LIMIT }}
+          USAGE_GO: ${{ steps.usage.outputs.go }}
           HAS_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
       - if: steps.gate.outputs.plan == 'true'
         uses: actions/upload-artifact@v7
@@ -81,7 +98,7 @@ jobs:
         with: {name: issue, path: .autodev/issue.md, include-hidden-files: true}
 
   implement:
-    needs: pick
+    needs: [gate, pick]
     if: ${{ !cancelled() && needs.pick.result == 'success' && needs.pick.outputs.number != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
@@ -101,7 +118,16 @@ jobs:
           sudo apt-get update -q && sudo apt-get install -yq socat bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           bwrap --ro-bind / / --dev /dev --proc /proc --unshare-pid --unshare-net true
-      - run: python -m autodev.agent implement .autodev/implement.json
+      # 計画で枠を使った後なので、もう一度調べる。止めた場合、Issue は次の回に回る
+      - id: usage
+        if: env.HUMAN != 'true' && needs.gate.outputs.plan == 'true'
+        run: python -m autodev.usage
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          AUTODEV_LIMIT_5H: ${{ vars.AUTODEV_LIMIT_5H }}
+          AUTODEV_LIMIT_WEEK: ${{ vars.AUTODEV_LIMIT_WEEK }}
+      - if: steps.usage.outputs.go != 'false'
+        run: python -m autodev.agent implement .autodev/implement.json
         env:
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
       # AI が触った後のフォルダなので、進行役のコードは元の版に戻してから使う
