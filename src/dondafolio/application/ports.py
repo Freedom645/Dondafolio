@@ -2,6 +2,8 @@
 
 infra は application を import できない。infra が満たすものは、標準の型と numpy だけで書く。
 """
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -85,4 +87,53 @@ class WindowFinder(Protocol):
 
     def find(self) -> CaptureSource | None:
         """見つかれば取り込みを始めて返す。窓が無ければ None。取り込みを始められなければ OSError。"""
+        ...
+
+
+@dataclass(frozen=True)
+class OcrInput:
+    """OCR に渡す画像 1 枚。"""
+
+    image: np.ndarray  # BGR。白い地に黒い字
+    title_in: Callable[[str], str | None]  # 読んだ文字列から曲名の部分を取り出す。取り出せなければ None
+
+
+class CutTitle(Protocol):
+    """リザルト画像から切り出した曲名。"""
+
+    @property
+    def mask(self) -> np.ndarray:
+        """字の形。0 か 255 の 2 次元の配列で、1920×1080 の画面での字全体をちょうど囲む大きさ。"""
+        ...
+
+    def ocr_inputs(self) -> Sequence[OcrInput]:
+        """同じ曲名を、違う整え方で描いた画像。"""
+        ...
+
+
+class TitleCutter(Protocol):
+    """リザルト画像から曲名を切り出す。"""
+
+    def cut(self, image: np.ndarray) -> CutTitle | None:
+        """image は取り込んだままの BGR の画像。字が無ければ None。使えない大きさや形の画像は ValueError。"""
+        ...
+
+
+class TitleMemory(Protocol):
+    """覚えた曲名の画像。読み書きに失敗したら、どのメソッドも OSError。"""
+
+    def find_title(self, mask: np.ndarray) -> str | None:
+        """同じ形で覚えた曲名。無いか、1 つに決まらなければ None。"""
+        ...
+
+    def remember_title(self, title: str, mask: np.ndarray) -> bool:
+        """曲名と形の組を覚える。すでに覚えていれば、足さずに False。"""
+        ...
+
+
+class TextReader(Protocol):
+    """画像の文字を読む（OCR）。"""
+
+    def read(self, image: np.ndarray) -> str:
+        """image は BGR の画像。何も読めなければ空の文字列。読む処理に失敗したら OSError。"""
         ...

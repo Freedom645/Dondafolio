@@ -6,13 +6,13 @@ from __future__ import annotations
 
 import ctypes
 import sys
-import time
 import uuid
-from contextlib import closing, contextmanager
+from contextlib import closing
 
 import numpy as np
 
 from .windows import WindowsApi, content_area, find_window
+from .winrt_calls import explained, wait_for
 
 FRAME_BUFFERS = 2
 COPY_TIMEOUT = 2.0  # GPU から画像を写すのを待つ上限（秒）
@@ -22,15 +22,6 @@ D3D_DRIVER_TYPE_WARP = 5  # GPU を使わない、OS 付属のソフトウェア
 D3D11_CREATE_DEVICE_BGRA_SUPPORT = 0x20
 D3D11_SDK_VERSION = 7
 IID_IDXGI_DEVICE = uuid.UUID("54ec77fa-1377-44e6-8c32-88fd5f44c84c")
-
-
-@contextmanager
-def _explained(failure: str):
-    """Windows の API の失敗を、日本語の説明が付いた OSError にそろえる。"""
-    try:
-        yield
-    except (OSError, RuntimeError, ImportError) as error:
-        raise OSError(f"{failure}: {error}") from error
 
 
 def bgr_from_bgra(data, start: int, width: int, height: int, stride: int) -> np.ndarray:
@@ -49,7 +40,7 @@ class GraphicsApi:
     def __init__(self) -> None:
         if sys.platform != "win32":
             raise OSError("画面を取り込めるのは Windows だけ")
-        with _explained("画面の取り込みに要る部品を読み込めない"):
+        with explained("画面の取り込みに要る部品を読み込めない"):
             from winrt.windows.foundation import AsyncStatus
             from winrt.windows.graphics.capture import Direct3D11CaptureFramePool, GraphicsCaptureSession
             from winrt.windows.graphics.capture.interop import create_for_window
@@ -124,13 +115,7 @@ class GraphicsApi:
                 return bgr_from_bgra(data, plane.start_index, plane.width, plane.height, plane.stride)
 
     def _wait(self, operation):
-        deadline = time.monotonic() + COPY_TIMEOUT
-        while operation.status == self._started:
-            if time.monotonic() > deadline:
-                operation.cancel()
-                raise OSError("Windows の処理が時間内に終わらない")
-            time.sleep(0.001)
-        return operation.get_results()
+        return wait_for(operation, self._started, COPY_TIMEOUT)
 
 
 def _method(pointer: ctypes.c_void_p, index: int, restype, *argtypes):
@@ -166,7 +151,7 @@ class WindowCapture:
         self._opened: list = []  # 後始末するもの。作った順
         self._pool = None
         try:
-            with _explained("窓の取り込みを始められない"):
+            with explained("窓の取り込みを始められない"):
                 item = graphics.create_item(handle)
                 self._device = self._keep(graphics.create_device())
                 size = item.size
@@ -184,7 +169,7 @@ class WindowCapture:
         """窓の中身の最新の画像。新しい画像が無いか、最小化されているか、閉じていれば None。"""
         if self._pool is None:
             return None
-        with _explained("窓の画像を取り込めない"):
+        with explained("窓の画像を取り込めない"):
             # 最小化の間も受け取って捨てる。残すと、戻したときに古い画像を返してしまう
             frame = self._newest_frame()
             if frame is None:
@@ -249,7 +234,7 @@ class TitledWindowFinder:
         window = find_window(self._windows, self._title)
         if window is None:
             return None
-        with _explained("画面の取り込みに対応しているか調べられない"):
+        with explained("画面の取り込みに対応しているか調べられない"):
             supported = self._graphics.is_supported()
         if not supported:
             raise OSError("この Windows は窓の取り込みに対応していない")

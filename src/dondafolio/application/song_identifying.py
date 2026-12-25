@@ -1,0 +1,98 @@
+"""リザルト画像 1 枚から曲を決める。確かでなければ決めない。"""
+import unicodedata
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+
+import numpy as np
+
+from dondafolio.domain.records import Music
+from dondafolio.domain.song_match import SongMatch, match_song
+
+from .ports import CutTitle, TextReader, TitleCutter, TitleMemory
+
+# 曲名の 1 字あたりの幅の上限（1920×1080 の画素）。実測の 177 曲では 41.7〜61.9。
+# 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
+MAX_LETTER_WIDTH = 70
+
+
+@dataclass(frozen=True)
+class IdentifiedSong:
+    title: str
+    music: Music | None  # その曲名の曲が 2 つ以上あれば None
+
+
+class SongIdentifier:
+    """覚えた曲名の画像で引き、引けなければ OCR で読む。musics は今の曲リスト。"""
+
+    def __init__(self, cutter: TitleCutter, memory: TitleMemory, ocr: TextReader,
+                 musics: Iterable[Music], log: Callable[[str], object]) -> None:
+        self._cutter = cutter
+        self._memory = memory
+        self._ocr = ocr
+        self._musics = list(musics)
+        self._log = log
+
+    def identify(self, image: np.ndarray) -> IdentifiedSong | None:
+        """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
+
+        使えない大きさや形の画像は ValueError。
+        """
+        cut = self._cutter.cut(image)
+        if cut is None:
+            return self._give_up("画面に曲名の字が見つからない", [])
+        return self._recall(cut.mask) or self._read(cut)
+
+    def _recall(self, mask: np.ndarray) -> IdentifiedSong | None:
+        try:
+            title = self._memory.find_title(mask)
+        except OSError as error:
+            self._log(f"覚えた曲名を使わずに続ける: {error}")
+            return None
+        found = [music for music in self._musics if music.title == title]
+        if title is None or not found:
+            return None
+        return IdentifiedSong(title, found[0] if len(found) == 1 else None)
+
+    def _read(self, cut: CutTitle) -> IdentifiedSong | None:
+        texts: list[str] = []
+        matches: list[SongMatch] = []
+        too_wide: set[str] = set()
+        for source in cut.ocr_inputs():
+            try:
+                text = self._ocr.read(source.image)
+            except OSError as error:
+                return self._give_up(str(error), texts)
+            texts.append(text)
+            title = source.title_in(text)
+            match = None if title is None else match_song(title, self._musics)
+            if match is None:
+                continue
+            if cut.mask.shape[1] > MAX_LETTER_WIDTH * _letter_count(match.title):
+                too_wide.add(match.title)
+            else:
+                matches.append(match)
+
+        titles = {match.title for match in matches}
+        if len(titles) > 1:
+            return self._give_up(f"読みによって曲名が違う {sorted(titles)}", texts)
+        if not titles:
+            return self._give_up(
+                f"字の読み落としがありそう {sorted(too_wide)}" if too_wide else "曲リストの曲名に決まらない", texts)
+        # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため
+        if any(match.exact for match in matches):
+            self._remember(matches[0].title, cut.mask)
+        return IdentifiedSong(matches[0].title, matches[0].music)
+
+    def _remember(self, title: str, mask: np.ndarray) -> None:
+        try:
+            self._memory.remember_title(title, mask)
+        except OSError as error:
+            self._log(f"曲名は決まったが、画像を覚えられない: {error}")
+
+    def _give_up(self, reason: str, texts: list[str]) -> None:
+        self._log(f"曲が分からない: {reason}（OCR の読み: {texts}）")
+
+
+def _letter_count(title: str) -> float:
+    """全角を 1、半角を 0.5 と数えた字数。"""
+    return sum(1 if unicodedata.east_asian_width(char) in "WF" else 0.5 for char in title)

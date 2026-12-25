@@ -18,6 +18,7 @@ import os
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from dataclasses import replace
 
 import numpy as np
@@ -102,6 +103,15 @@ STAR_OF_COURSE = ("CASE {c} WHEN 0 THEN m.star0 WHEN 1 THEN m.star1 WHEN 2 THEN 
 def _business_date_of(played_at):
     dt = parse_local(played_at)
     return keycount.business_date(dt) if dt else None
+
+
+@contextmanager
+def _as_os_error(failure):
+    """SQLite の失敗を OSError にそろえる。application は sqlite3 を知らないため。"""
+    try:
+        yield
+    except sqlite3.Error as error:
+        raise OSError(f"{failure}: {error}") from error
 
 
 class Store:
@@ -220,6 +230,7 @@ class Store:
 
     # ---- 曲名の画像 ----
 
+    @_as_os_error("曲名の画像を覚えられない")
     def remember_title(self, title, mask):
         """曲名と `extract_title` のマスクの組を覚える。同じ形をその曲名で覚えていれば、足さずに False を返す。"""
         if not title:
@@ -233,6 +244,7 @@ class Store:
                             (title, width, height, np.packbits(mask > 0).tobytes()))
             return True
 
+    @_as_os_error("覚えた曲名の画像を読めない")
     def find_title(self, mask):
         """マスクと同じ形で覚えた曲名。無いか、違う曲名が 2 つ以上当てはまれば None。"""
         with self.lock:
