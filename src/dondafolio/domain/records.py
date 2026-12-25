@@ -7,6 +7,7 @@ from .play import COURSE_NAMES, CROWN_NAMES
 
 COURSES = tuple(COURSE_NAMES)
 CROWN_UNPLAYED, CROWN_FAILED, CROWN_CLEAR, CROWN_FULL_COMBO, CROWN_DONDERFUL = CROWN_NAMES
+UID_UNASSIGNED = 0  # まだ番号を振っていない曲の uid。振る番号は 1 から
 
 
 def course_name(course):

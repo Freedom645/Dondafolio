@@ -17,9 +17,10 @@ import os
 import sqlite3
 import threading
 import time
+from dataclasses import replace
 
 from ..domain import keycount
-from ..domain.records import Best, Music, course_name, crown_name
+from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
 
 SCHEMA = """
@@ -121,9 +122,45 @@ class Store:
 
     def upsert_musics(self, musics):
         with self.lock, self.db:
-            self.db.executemany(
-                "INSERT OR REPLACE INTO music VALUES (?,?,?,?,?,?,?,?,?,?)",
-                [(m.uid, m.id, m.title, m.subtitle, m.genre, *m.stars[:5]) for m in musics])
+            self._put_musics(musics)
+
+    def _put_musics(self, musics):
+        self.db.executemany(
+            "INSERT OR REPLACE INTO music VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(m.uid, m.id, m.title, m.subtitle, m.genre, *m.stars[:5]) for m in musics])
+
+    def register_songs(self, songs):
+        """曲リストの曲を登録し、`uid` の付いた `Music` の列を、渡した順に返す。
+
+        `songs` の `uid` は見ない。曲名と副題が同じ曲がすでにあれば、その `uid` を使う。
+        リストで分からない値（★の 0、空の `id`、-1 の `genre`）では、既存の値を消さない。
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 番号を調べてから書くまでに、割り込ませない
+            known = {}
+            for row in self.db.execute("SELECT * FROM music ORDER BY uid"):
+                music = _music(row)
+                known.setdefault((music.title, music.subtitle), music)
+            # 履歴だけに残る番号も避ける。使うと、別の曲の記録がこの曲のものになる
+            last = self.db.execute(
+                "SELECT MAX(uid) FROM (SELECT uid FROM music UNION ALL SELECT uid FROM best"
+                " UNION ALL SELECT uid FROM play UNION ALL SELECT uid FROM play_session)").fetchone()[0]
+            last = max(last or 0, UID_UNASSIGNED)
+            registered = {}
+            for song in songs:
+                key = (song.title, song.subtitle)
+                old = known.get(key)
+                if old is None:
+                    last += 1
+                    music = replace(song, uid=last)
+                else:
+                    music = replace(
+                        song, uid=old.uid, id=song.id or old.id,
+                        genre=old.genre if song.genre == -1 else song.genre,
+                        stars=tuple(new or before for new, before in zip(song.stars, old.stars, strict=True)))
+                known[key] = registered[key] = music
+            self._put_musics(registered.values())
+        return list(registered.values())
 
     def upsert_bests(self, bests):
         now = time.strftime("%Y-%m-%d %H:%M:%S")
@@ -240,9 +277,7 @@ class Store:
         with self.lock:
             ms = self.db.execute("SELECT * FROM music").fetchall()
             bs = self.db.execute("SELECT * FROM best").fetchall()
-        musics = [Music(r["uid"], r["id"] or "", r["title"] or "", r["subtitle"] or "",
-                        r["genre"] if r["genre"] is not None else -1,
-                        tuple(r[f"star{i}"] or 0 for i in range(5))) for r in ms]
+        musics = [_music(r) for r in ms]
         records = {}
         for r in bs:
             b = Best(r["uid"], r["course"], r["score"] or 0, r["good"] or 0, r["ok"] or 0,
@@ -352,6 +387,13 @@ class Store:
                 " FROM play_session WHERE business_date=? AND status != ?",
                 (date, STATUS_PLAYING)).fetchone()
         return keycount.from_judge(dict(r))
+
+
+def _music(row):
+    """music 表の 1 行を domain の形にする。"""
+    return Music(row["uid"], row["id"] or "", row["title"] or "", row["subtitle"] or "",
+                 row["genre"] if row["genre"] is not None else -1,
+                 tuple(row[f"star{i}"] or 0 for i in range(5)))
 
 
 def _flag(value):

@@ -1,0 +1,85 @@
+"""OCR で読んだ文字列から、曲リストの曲名を決める規則。
+
+誤った曲名は、曲名が無いことより悪いので、確かでなければ決めない。
+リザルト画面に副題は出ないので、曲名が決まっても、どの曲（`uid`）かは決まらないことがある。
+"""
+import re
+import unicodedata
+from collections.abc import Iterable
+from dataclasses import dataclass
+from fractions import Fraction
+
+from .records import Music
+
+# 完全に同じ曲名が無いときに、似た曲名に決めるための条件。実機の OCR では未確認。
+# 境目ちょうどの値が小数の誤差で外れないように、分数で比べる
+MIN_SIMILARITY = Fraction(8, 10)  # 一番近い曲名の近さ
+MIN_LEAD = Fraction(2, 10)        # 2 番目に近い別の曲名との差
+MIN_LENGTH = 5                    # そろえた後の字数
+
+
+@dataclass(frozen=True)
+class SongMatch:
+    title: str
+    exact: bool           # そろえた形が完全に同じだったか
+    music: Music | None   # その曲名の曲が 2 つ以上あれば None
+
+
+def normalize(text: str) -> str:
+    """比べるための形。日本語の OCR は字の間に空白を入れることがあるので、空白はすべて除く。"""
+    return "".join(unicodedata.normalize("NFKC", text).casefold().split())
+
+
+def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
+    """text が表す曲名。確かでなければ None。"""
+    read = normalize(text)
+    if not read:
+        return None
+    by_title: dict[str, list[Music]] = {}
+    for music in musics:
+        by_title.setdefault(music.title, []).append(music)
+    forms = {title: normalize(title) for title in by_title}
+
+    same = [title for title, form in forms.items() if form == read]
+    if len(same) > 1:
+        return None
+    title = same[0] if same else _closest(read, forms)
+    if title is None:
+        return None
+    found = by_title[title]
+    return SongMatch(title, bool(same), found[0] if len(found) == 1 else None)
+
+
+def _closest(read: str, forms: dict[str, str]) -> str | None:
+    ranked = sorted(((_similarity(read, form), title) for title, form in forms.items()), reverse=True)
+    if not ranked:
+        return None
+    similarity, title = ranked[0]
+    if similarity < MIN_SIMILARITY:
+        return None
+    if len(ranked) > 1 and similarity - ranked[1][0] < MIN_LEAD:
+        return None
+    if min(len(read), len(forms[title])) < MIN_LENGTH:
+        return None
+    if _numbers(read) != _numbers(forms[title]):  # 「2」などの続編と取り違えない
+        return None
+    return title
+
+
+def _numbers(text: str) -> list[str]:
+    return re.findall(r"\d+", text)
+
+
+def _similarity(a: str, b: str) -> Fraction:
+    return 1 - Fraction(_edit_distance(a, b), max(len(a), len(b)))
+
+
+def _edit_distance(a: str, b: str) -> int:
+    """a を b にするのに要る、1 字の挿入・削除・置き換えの最少の回数。"""
+    previous = list(range(len(b) + 1))
+    for i, x in enumerate(a, start=1):
+        current = [i]
+        for j, y in enumerate(b, start=1):
+            current.append(min(previous[j] + 1, current[-1] + 1, previous[j - 1] + (x != y)))
+        previous = current
+    return previous[-1]
