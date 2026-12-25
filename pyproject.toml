@@ -19,6 +19,7 @@ dependencies = [
   "winrt-Windows.Graphics.Capture.Interop>=3; sys_platform == 'win32'",
   "winrt-Windows.Graphics.DirectX>=3; sys_platform == 'win32'",
   "winrt-Windows.Graphics.DirectX.Direct3D11>=3; sys_platform == 'win32'",
+  "winrt-Windows.Graphics.DirectX.Direct3D11.Interop>=3; sys_platform == 'win32'",
   "winrt-Windows.Graphics.Imaging>=3; sys_platform == 'win32'",
   "winrt-Windows.Media.Ocr>=3; sys_platform == 'win32'",
   "winrt-Windows.Storage.Streams>=3; sys_platform == 'win32'",
