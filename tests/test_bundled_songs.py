@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import cli
+from dondafolio.adapters import cli, settings
 from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
 from dondafolio.adapters.store import Store
 from tests.synthetic import playing_screen, result_screen, song_list_screen
@@ -67,6 +67,6 @@ def test_songs_without_a_file_uses_the_bundled_list(tmp_path, images, monkeypatc
         own.write_text(SONGS, encoding="utf-8")
         return load_songs(own)
 
-    monkeypatch.setattr(cli, "load_songs", load)
+    monkeypatch.setattr(settings, "load_songs", load)
     assert [tuple(row) for row in run(tmp_path / "out", images, "--songs")] == [(DRUM,)]
     assert used == [BUNDLED_SONGS]
