@@ -18,12 +18,14 @@ from ..application.accuracy import (
     measure_reader,
 )
 from ..application.learning import LearningReport, learn_images
+from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
+from .songs import SongList, SongListError, load_songs
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, load_templates, save_templates
-from .watch import Desktop, WindowsDesktop, watch
+from .watch import Desktop, WindowsDesktop, open_windows_ocr, watch
 
 
 class _InputError(Exception):
@@ -35,16 +37,18 @@ def main(
     desktop: Desktop | None = None,
     wait: Callable[[float], object] = time.sleep,
     clock: Callable[[], datetime] = datetime.now,
+    open_ocr: Callable[[], TextReader] = open_windows_ocr,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop・wait・clock は watch だけが使う。省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
+    desktop・wait・clock・open_ocr は watch だけが使う。省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
+    open_ocr は --songs を付けたときだけ呼ぶ。OCR を使えなければ OSError。
     """
     for stream in (sys.stdout, sys.stderr):
         # Windows でファイルやパイプへ出すと、表せない文字で落ちることがある
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait, clock=clock)
+    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -75,6 +79,10 @@ def _parser() -> argparse.ArgumentParser:
     watching.add_argument(
         "--templates", type=Path, metavar="<見本.npz>",
         help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類・オート・サポートだけを読む",
+    )
+    watching.add_argument(
+        "--songs", type=Path, metavar="<曲リスト.tsv>",
+        help="--record で曲名も残すのに使う、自分で用意した曲リスト。Windows の日本語の OCR が要る",
     )
     watching.set_defaults(run=_watch)
     return parser
@@ -125,6 +133,8 @@ def _learn_images(args: argparse.Namespace) -> int:
 def _watch(args: argparse.Namespace) -> int:
     if args.templates is not None and not args.record:
         return _fail("--templates は --record と一緒に使う")
+    if args.songs is not None and not args.record:
+        return _fail("--songs は --record と一緒に使う")
     try:
         if not args.window:
             titles = [f"  「{title}」" for title in args.desktop.titles()]
@@ -132,7 +142,8 @@ def _watch(args: argparse.Namespace) -> int:
         templates: Templates | None = None
         if args.record:
             templates = {} if args.templates is None else _load_templates(args.templates)
-        watch(args.folder, args.window, args.desktop, args.wait, args.clock, templates)
+        songs = None if args.songs is None else _load_songs(args.songs)
+        watch(args.folder, args.window, args.desktop, args.wait, args.clock, templates, songs, args.open_ocr)
     except OSError as error:
         return _fail(str(error))
     except KeyboardInterrupt:
@@ -162,6 +173,15 @@ def _load_templates(path: Path) -> Templates:
     except ValueError as error:
         raise _InputError(f"見本を使えない: {error}") from error
     return templates
+
+
+def _load_songs(path: Path) -> SongList:
+    try:
+        return load_songs(path)
+    except OSError as error:
+        raise _InputError(f"曲リストを読めない: {path}: {error.strerror}") from error
+    except SongListError as error:
+        raise _InputError(f"曲リストを使えない: {error}") from error
 
 
 def _fail(*lines: str) -> int:

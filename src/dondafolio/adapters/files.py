@@ -21,7 +21,7 @@ STATE_WORDS = tuple(state.value for state in ScreenState)
 PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
                  "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
                  "best_before", "best_after", "new_best", "new_crown",
-                 # この 3 列と uid は画面から分からないので、いつも空欄（docs/file-output.md）
+                 # この 3 列は画面から分からず、uid は外へ出さない番号なので、いつも空欄（docs/file-output.md）
                  "fast", "slow", "timing_ms",
                  "score_type", "support", "auto"]
 
