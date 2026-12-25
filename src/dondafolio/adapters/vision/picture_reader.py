@@ -1,6 +1,7 @@
-"""王冠と難易度を、利用者の PC で作った色つきの見本と比べて読む。
+"""王冠と難易度を読む。
 
-見本には背景も入る。背景の色が違う画面（クリアと失敗）は、それぞれで覚えるまで None になる。
+王冠と難易度の文字は、利用者の PC で作った色つきの見本と比べる。文字は黒い画素の形だけを比べるので、背景の色に左右されない。
+「おに」と「おに(裏)」は文字が同じなので、絵の色で見分ける。値の根拠は、どれも docs/screen-layout.md の実測。
 """
 import cv2
 import numpy as np
@@ -14,46 +15,83 @@ from .templates import Templates
 # リザルト画面には必ずプレイの結果があるので、未プレイ（-1）は無い
 CROWNS = tuple(number for number in CROWN_NAMES if number != -1)
 COURSES = tuple(COURSE_NAMES)
+ONI = 3
+ONI_URA = 4
 # おに(裏) の文字は「おに」と同じ。違いは絵の色だけ
-_TEXT_COURSE = {course: 3 if course == 4 else course for course in COURSES}
+_TEXT_COURSE = {course: ONI if course == ONI_URA else course for course in COURSES}
 _TEXT_COURSES = tuple(dict.fromkeys(_TEXT_COURSE.values()))
 
-# 差は 0〜255 の色の差。値は docs/screen-layout.md の実測から決めた
-# 一番近い見本との差がこれを超えたら読めない。王冠はきらきらが重なるので大きい
-DIFFERENCE_MAX = {"crown": 100.0, "course_icon": 20.0, "course_text": 20.0}
-MARGIN_MIN = 15.0  # 別の番号の見本との差が、一番近い見本よりこれ以上大きくなければ読めない
-# 同じ番号の見本との差がこれ以下なら、見本に加えない。見本が多いほど読むのが遅くなる
-DUPLICATE_MAX = {"crown": 30.0, "course_icon": 10.0, "course_text": 10.0}
 SHIFT = 2  # 許す位置のずれ
+
+# 王冠の見本との差。0〜255 の色の差
+CROWN_DIFFERENCE_MAX = 100.0  # 一番近い見本との差がこれを超えたら読めない。きらきらが重なるので大きい
+CROWN_MARGIN_MIN = 15.0  # 別の番号の見本との差が、一番近い見本よりこれ以上大きくなければ読めない
+CROWN_DUPLICATE_MAX = 30.0  # 同じ番号の見本との差がこれ以下なら、見本に加えない。見本が多いほど読むのが遅くなる
 BLUR = 1.0  # 拡大や縮小による縁のにじみの違いを許すためのぼかし
 BLOCK = 16  # 差を平均する区画のおよその一辺
+
+# 難易度の文字の一致度（両方が黒い画素数 ÷ どちらかが黒い画素数）
+TEXT_BLACK_MAX = 79  # 文字の黒。BGR のどれもがこれ以下
+TEXT_SIMILARITY_MIN = 0.8  # 同じ文字で最小 0.90、違う文字で最大 0.29
+TEXT_MARGIN_MIN = 0.3  # 別の文字の見本との一致度が、一番近い見本よりこれ以上小さくなければ読めない
+
+# 難易度の絵に占める、赤紫（おに）と紫（おに(裏)）の割合。その色の絵で 23〜26%、ほかの絵で 0%
+ICON_COLOR_MIN = 0.12
+ICON_OTHER_COLOR_MAX = 0.05
 
 
 def learn_crown(templates: Templates, frame: np.ndarray, crown: int) -> None:
     """normalize 済みの frame の王冠を、crown 番の見本として templates に加える。0 は何も出ない画面。"""
     if crown not in CROWNS:
         raise ValueError(f"リザルト画面に無い王冠の番号: {crown}")
-    _learn(templates, frame, "crown", crown, CROWNS)
+    image = _crop(frame, "crown", SHIFT)
+    samples = _samples(templates, "crown", CROWNS)[crown]
+    if _difference(image, samples) > CROWN_DUPLICATE_MAX:
+        templates[f"crown_{crown}"] = np.concatenate([samples, _crop(frame, "crown")[np.newaxis]])
 
 
 def read_crown(templates: Templates, frame: np.ndarray) -> int | None:
     """王冠の番号。確かに読めたとき以外は None。"""
-    return _read(templates, frame, "crown", CROWNS)
+    image = _crop(frame, "crown", SHIFT)
+    samples = _samples(templates, "crown", CROWNS)
+    differences = {number: _difference(image, images) for number, images in samples.items()}
+    best = min(differences, key=differences.__getitem__)
+    if differences[best] > CROWN_DIFFERENCE_MAX:
+        return None
+    others = [difference for number, difference in differences.items() if number != best]
+    return best if min(others) - differences[best] >= CROWN_MARGIN_MIN else None
 
 
-def learn_course(templates: Templates, frame: np.ndarray, course: int) -> None:
-    """normalize 済みの frame の難易度の絵と文字を、course 番の見本として templates に加える。"""
+def learn_course(templates: Templates, frame: np.ndarray, course: int) -> bool:
+    """normalize 済みの frame の難易度の文字を、course 番の見本として templates に加える。
+
+    すでに一致する見本があれば加えない。黒い画素が無い画面は見本にならないので、何も覚えず False を返す。
+    """
     if course not in COURSES:
         raise ValueError(f"難易度の番号ではない: {course}")
-    _learn(templates, frame, "course_icon", course, COURSES)
-    _learn(templates, frame, "course_text", _TEXT_COURSE[course], _TEXT_COURSES)
+    number = _TEXT_COURSE[course]
+    samples = _samples(templates, "course_text", _TEXT_COURSES)[number]
+    sample = _crop(frame, "course_text")
+    if not _black(sample).any():
+        return False
+    if _similarity(_crop(frame, "course_text", SHIFT), samples) < TEXT_SIMILARITY_MIN:
+        templates[f"course_text_{number}"] = np.concatenate([samples, sample[np.newaxis]])
+    return True
 
 
 def read_course(templates: Templates, frame: np.ndarray) -> int | None:
-    """難易度の番号。絵と文字が同じ難易度に読めたとき以外は None。"""
-    icon = _read(templates, frame, "course_icon", COURSES)
-    text = _read(templates, frame, "course_text", _TEXT_COURSES)
-    return icon if icon is not None and _TEXT_COURSE[icon] == text else None
+    """難易度の番号。文字が確かに読め、絵の色と食い違わないとき以外は None。"""
+    text = _read_course_text(templates, frame)
+    if text is None:
+        return None
+    red_purple, purple = _icon_colors(_crop(frame, "course_icon"))
+    if text != ONI:
+        return text if max(red_purple, purple) <= ICON_OTHER_COLOR_MAX else None
+    if red_purple >= ICON_COLOR_MIN and purple <= ICON_OTHER_COLOR_MAX:
+        return ONI
+    if purple >= ICON_COLOR_MIN and red_purple <= ICON_OTHER_COLOR_MAX:
+        return ONI_URA
+    return None
 
 
 def missing_crowns(templates: Templates) -> tuple[int, ...]:
@@ -63,29 +101,30 @@ def missing_crowns(templates: Templates) -> tuple[int, ...]:
 
 
 def missing_courses(templates: Templates) -> tuple[int, ...]:
-    """絵か文字の見本が無い難易度の番号。見本の形が違えば ValueError。"""
-    icons = _samples(templates, "course_icon", COURSES)
+    """文字の見本が無い難易度の番号。見本の形が違えば ValueError。"""
     texts = _samples(templates, "course_text", _TEXT_COURSES)
-    return tuple(c for c in COURSES if len(icons[c]) == 0 or len(texts[_TEXT_COURSE[c]]) == 0)
+    return tuple(course for course in COURSES if len(texts[_TEXT_COURSE[course]]) == 0)
 
 
-def _learn(templates: Templates, frame: np.ndarray, name: str, number: int, numbers: tuple[int, ...]) -> None:
-    image = _crop(frame, name, SHIFT)
-    samples = _samples(templates, name, numbers)[number]
-    if _difference(image, samples) > DUPLICATE_MAX[name]:
-        sample = _crop(frame, name)[np.newaxis]
-        templates[f"{name}_{number}"] = np.concatenate([samples, sample])
-
-
-def _read(templates: Templates, frame: np.ndarray, name: str, numbers: tuple[int, ...]) -> int | None:
-    image = _crop(frame, name, SHIFT)
-    samples = _samples(templates, name, numbers)
-    differences = {number: _difference(image, images) for number, images in samples.items()}
-    best = min(differences, key=differences.__getitem__)
-    if differences[best] > DIFFERENCE_MAX[name]:
+def _read_course_text(templates: Templates, frame: np.ndarray) -> int | None:
+    """文字だけから読んだ難易度の番号。「おに(裏)」も ONI になる。"""
+    image = _crop(frame, "course_text", SHIFT)
+    samples = _samples(templates, "course_text", _TEXT_COURSES)
+    # 見本の無い文字の一致度は 0 なので、比べる見本が無いときの差は十分になる
+    similarities = {number: _similarity(image, images) for number, images in samples.items()}
+    best = max(similarities, key=similarities.__getitem__)
+    if similarities[best] < TEXT_SIMILARITY_MIN:
         return None
-    others = [difference for number, difference in differences.items() if number != best]
-    return best if min(others) - differences[best] >= MARGIN_MIN else None
+    others = [similarity for number, similarity in similarities.items() if number != best]
+    return best if similarities[best] - max(others) >= TEXT_MARGIN_MIN else None
+
+
+def _icon_colors(icon: np.ndarray) -> tuple[float, float]:
+    """絵に占める（赤紫, 紫）の割合。"""
+    blue, green, red = np.moveaxis(icon.astype(np.int16), 2, 0)
+    red_purple = (red - green >= 120) & (red - blue >= 40) & (blue - green >= 50)
+    purple = (blue - green >= 100) & (blue - red >= 60) & (red - green >= 30)
+    return float(red_purple.mean()), float(purple.mean())
 
 
 def _crop(frame: np.ndarray, name: str, margin: int = 0) -> np.ndarray:
@@ -109,6 +148,28 @@ def _samples(templates: Templates, name: str, numbers: tuple[int, ...]) -> dict[
     return samples
 
 
+def _black(image: np.ndarray) -> np.ndarray:
+    return image.max(axis=2) <= TEXT_BLACK_MAX
+
+
+def _similarity(image: np.ndarray, samples: np.ndarray) -> float:
+    """samples のうち一番近いものとの、黒い画素の形の一致度。見本が無いか、黒い画素が無ければ 0。
+
+    image は見本より上下左右に SHIFT ずつ広い。その中で一番よく合う位置で比べる。
+    """
+    black = _black(image)
+    best = 0.0
+    for sample in map(_black, samples):
+        height, width = sample.shape
+        for y in range(2 * SHIFT + 1):
+            for x in range(2 * SHIFT + 1):
+                window = black[y : y + height, x : x + width]
+                either = np.count_nonzero(window | sample)
+                if either:
+                    best = max(best, np.count_nonzero(window & sample) / either)
+    return best
+
+
 def _difference(image: np.ndarray, samples: np.ndarray) -> float:
     """samples のうち一番近いものとの色の差。見本が無ければ無限大。
 
@@ -127,7 +188,7 @@ def _difference(image: np.ndarray, samples: np.ndarray) -> float:
 def _worst_block(a: np.ndarray, b: np.ndarray) -> float:
     """一番違う区画の、一番違う色の差の平均。
 
-    全体の平均では、1 文字だけの違いや一部だけの色の違いが薄まって見えなくなる。
+    全体の平均では、一部だけの色の違いが薄まって見えなくなる。
     """
     height, width = a.shape[:2]
     grid = (round(width / BLOCK), round(height / BLOCK))

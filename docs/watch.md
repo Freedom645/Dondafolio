@@ -96,7 +96,8 @@ SQLite を開けないか書けないときは、監視を始めず、理由を�
 3. `live/shots` の画像を見ながら、写したほうの値を直す。行と画像は `stamp` で対応する。UTF-8 のタブ区切りのまま保存する。
    直すのは `score` `good` `ok` `bad` `combo` `renda` `crown` `course`。`score_type` `support` `auto` が違っていれば、それも直す。
    番号と書き方は[正解の plays.tsv](check-images.md#正解の-playstsv) のとおりで、王冠の出ていない失敗の `crown` は `0`
-4. 見本を作る。「足りない見本」が出たら、[足りない種類を補う](check-images.md#足りない種類を補う)
+4. 見本を作る。「足りない見本」が出たら、[足りない種類を補う](check-images.md#足りない種類を補う)。
+   難易度は 1 種類につき 1 枚でよく、ジャンルやクリア・失敗ごとに集めなくてよい
 
    ```
    python -m dondafolio learn-images live/shots local/answers.tsv local/templates.npz
