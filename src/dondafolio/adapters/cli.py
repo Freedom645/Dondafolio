@@ -13,11 +13,18 @@ from ..application.accuracy import (
     NotEnoughStampsError,
     UnusableImage,
     measure_accuracy,
+    measure_reader,
 )
-from ..domain.play import PlayResult
+from ..application.learning import LearningReport, learn_images
+from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .vision.frame import normalize
-from .vision.result_reader import TemplateResultReader
+from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
+from .vision.templates import Templates, load_templates, save_templates
+
+
+class _InputError(Exception):
+    """渡されたファイルやフォルダが使えない。文面は利用者に見せる。"""
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -27,7 +34,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
     args = _parser().parse_args(argv)
-    return args.run(args)
+    try:
+        return args.run(args)
+    except _InputError as error:
+        return _fail(str(error))
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -36,29 +46,83 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check-images", help="手元のスクリーンショットで、読み取りの正答率を確かめる")
     check.add_argument("folder", type=Path, metavar="<画像のフォルダ>")
     check.add_argument("answers", type=Path, metavar="<plays.tsv>")
+    check.add_argument(
+        "--templates", type=Path, metavar="<見本.npz>", help="learn-images で作った見本だけで読む。新しく覚えない"
+    )
     check.set_defaults(run=_check_images)
+    learn = commands.add_parser("learn-images", help="手元のスクリーンショットから、読み取りの見本のファイルを作る")
+    learn.add_argument("folder", type=Path, metavar="<画像のフォルダ>")
+    learn.add_argument("answers", type=Path, metavar="<plays.tsv>")
+    learn.add_argument("output", type=Path, metavar="<保存先.npz>")
+    learn.add_argument("--overwrite", action="store_true", help="保存先がすでにあれば、新しい見本で置き換える")
+    learn.set_defaults(run=_learn_images)
     return parser
 
 
 def _check_images(args: argparse.Namespace) -> int:
-    try:
-        answers = load_answers(args.answers)
-    except AnswerFileError as error:
-        return _fail(str(error))
-    except OSError as error:
-        return _fail(f"正解のファイルを読めない: {args.answers}: {error.strerror}")
-    try:
-        matching = match_images(args.folder, answers)
-    except OSError as error:
-        return _fail(f"画像のフォルダを読めない: {args.folder}: {error.strerror}")
-    try:
-        report = measure_accuracy(matching.samples, _load, _learn)
-    except NotEnoughStampsError as error:
-        return _fail(str(error), *_unmatched_lines(matching), *_unusable_lines(error.unusable))
-    except (OSError, ImageFileError) as error:  # 確かめている間に、画像が消えたり変わったりした
-        return _fail(f"途中で画像を開けなくなった: {error}")
+    reader = None if args.templates is None else TemplateResultReader(_load_templates(args.templates))
+    matching = _match(args.folder, args.answers)
+    if reader is not None:
+        report = measure_reader(matching.samples, _load, reader)
+        if report.checked == 0:
+            return _fail("使える画像が 1 枚も無い", *_unmatched_lines(matching), *_unusable_lines(report.unusable))
+        print("見本のファイルで確かめた。見本を作った画像が混ざっていると、正答率は実際より高く出る\n")
+    else:
+        try:
+            report = measure_accuracy(matching.samples, _load, _learn)
+        except NotEnoughStampsError as error:
+            return _fail(str(error), *_unmatched_lines(matching), *_unusable_lines(error.unusable))
+        except (OSError, ImageFileError) as error:  # 確かめている間に、画像が消えたり変わったりした
+            return _fail(f"途中で画像を開けなくなった: {error}")
     print("\n".join([*_report_lines(report), "", *_unmatched_lines(matching)]))
     return 0
+
+
+def _learn_images(args: argparse.Namespace) -> int:
+    output: Path = args.output
+    # 正解や画像のファイルを間違えて指定したときに、--overwrite で消さないため
+    if output.suffix.lower() != ".npz":
+        return _fail(f"保存先の名前が .npz で終わっていない: {output}")
+    if not output.parent.is_dir():
+        return _fail(f"保存先のフォルダが無い: {output.parent}")
+    if output.exists() and not args.overwrite:
+        return _fail(f"保存先がすでにある。置き換えるなら --overwrite を付ける: {output}")
+    matching = _match(args.folder, args.answers)
+    templates: Templates = {}
+    report = learn_images(matching.samples, _load, TemplateResultReader(templates))
+    details = [*_learning_lines(report), "", *_unmatched_lines(matching)]
+    if not templates:
+        return _fail("見本を 1 つも覚えられなかったので、ファイルを作らない", "", *details)
+    try:
+        save_templates(output, templates)
+    except OSError as error:
+        return _fail(f"見本を保存できない: {output}: {error.strerror}")
+    print("\n".join([f"見本を保存した: {output}", "", *details, "", *_missing_lines(find_missing(templates))]))
+    return 0
+
+
+def _match(folder: Path, answers_path: Path) -> Matching:
+    try:
+        answers = load_answers(answers_path)
+    except AnswerFileError as error:
+        raise _InputError(str(error)) from error
+    except OSError as error:
+        raise _InputError(f"正解のファイルを読めない: {answers_path}: {error.strerror}") from error
+    try:
+        return match_images(folder, answers)
+    except OSError as error:
+        raise _InputError(f"画像のフォルダを読めない: {folder}: {error.strerror}") from error
+
+
+def _load_templates(path: Path) -> Templates:
+    try:
+        templates = load_templates(path)
+        find_missing(templates)  # 形の違う見本を、画像を読む前に見つける
+    except OSError as error:
+        raise _InputError(f"見本のファイルを読めない: {path}: {error.strerror}") from error
+    except ValueError as error:
+        raise _InputError(f"見本を使えない: {error}") from error
+    return templates
 
 
 def _fail(*lines: str) -> int:
@@ -88,9 +152,28 @@ def _report_lines(report: AccuracyReport) -> list[str]:
     lines += [f"  {m.image.name}  {m.name}  正解 {m.expected}  読んだ値 {m.actual}" for m in report.wrong]
     lines += ["", f"読めない: {len(report.unread)} 件"]
     lines += [f"  {m.image.name}  {m.name}  正解 {m.expected}" for m in report.unread]
-    lines += ["", f"リザルト画面と判定されなかった画像: {len(report.not_result)} 枚"]
-    lines += [f"  {image.name}" for image in report.not_result]
-    return [*lines, "", *_unusable_lines(report.unusable)]
+    return [*lines, "", *_not_result_lines(report.not_result), "", *_unusable_lines(report.unusable)]
+
+
+def _learning_lines(report: LearningReport) -> list[str]:
+    lines = [f"覚えた画像: {len(report.learned)} 枚", "", f"覚えなかった項目: {len(report.not_learned)} 件"]
+    lines += [f"  {item.image.name}  {item.name}  正解 {item.expected}" for item in report.not_learned]
+    return [*lines, "", *_not_result_lines(report.not_result), "", *_unusable_lines(report.unusable)]
+
+
+def _missing_lines(missing: MissingTemplates) -> list[str]:
+    kinds = [
+        ("スコアの数字", [str(digit) for digit in missing.score_digits]),
+        ("ほかの項目の数字", [str(digit) for digit in missing.other_digits]),
+        ("王冠", [f"{number} {CROWN_NAMES[number]}" for number in missing.crowns]),
+        ("難易度", [f"{number} {COURSE_NAMES[number]}" for number in missing.courses]),
+    ]
+    lines = [f"  {kind}: {', '.join(names)}" for kind, names in kinds if names]
+    return ["足りない見本:", *lines] if lines else ["足りない見本は無い"]
+
+
+def _not_result_lines(images: list[Path]) -> list[str]:
+    return [f"リザルト画面と判定されなかった画像: {len(images)} 枚", *(f"  {image.name}" for image in images)]
 
 
 def _unusable_lines(unusable: list[UnusableImage]) -> list[str]:

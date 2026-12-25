@@ -56,6 +56,19 @@ def read_course(templates: Templates, frame: np.ndarray) -> int | None:
     return icon if icon is not None and _TEXT_COURSE[icon] == text else None
 
 
+def missing_crowns(templates: Templates) -> tuple[int, ...]:
+    """見本の無い王冠の番号。見本の形が違えば ValueError。"""
+    samples = _samples(templates, "crown", CROWNS)
+    return tuple(crown for crown in CROWNS if len(samples[crown]) == 0)
+
+
+def missing_courses(templates: Templates) -> tuple[int, ...]:
+    """絵か文字の見本が無い難易度の番号。見本の形が違えば ValueError。"""
+    icons = _samples(templates, "course_icon", COURSES)
+    texts = _samples(templates, "course_text", _TEXT_COURSES)
+    return tuple(c for c in COURSES if len(icons[c]) == 0 or len(texts[_TEXT_COURSE[c]]) == 0)
+
+
 def _learn(templates: Templates, frame: np.ndarray, name: str, number: int, numbers: tuple[int, ...]) -> None:
     image = _crop(frame, name, SHIFT)
     samples = _samples(templates, name, numbers)[number]

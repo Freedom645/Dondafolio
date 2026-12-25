@@ -1,6 +1,6 @@
 """正解の分かっている画像で、読み取りの正答率を数える。
 
-見本を作った画像そのもので確かめると正答率が高く出すぎるので、覚える画像と確かめる画像を分ける。
+見本を作った画像そのもので確かめると正答率が高く出すぎるので、その場で覚えるときは、覚える画像と確かめる画像を分ける。
 """
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, fields
@@ -119,6 +119,19 @@ def measure_accuracy(
     report.wrong.sort(key=lambda miss: order[miss.image])
     report.unread.sort(key=lambda miss: order[miss.image])
     report.not_result.sort(key=order.__getitem__)
+    return report
+
+
+def measure_reader(samples: Iterable[AnsweredImage], load_image: LoadImage, reader: ResultReader) -> AccuracyReport:
+    """組に分けず、覚え終わった reader で使える画像をすべて 1 回ずつ確かめる。"""
+    report = AccuracyReport()
+    for sample in sorted(samples, key=lambda s: (s.stamp, s.image.name)):
+        try:
+            image = load_image(sample.image)
+        except (OSError, ValueError) as error:
+            report.unusable.append(UnusableImage(sample.image, str(error)))
+        else:
+            _check(report, sample, reader.read(image))
     return report
 
 

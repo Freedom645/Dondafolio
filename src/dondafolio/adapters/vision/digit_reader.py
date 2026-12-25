@@ -48,6 +48,11 @@ def read_digits(templates: Templates, name: str, masks: list[np.ndarray] | None)
     return int("".join(map(str, digits)))
 
 
+def missing_digits(templates: Templates, name: str) -> tuple[int, ...]:
+    """name の項目を読むのに足りない数字。見本の形が違えば ValueError。"""
+    return tuple(digit for digit, images in enumerate(_samples(templates, name)) if len(images) == 0)
+
+
 def _key(name: str, digit: int) -> str:
     return f"digit_{_SETS[name]}_{digit}"
 
