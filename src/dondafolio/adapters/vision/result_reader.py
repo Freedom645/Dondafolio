@@ -5,11 +5,18 @@ import numpy as np
 
 from dondafolio.domain.play import PlayResult
 
-from .digit_reader import learn_digits, read_digits
+from .digit_reader import learn_digits, missing_digits, read_digits
 from .digits import split_digits
 from .frame import normalize
 from .layout import RESULT_DIGITS
-from .picture_reader import learn_course, learn_crown, read_course, read_crown
+from .picture_reader import (
+    learn_course,
+    learn_crown,
+    missing_courses,
+    missing_crowns,
+    read_course,
+    read_crown,
+)
 from .templates import Templates
 
 
@@ -20,8 +27,29 @@ class LearnReport:
     すでに似た見本があって増えなかった項目も learned に入る。
     """
 
+    is_result: bool  # リザルト画面でなければ何も覚えない
     learned: tuple[str, ...]
     not_learned: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class MissingTemplates:
+    """1 枚も見本の無い数字と番号。"""
+
+    score_digits: tuple[int, ...]
+    other_digits: tuple[int, ...]  # スコア以外の 5 項目で共通
+    crowns: tuple[int, ...]
+    courses: tuple[int, ...]
+
+
+def find_missing(templates: Templates) -> MissingTemplates:
+    """templates に足りないもの。読み取りに使えない形の見本があれば ValueError。"""
+    return MissingTemplates(
+        score_digits=missing_digits(templates, "score"),
+        other_digits=missing_digits(templates, "good"),
+        crowns=missing_crowns(templates),
+        courses=missing_courses(templates),
+    )
 
 
 def split_result(frame: np.ndarray) -> dict[str, list[np.ndarray]] | None:
@@ -81,6 +109,7 @@ class TemplateResultReader:
             self._templates.update(templates)
         names = [field.name for field in fields(PlayResult)]
         return LearnReport(
+            is_result=digits is not None,
             learned=tuple(name for name in names if name in learned),
             not_learned=tuple(name for name in names if name not in learned),
         )
