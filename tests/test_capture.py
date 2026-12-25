@@ -1,0 +1,341 @@
+"""窓の取り込み。Windows の API は偽物に差し替える。"""
+import sys
+from types import SimpleNamespace
+
+import numpy as np
+import pytest
+
+from dondafolio.infra.capture import (
+    D3D_DRIVER_TYPE_WARP,
+    GraphicsApi,
+    TitledWindowFinder,
+    WindowCapture,
+    bgr_from_bgra,
+)
+from dondafolio.infra.windows import Rect, Window
+
+on_windows = pytest.mark.skipif(sys.platform != "win32", reason="winrt は Windows にしか無い")
+
+
+def size(width, height):
+    return SimpleNamespace(width=width, height=height)
+
+
+class Resource:
+    def __init__(self, error=None):
+        self.closed = 0
+        self.error = error
+
+    def close(self):
+        self.closed += 1
+        if self.error:
+            raise self.error
+
+
+class Frame(Resource):
+    def __init__(self, value, width=12, height=10):
+        super().__init__()
+        self.value = value
+        self.content_size = size(width, height)
+
+
+class Pool(Resource):
+    def __init__(self):
+        super().__init__()
+        self.frames = []
+
+    def try_get_next_frame(self):
+        frame = self.frames.pop(0) if self.frames else None
+        if isinstance(frame, Exception):
+            raise frame
+        return frame
+
+
+class Session(Resource):
+    started = False
+    start_error = None
+
+    def start_capture(self):
+        if self.start_error:
+            raise self.start_error
+        self.started = True
+
+
+class FakeGraphics:
+    """fail に入れた名前の処理だけが失敗する。"""
+
+    def __init__(self, fail=None, error=None):
+        self.fail = fail
+        self.error = error or OSError("boom")
+        self.device, self.pool, self.session = Resource(), Pool(), Session()
+        self.handles, self.recreated = [], []
+        self.supported = True
+        if fail == "start":
+            self.session.start_error = self.error
+
+    def _do(self, name, result):
+        if self.fail == name:
+            raise self.error
+        return result
+
+    def is_supported(self):
+        return self._do("supported", self.supported)
+
+    def create_item(self, handle):
+        self.handles.append(handle)
+        return self._do("item", SimpleNamespace(size=size(12, 10)))
+
+    def create_device(self):
+        return self._do("device", self.device)
+
+    def create_pool(self, device, _size):
+        return self._do("pool", self.pool)
+
+    def recreate_pool(self, pool, device, new):
+        self._do("recreate", None)
+        self.recreated.append((new.width, new.height))
+
+    def create_session(self, pool, item):
+        return self._do("session", self.session)
+
+    def read_frame(self, frame):
+        self._do("read", None)
+        image = np.zeros((frame.content_size.height, frame.content_size.width, 3), np.uint8)
+        image[3:-1, 1:-1] = frame.value  # 枠と題名の帯は 0 のまま
+        return image
+
+
+class FakeWindows:
+    """幅 1 の枠と高さ 3 の題名の帯がある窓。"""
+
+    def __init__(self, titles=("架空の窓",)):
+        self.titles = titles
+        self.open, self.minimized = True, False
+        self.width, self.height = 12, 10
+
+    def list_windows(self):
+        return [Window(i, title) for i, title in enumerate(self.titles, 7)]
+
+    def is_open(self, handle):
+        return self.open
+
+    def is_minimized(self, handle):
+        return self.minimized
+
+    def bounds(self, handle):
+        return (Rect(-5, -5, self.width - 5, self.height - 5),
+                Rect(-4, -2, self.width - 6, self.height - 6))
+
+
+@pytest.fixture
+def windows():
+    return FakeWindows()
+
+
+@pytest.fixture
+def graphics():
+    return FakeGraphics()
+
+
+@pytest.fixture
+def capture(windows, graphics):
+    return WindowCapture(7, windows, graphics)
+
+
+def test_row_padding_is_skipped_and_the_result_is_a_copy():
+    expected = np.arange(2 * 3 * 3, dtype=np.uint8).reshape(2, 3, 3)
+    data = bytearray(b"\xee" * (5 + 16 + 12))  # 先頭のずれ 5、1 行 16、最後の行に詰め物は無い
+    for y in range(2):
+        for x in range(3):
+            at = 5 + y * 16 + x * 4
+            data[at:at + 3] = expected[y, x].tobytes()
+    image = bgr_from_bgra(data, 5, 3, 2, 16)
+    data[:] = bytes(len(data))
+    assert image.dtype == np.uint8
+    np.testing.assert_array_equal(image, expected)
+
+
+@pytest.mark.parametrize(("width", "height", "stride"), [(3, 3, 12), (3, 2, 11), (0, 2, 12)])
+def test_a_wrong_buffer_is_an_error(width, height, stride):
+    with pytest.raises(OSError, match="並び"):
+        bgr_from_bgra(bytes(24), 0, width, height, stride)
+
+
+def test_only_the_newest_frame_is_returned_without_the_border(capture, graphics):
+    frames = [Frame(1), Frame(2), Frame(3)]
+    graphics.pool.frames = list(frames)
+    image = capture.latest()
+    assert image.shape == (6, 10, 3)
+    assert (image == 3).all()
+    assert [f.closed for f in frames] == [1, 1, 1]
+    assert capture.latest() is None
+
+
+def test_resize_recreates_the_pool(capture, windows, graphics):
+    windows.width, windows.height = 22, 20
+    frames = [Frame(1, 22, 20), Frame(2, 22, 20)]
+    graphics.pool.frames = [frames[0]]
+    assert capture.latest() is None
+    graphics.pool.frames = [frames[1]]
+    assert capture.latest().shape == (16, 20, 3)
+    assert graphics.recreated == [(22, 20)]
+    assert [f.closed for f in frames] == [1, 1]
+
+
+def test_content_outside_the_image_is_no_image(capture, windows, graphics):
+    windows.width = 30
+    graphics.pool.frames = [Frame(1)]
+    assert capture.latest() is None
+
+
+def test_minimized_window_has_no_image_and_leaves_no_old_frame(capture, windows, graphics):
+    windows.minimized = True
+    old = Frame(1, 1, 1)
+    graphics.pool.frames = [old]
+    assert capture.latest() is None
+    assert not capture.is_closed()
+    assert old.closed == 1
+    assert graphics.recreated == []
+    windows.minimized = False
+    assert capture.latest() is None
+    graphics.pool.frames = [Frame(2)]
+    assert (capture.latest() == 2).all()
+
+
+def test_closed_window(capture, windows, graphics):
+    assert not capture.is_closed()
+    windows.open = False
+    graphics.pool.frames = [Frame(1)]
+    assert capture.is_closed()
+    assert capture.latest() is None
+
+
+def test_close_twice(capture, graphics):
+    capture.close()
+    capture.close()
+    assert [r.closed for r in (graphics.session, graphics.pool, graphics.device)] == [1, 1, 1]
+    assert capture.latest() is None
+
+
+def test_close_continues_after_a_failure(capture, graphics):
+    graphics.session.error = RuntimeError("boom")
+    with pytest.raises(OSError, match="片付けられない"):
+        capture.close()
+    assert [graphics.pool.closed, graphics.device.closed] == [1, 1]
+    capture.close()
+
+
+@pytest.mark.parametrize(("fail", "made"), [
+    ("item", []),
+    ("device", []),
+    ("pool", ["device"]),
+    ("session", ["device", "pool"]),
+    ("start", ["device", "pool", "session"]),
+])
+@pytest.mark.parametrize("error", [OSError("boom"), RuntimeError("boom")])
+def test_failure_while_starting_cleans_up(windows, fail, made, error):
+    graphics = FakeGraphics(fail, error)
+    graphics.device.error = OSError("片付けの失敗")  # 始められない理由を隠さない
+    with pytest.raises(OSError, match="始められない: boom"):
+        WindowCapture(7, windows, graphics)
+    assert [n for n in ("device", "pool", "session") if getattr(graphics, n).closed] == made
+
+
+@pytest.mark.parametrize("fail", ["read", "recreate"])
+def test_failure_while_capturing_is_explained(windows, fail):
+    graphics = FakeGraphics(fail, RuntimeError("boom"))
+    capture = WindowCapture(7, windows, graphics)
+    frame = Frame(1) if fail == "read" else Frame(1, 22, 20)
+    graphics.pool.frames = [frame]
+    with pytest.raises(OSError, match="取り込めない: boom"):
+        capture.latest()
+    assert frame.closed == 1
+
+
+def test_failure_while_receiving_frames_closes_the_received_one(capture, graphics):
+    frame = Frame(1)
+    graphics.pool.frames = [frame, OSError("boom")]
+    with pytest.raises(OSError, match="取り込めない"):
+        capture.latest()
+    assert frame.closed == 1
+
+
+def test_finder_captures_only_the_titled_window(graphics):
+    finder = TitledWindowFinder("架空の窓", FakeWindows(["別の窓", "架空の窓"]), graphics)
+    assert isinstance(finder.find(), WindowCapture)
+    assert graphics.handles == [8]
+    assert graphics.session.started
+
+
+@pytest.mark.parametrize("titles", [[], ["別の窓"]])
+def test_finder_without_the_window(graphics, titles):
+    assert TitledWindowFinder("架空の窓", FakeWindows(titles), graphics).find() is None
+    assert graphics.handles == []
+
+
+def test_finder_does_not_choose_from_many(graphics):
+    with pytest.raises(OSError, match="2 個"):
+        TitledWindowFinder("架空の窓", FakeWindows(["架空の窓"] * 2), graphics).find()
+    assert graphics.handles == []
+
+
+def test_finder_on_an_unsupported_windows(windows, graphics):
+    graphics.supported = False
+    with pytest.raises(OSError, match="対応していない"):
+        TitledWindowFinder("架空の窓", windows, graphics).find()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
+def test_only_works_on_windows():
+    with pytest.raises(OSError, match="Windows だけ"):
+        GraphicsApi()
+    with pytest.raises(OSError, match="Windows だけ"):
+        TitledWindowFinder("架空の窓")
+
+
+# ---- ここから下は本物の winrt を使う。GPU も表示中の窓も要らないものだけ ----
+
+@on_windows
+def test_winrt_names_exist():
+    from winrt.windows.graphics.capture import (
+        Direct3D11CaptureFrame,
+        Direct3D11CaptureFramePool,
+        GraphicsCaptureItem,
+        GraphicsCaptureSession,
+    )
+
+    GraphicsApi()  # 使うモジュールと名前をすべて import する
+    # 型引数のある IAsyncOperation は、クラスに名前が出ない。下のテストで実物を使って確かめる
+    names = {
+        GraphicsCaptureItem: ["size"],
+        Direct3D11CaptureFrame: ["surface", "content_size", "close"],
+        Direct3D11CaptureFramePool: [
+            "create_free_threaded", "recreate", "create_capture_session", "try_get_next_frame", "close"],
+        GraphicsCaptureSession: ["is_supported", "start_capture", "is_cursor_capture_enabled", "close"],
+    }
+    assert [(owner.__name__, n) for owner, used in names.items() for n in used if not hasattr(owner, n)] == []
+
+
+@on_windows
+def test_real_async_operation_can_be_waited_for():
+    from winrt.windows.storage.streams import InMemoryRandomAccessStream
+
+    operation = InMemoryRandomAccessStream().flush_async()
+    assert callable(operation.cancel)
+    assert isinstance(GraphicsApi()._wait(operation), bool)
+
+
+@on_windows
+def test_real_bitmap_can_be_read():
+    from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap
+
+    assert hasattr(SoftwareBitmap, "create_copy_from_surface_async")
+    bitmap = SoftwareBitmap(BitmapPixelFormat.BGRA8, 5, 3)
+    image = GraphicsApi()._read_bitmap(bitmap)
+    bitmap.close()
+    assert (image.shape, image.dtype) == ((3, 5, 3), np.uint8)
+
+
+@on_windows
+def test_real_device_can_be_made_without_a_gpu():
+    GraphicsApi().create_device([D3D_DRIVER_TYPE_WARP]).close()
