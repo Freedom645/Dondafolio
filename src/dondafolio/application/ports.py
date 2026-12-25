@@ -2,6 +2,7 @@
 
 infra は application を import できない。infra が満たすものは、標準の型と numpy だけで書く。
 """
+from datetime import datetime
 from typing import Protocol
 
 import numpy as np
@@ -41,6 +42,25 @@ class CompletedResultReader(Protocol):
         数字が出そろっても王冠がまだ無い画面は None。
         読めなかった項目だけが None になる。使えない大きさや形の画像は ValueError。
         """
+        ...
+
+
+class PlayListener(Protocol):
+    """プレイの出来事を受け取る。1 回のプレイは、始まりの後、残り 2 つのどちらか 1 回で終わる。"""
+
+    def play_started(self, at: datetime) -> None:
+        """プレイが始まった。"""
+        ...
+
+    def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> None:
+        """結果が決まった。確定しなかった項目は None。
+
+        at は完成したリザルト画面を最初に見た時刻。image は取り込んだままの BGR の画像。
+        """
+        ...
+
+    def play_ended_without_result(self, at: datetime) -> None:
+        """完成したリザルト画面を見ないまま終わった。"""
         ...
 
 
