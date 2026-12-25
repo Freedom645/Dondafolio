@@ -125,6 +125,19 @@ def test_reports_what_was_skipped_and_uses_the_rest(tmp_path, output, capsys):
     assert rows(capsys.readouterr().out)["good"] == ["100.0%", "2", "0", "0", "0"]
 
 
+def test_score_type_is_checked_but_not_learned(tmp_path, output, capsys):
+    types = ["真打", "通常"] * 2
+    folder = make(tmp_path / "learn", [replace(p, score_type=t) for p, t in zip(KINDS, types, strict=True)])
+    answers = {f"s{i}": replace(play, score_type="真打") for i, play in enumerate(KINDS)}
+    write_answers(folder / "plays.tsv", answers, [*NAMES, "score_type"])
+    assert learn(folder, output) == 0
+    assert "覚えなかった項目: 0 件" in capsys.readouterr().out
+    assert check(folder, output) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert ["score_type", "50.0%", "2", "2", "0", "0"] in [line.split() for line in lines]
+    assert "  s1.png  score_type  正解 真打  読んだ値 通常" in lines
+
+
 def test_nothing_learned_makes_no_file(tmp_path, output, capsys):
     folder = tmp_path / "learn"
     folder.mkdir()

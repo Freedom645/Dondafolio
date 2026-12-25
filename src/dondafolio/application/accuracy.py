@@ -70,8 +70,8 @@ class Miss:
 
     image: Path
     name: str
-    expected: int
-    actual: int | None
+    expected: int | str
+    actual: int | str | None
 
 
 @dataclass

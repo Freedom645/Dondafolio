@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sqlite3
 import tempfile
 import unittest
 
@@ -99,6 +100,40 @@ class Results(Base):
         self.store.set_shot(play_id, "a.png")
         self.assertEqual([(b["title"], b["score"]) for b in self.store.bests()], [("曲名", 900000)])
         self.assertEqual([p["shot"] for p in self.store.plays()], [None, "a.png"])
+
+
+class ScoreType(Base):
+
+    def test_the_value_is_kept(self):
+        for score_type in ("真打", "通常", None):
+            self.store.add_play({**payload(), "score_type": score_type})
+        self.assertEqual([p["score_type"] for p in self.store.plays()], [None, "通常", "真打"])
+
+    def test_an_old_database_gets_the_column_at_the_end(self):
+        path = self.path + ".old"
+        db = sqlite3.connect(path)
+        db.row_factory = sqlite3.Row
+        self.addCleanup(db.close)
+        # score_type が無かったころの play 表
+        db.execute("""CREATE TABLE play (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, stamp TEXT, played_at TEXT, uid INTEGER, course INTEGER, title TEXT,
+            score INTEGER, good INTEGER, ok INTEGER, bad INTEGER, combo INTEGER, renda INTEGER, crown INTEGER,
+            best_before INTEGER, best_after INTEGER, new_best INTEGER, new_crown INTEGER, first_play INTEGER,
+            shot TEXT, business_date TEXT, session_id INTEGER, star INTEGER)""")
+        db.execute("INSERT INTO play (stamp, score, shot) VALUES ('old', 123, 'a.png')")
+        db.commit()
+        before = dict(db.execute("SELECT * FROM play").fetchone())
+        for stamp in ("b", "c"):  # 2 回目に開いたときは、もう列がある
+            store = Store(path)
+            store.add_play({**payload(stamp=stamp), "score_type": "真打"})
+            store.close()
+        old, *new = [dict(row) for row in db.execute("SELECT * FROM play ORDER BY id")]
+        self.assertEqual(old, {**before, "score_type": None})
+        self.assertEqual([(r["stamp"], r["score_type"]) for r in new], [("b", "真打"), ("c", "真打")])
+        # 新しく作った表も、同じ順番
+        columns = [row["name"] for row in self.store.db.execute("PRAGMA table_info(play)")]
+        self.assertEqual(columns, [*before, "score_type"])
+        self.assertEqual(list(old), columns)
 
 
 class Sessions(Base):

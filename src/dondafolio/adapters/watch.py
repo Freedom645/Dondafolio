@@ -94,7 +94,7 @@ def watch(
 ) -> None:
     """KeyboardInterrupt まで続ける。始められなければ OSError。
 
-    templates を渡すとリザルトも記録する。空なら画像だけを撮り、値は読めないままにする。
+    templates を渡すとリザルトも記録する。空なら画像を撮り、スコアの種類のほかは読めないままにする。
     """
     finder = desktop.finder(title)
     try:
@@ -114,7 +114,7 @@ def watch(
         recorder = None
         if templates is not None:
             if not templates:
-                log("見本が無いので、画像だけを撮り、値は空のまま残す。見本の作り方は docs/watch.md")
+                log("見本が無いので、画像を撮り、スコアの種類のほかは空のまま残す。見本の作り方は docs/watch.md")
             results = SpokenResultOutput(folder, files, log)
             cleanup.callback(_clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
@@ -156,6 +156,7 @@ def _result_line(result: PlayResult, at: datetime) -> str:
         "連打": result.renda,
         "王冠": payload["crown_name"],
         "難易度": payload["course_name"],
+        "スコアの種類": result.score_type,
     }
     cells = [f"{name} {'読めない' if value is None else value}" for name, value in values.items()]
     return "  ".join([payload["stamp"], *cells])

@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import codecs
 import contextlib
 import csv
 import io
@@ -21,7 +22,8 @@ PLAYS_COLUMNS = ["stamp", "uid", "title", "course", "course_name", "score",
                  "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
                  "best_before", "best_after", "new_best", "new_crown",
                  # この 3 列と uid は画面から分からないので、いつも空欄（docs/file-output.md）
-                 "fast", "slow", "timing_ms"]
+                 "fast", "slow", "timing_ms",
+                 "score_type"]
 
 SCORES_COLUMNS = ["uid", "title", "subtitle", "course", "course_name", "star",
                   "score", "good", "ok", "bad", "combo", "renda", "crown", "crown_name",
@@ -108,7 +110,10 @@ def _flag(payload, key):
 
 
 def append_play(path, payload):
-    """1 行足す。失敗したら書く前の中身に戻すので、同じ行を書き直してよい。"""
+    """1 行足す。失敗しても途中までの行は残さないので、同じ行を書き直してよい。
+
+    すでにあるファイルに足りない列があれば、先に全体を新しい形に直す。直せなければ OSError。
+    """
     play = payload.get("play") or {}
     row = {
         "stamp": payload["stamp"],
@@ -122,12 +127,14 @@ def append_play(path, payload):
         "best_after": _cell((payload.get("best_after") or {}).get("score")),
         "new_best": _flag(payload, "new_best"),
         "new_crown": _flag(payload, "new_crown"),
+        "score_type": _cell(payload.get("score_type")),
     }
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    columns = _prepare_columns(path)
     with open(path, "ab", buffering=0) as f:
         size = f.tell()
         text = io.StringIO()
-        w = csv.DictWriter(text, fieldnames=PLAYS_COLUMNS, restval="", delimiter="\t",
+        w = csv.DictWriter(text, fieldnames=columns, restval="", delimiter="\t",
                            lineterminator="\n")
         if not size:
             w.writeheader()
@@ -140,6 +147,44 @@ def append_play(path, payload):
             with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
                 f.truncate(size)
             raise
+
+
+def _prepare_columns(path):
+    """`plays.tsv` に書く列の順番。足りない列のあるファイルは、末尾に空の列を足した形に置き換える。"""
+    try:
+        with open(path, "rb") as f:
+            header = _parse_rows(f.readline())
+            if not header:
+                return PLAYS_COLUMNS  # 空のファイル。見出しから書く
+            [columns] = header
+            if "stamp" not in columns:
+                raise OSError("見出しに列 stamp が無い")
+            missing = [c for c in PLAYS_COLUMNS if c not in columns]
+            if not missing:
+                return columns
+            f.seek(0)
+            data = f.read()
+    except FileNotFoundError:
+        return PLAYS_COLUMNS
+    text = io.StringIO()
+    w = csv.writer(text, delimiter="\t", lineterminator="\n")
+    w.writerow([*columns, *missing])
+    for number, row in enumerate(_parse_rows(data)[1:], start=1):
+        if len(row) > len(columns):  # 足した列に、別の値が入ってしまう
+            raise OSError(f"{number} 件目の欄が見出しより多く、列 {', '.join(missing)} を足せない")
+        w.writerow(row and row + [""] * (len(columns) - len(row) + len(missing)))
+    bom = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
+    write_bytes_atomic(path, bom + text.getvalue().encode("utf-8"))
+    return [*columns, *missing]
+
+
+def _parse_rows(data):
+    try:
+        text = io.StringIO(data.decode("utf-8-sig"), newline="")
+        # strict にしないと、閉じていない引用符が後ろの行を黙って飲み込む
+        return list(csv.reader(text, delimiter="\t", strict=True))
+    except (UnicodeDecodeError, csv.Error) as error:
+        raise OSError(f"UTF-8 のタブ区切りとして読めない: {error}") from error
 
 
 def write_scores(path, bests):

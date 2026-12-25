@@ -3,6 +3,7 @@ import csv
 import json
 import re
 import sqlite3
+from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from dondafolio.domain.play import PlayResult
 AT = datetime(2026, 1, 2, 3, 4, 5)
 STAMP = "20260102-030405"
 SHOT = f"shots/{STAMP}.png"
-FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2)
+FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2, score_type="通常")
 HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=0, renda=None, crown=0, course=0)
 OUTPUTS = [SHOT, "result.json", "plays.tsv", "dondafolio.sqlite3"]
 
@@ -106,6 +107,16 @@ def test_payload_matches_the_documented_example():
     example["music"]["title"] = example["new_best"] = example["new_crown"] = None
     # 文字列で比べて、入れ子の中のキーの順番も確かめる
     assert json.dumps(result_payload(FULL, AT)) == json.dumps(example)
+
+
+@pytest.mark.parametrize("score_type", ["真打", "通常", None])
+def test_score_type_is_the_same_in_every_output(output, score_type):
+    output.play(replace(FULL, score_type=score_type))
+    written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
+    assert list(written)[-1] == "score_type" and written["score_type"] == score_type
+    assert output.rows()[0]["score_type"] == (score_type or "")
+    assert output.plays()[0]["score_type"] == score_type
+    assert output.logs == []
 
 
 def test_unread_values_are_null_and_zero_stays_zero(output):

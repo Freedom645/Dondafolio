@@ -3,12 +3,12 @@ from dataclasses import dataclass, fields
 
 import numpy as np
 
-from dondafolio.domain.play import PlayResult
+from dondafolio.domain.play import SCORE_TYPE_NORMAL, SCORE_TYPE_SHINUCHI, PlayResult
 
 from .digit_reader import learn_digits, missing_digits, read_digits
 from .digits import split_digits
 from .frame import normalize
-from .layout import RESULT_BALLOON, RESULT_DIGITS
+from .layout import RESULT_BALLOON, RESULT_DIGITS, RESULT_SCORE_TYPE
 from .picture_reader import (
     learn_course,
     learn_crown,
@@ -24,10 +24,18 @@ BALLOON_BLACK_MAX = 63  # 吹き出しの字と線の黒。BGR のどれもが�
 # 完成した画面で約 6.4%（ドンダフルコンボ。字が短い）か 10〜17%（ほか）
 BALLOON_BLACK_RATIO_MIN = 0.03
 
+# 「真」の印の明るい灰色や白。BGR の最大がこれ以上で、最大と最小の差がこれ以下
+MARK_BRIGHT_MIN = 120
+MARK_DIFFERENCE_MAX = 40
+# 印の領域に占めるその色の割合。docs/screen-layout.md の実測では、真打で 47〜50%、通常で 0%。
+# その間は、きらきらが重なるなどでどちらとも言えないので、読めないとする
+SHINUCHI_RATIO_MIN = 0.35
+NORMAL_RATIO_MAX = 0.05
+
 
 @dataclass(frozen=True)
 class LearnReport:
-    """PlayResult の全項目の名前を、覚えたかどうかで分けたもの。
+    """見本を使う項目の名前を、覚えたかどうかで分けたもの。見本を使わない score_type は、どちらにも入らない。
 
     すでに似た見本があって増えなかった項目も learned に入る。
     """
@@ -81,8 +89,19 @@ def has_balloon(frame: np.ndarray) -> bool:
     return bool(black.mean() >= BALLOON_BLACK_RATIO_MIN)
 
 
+def read_score_type(frame: np.ndarray) -> str | None:
+    """normalize 済みのリザルト画面の、スコアの種類。どちらとも言えなければ None。見本は要らない。"""
+    x0, y0, x1, y1 = RESULT_SCORE_TYPE
+    region = frame[y0 : y1 + 1, x0 : x1 + 1]
+    high, low = region.max(axis=2), region.min(axis=2)
+    ratio = ((high >= MARK_BRIGHT_MIN) & (high - low <= MARK_DIFFERENCE_MAX)).mean()
+    if ratio >= SHINUCHI_RATIO_MIN:
+        return SCORE_TYPE_SHINUCHI
+    return SCORE_TYPE_NORMAL if ratio <= NORMAL_RATIO_MAX else None
+
+
 class TemplateResultReader:
-    """見本と比べて読む。application の ResultReader と CompletedResultReader の実装。"""
+    """スコアの種類のほかは、見本と比べて読む。application の ResultReader と CompletedResultReader の実装。"""
 
     def __init__(self, templates: Templates) -> None:
         """templates は複製しない。learn で増えた見本は、渡された辞書に入る。"""
@@ -105,6 +124,7 @@ class TemplateResultReader:
             **{name: read_digits(self._templates, name, masks) for name, masks in digits.items()},
             crown=read_crown(self._templates, frame),
             course=read_course(self._templates, frame),
+            score_type=read_score_type(frame),
         )
 
     def learn(self, image: np.ndarray, answer: PlayResult) -> LearnReport:
@@ -129,7 +149,7 @@ class TemplateResultReader:
                 learn_course(templates, frame, answer.course)
                 learned.add("course")
             self._templates.update(templates)
-        names = [field.name for field in fields(PlayResult)]
+        names = [field.name for field in fields(PlayResult) if field.name != "score_type"]
         return LearnReport(
             is_result=digits is not None,
             learned=tuple(name for name in names if name in learned),

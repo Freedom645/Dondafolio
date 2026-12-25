@@ -19,7 +19,7 @@ class ResultConfirmer:
 
     def __init__(self) -> None:
         self._seen = 0
-        self._counts: dict[str, Counter[int]] = {name: Counter() for name in FIELD_NAMES}
+        self._counts: dict[str, Counter[int | str]] = {name: Counter() for name in FIELD_NAMES}
 
     def observe(self, result: PlayResult) -> None:
         self._seen += 1
@@ -39,7 +39,7 @@ class ResultConfirmer:
         return self._seen >= MAX_RESULTS or None not in map(_confirmed_value, self._counts.values())
 
 
-def _confirmed_value(counts: Counter[int]) -> int | None:
+def _confirmed_value(counts: Counter[int | str]) -> int | str | None:
     if len(counts) != 1:
         return None
     [(value, count)] = counts.items()

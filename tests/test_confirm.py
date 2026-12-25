@@ -6,7 +6,7 @@ import pytest
 from dondafolio.domain.confirm import FIELD_NAMES, MAX_RESULTS, SAME_VALUE_COUNT, ResultConfirmer
 from dondafolio.domain.play import PlayResult
 
-FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4)
+FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4, score_type="真打")
 
 
 def confirmer(*results):
@@ -49,6 +49,12 @@ def test_a_confirmed_value_is_dropped_when_a_different_value_appears():
     assert c.confirmed.score == FULL.score
     c.observe(replace(unread, score=1))
     assert c.confirmed == replace(unread, score=None)
+
+
+def test_a_different_score_type_loses_only_the_score_type():
+    c = confirmer(FULL, FULL, FULL)
+    c.observe(replace(FULL, score_type="通常"))
+    assert c.confirmed == replace(FULL, score_type=None)
 
 
 def test_gives_up_at_the_limit():

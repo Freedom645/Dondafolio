@@ -74,7 +74,7 @@ def _parser() -> argparse.ArgumentParser:
     watching.add_argument("--record", action="store_true", help="リザルトを撮り、読んだ結果を出力先のフォルダに残す")
     watching.add_argument(
         "--templates", type=Path, metavar="<見本.npz>",
-        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像だけを撮る",
+        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類だけを読む",
     )
     watching.set_defaults(run=_watch)
     return parser
@@ -186,7 +186,7 @@ def _report_lines(report: AccuracyReport) -> list[str]:
         numbers = (count.correct, count.wrong, count.unread, count.no_answer)
         rows.append((name, _rate(count), *map(str, numbers)))
     lines = [f"確かめた画像: {report.checked} 枚", ""]
-    lines += [_pad(row[0], 8) + "".join(_pad(cell, 10, right=True) for cell in row[1:]) for row in rows]
+    lines += [_pad(row[0], 10) + "".join(_pad(cell, 10, right=True) for cell in row[1:]) for row in rows]
     lines += ["", f"誤り: {len(report.wrong)} 件"]
     lines += [f"  {m.image.name}  {m.name}  正解 {m.expected}  読んだ値 {m.actual}" for m in report.wrong]
     lines += ["", f"読めない: {len(report.unread)} 件"]

@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS play (
     shot TEXT,
     business_date TEXT,      -- プレイ日（AM6:00 境界）
     session_id INTEGER,      -- play_session への紐付け
-    star INTEGER
+    star INTEGER,
+    score_type TEXT          -- 通常 / 真打。読めなければ NULL
 );
 CREATE INDEX IF NOT EXISTS play_uid ON play(uid, course);
 CREATE INDEX IF NOT EXISTS play_day ON play(business_date);
@@ -94,6 +95,9 @@ class Store:
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        # score_type が無かったころのデータベースに足す
+        if "score_type" not in [row["name"] for row in self.db.execute("PRAGMA table_info(play)")]:
+            self.db.execute("ALTER TABLE play ADD COLUMN score_type TEXT")
         self.db.commit()
 
     def close(self):
@@ -138,6 +142,7 @@ class Store:
             "new_crown": int(bool(payload.get("new_crown"))),
             "first_play": int(bool(payload.get("first_play"))),
             "business_date": _business_date_of(played_at), "star": music.get("star"),
+            "score_type": payload.get("score_type"),
         }
         with self.lock, self.db:
             cur = self.db.execute(

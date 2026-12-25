@@ -20,8 +20,8 @@ from tests.test_cli import KINDS
 from tests.test_watch import CLOSED, TITLE, FakeDesktop, Source
 
 START = datetime(2026, 1, 2, 3, 0, 0)
-FULL = PlayResult(876540, 208, 59, 13, 1467, 63, crown=3, course=3)
-SECOND = PlayResult(723456, 943, 0, 86, 72, 111, crown=2, course=2)
+FULL = PlayResult(876540, 208, 59, 13, 1467, 63, crown=3, course=3, score_type="真打")
+SECOND = PlayResult(723456, 943, 0, 86, 72, 111, crown=2, course=2, score_type="通常")
 UNREAD = PlayResult()
 
 
@@ -113,15 +113,15 @@ def test_one_play_is_recorded_once_from_the_completed_screen(out, screens, templ
     assert values == FULL
     written = json.loads((out / "result.json").read_text(encoding="utf-8"))
     assert written["stamp"] == stamp == "20260102-030010"  # 完成した画面を最初に見た 11 枚目
-    assert {**written["play"], "course": written["course"]} == asdict(FULL)
+    assert {**written["play"], "course": written["course"], "score_type": written["score_type"]} == asdict(FULL)
     assert run.shots() == [stamp]
     assert np.array_equal(read_image(out / "shots" / f"{stamp}.png"), screens["完成"])
-    assert run.query("SELECT stamp, shot, score, good, ok, bad, combo, renda, crown, course FROM play") == [
+    assert run.query("SELECT stamp, shot, score, good, ok, bad, combo, renda, crown, course, score_type FROM play") == [
         (stamp, f"shots/{stamp}.png", *astuple(FULL))]
     assert run.sessions() == ["done"]
     printed = capsys.readouterr()
     assert [line for line in printed.out.splitlines() if stamp in line] == [
-        f"{stamp}  スコア 876540  良 208  可 59  不可 13  最大コンボ 1467  連打 63  王冠 フルコンボ  難易度 おに"]
+        f"{stamp}  スコア 876540  良 208  可 59  不可 13  最大コンボ 1467  連打 63  王冠 フルコンボ  難易度 おに  スコアの種類 真打"]
     assert printed.err == ""
 
 
