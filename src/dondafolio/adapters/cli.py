@@ -21,7 +21,7 @@ from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
-from .songs import SongList, SongListError, load_songs
+from .songs import BUNDLED_SONGS, SongList, SongListError, load_songs
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, load_templates, save_templates
@@ -81,8 +81,8 @@ def _parser() -> argparse.ArgumentParser:
         help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類・オート・サポートだけを読む",
     )
     watching.add_argument(
-        "--songs", type=Path, metavar="<曲リスト.tsv>",
-        help="--record で曲名も残すのに使う、自分で用意した曲リスト。Windows の日本語の OCR が要る",
+        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
+        help="--record で曲名も残す。ファイルを省くと同梱の曲リストを使う。Windows の日本語の OCR が要る",
     )
     watching.set_defaults(run=_watch)
     return parser
