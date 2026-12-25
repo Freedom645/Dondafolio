@@ -8,7 +8,15 @@ from dondafolio.adapters.vision import result_reader
 from dondafolio.adapters.vision.result_reader import TemplateResultReader
 from dondafolio.application.ports import CompletedResultReader, ResultReader
 from dondafolio.domain.play import PlayResult
-from tests.synthetic import BALLOON_BOX, CROWN_BOX, SCORE_TYPE_BOX, digit_box, result_screen
+from tests.synthetic import (
+    BALLOON_BOX,
+    CROWN_BOX,
+    OPTION_BOXES,
+    SCORE_TYPE_BOX,
+    digit_box,
+    draw_option,
+    result_screen,
+)
 
 DIGITS = ("score", "good", "ok", "bad", "combo", "renda")
 ALL = (*DIGITS, "crown", "course")
@@ -273,6 +281,117 @@ def test_synthetic_mark_is_about_as_large_as_the_real_one():
     region = screen(replace(CLEARED, score_type="真打"))[y0 : y1 + 1, x0 : x1 + 1].astype(int)
     high, low = region.max(axis=2), region.min(axis=2)
     assert 0.44 <= ((high >= 120) & (high - low <= 40)).mean() <= 0.50
+
+
+def options(image):
+    result = TemplateResultReader({}).read(image)
+    return result.support, result.auto
+
+
+def option_region(image, place):
+    x0, y0, x1, y1 = OPTION_BOXES[place]
+    return image[y0 : y1 + 1, x0 : x1 + 1]
+
+
+@both_results
+@pytest.mark.parametrize("other", [False, True])
+@pytest.mark.parametrize(("support", "auto"), [
+    (False, False), (True, False), (False, True), (True, True), (True, None), (None, None)])
+def test_options_are_read_and_change_nothing_else(reader, values, support, auto, other):
+    values = replace(values, support=support, auto=auto)
+    image = result_screen(values, cleared=values.crown != 0, balloon="normal", other_option=other)
+    assert reader.read(image) == reader.read_completed(image) == values
+    assert options(shrink(image)) == (support, auto)
+
+
+NO_OPTIONS = replace(CLEARED, support=False, auto=False)
+
+
+@pytest.mark.parametrize("offset", [(-1, 0), (1, 0), (0, -1), (0, 1)])
+def test_options_are_read_when_slightly_moved(offset):
+    for support, auto in ((True, True), (False, True), (True, False)):
+        image = result_screen(replace(CLEARED, support=support, auto=auto), offset=offset, other_option=True)
+        assert options(image) == (support, auto)
+
+
+@pytest.mark.parametrize("color", [(30, 110, 240), (150, 150, 150)])
+def test_shapes_without_a_frame_are_not_options(color):
+    image = screen(NO_OPTIONS)
+    cv2.rectangle(image, (120, 440), (230, 500), color, -1)
+    assert options(image) == (False, False)
+    for place in (0, 1):  # 三辺だけの黒い線と、中の黒い四角
+        region = option_region(image, place)
+        region[:3] = region[:, :3] = region[:, -3:] = 0
+        region[8:-8, 8:-8] = 0
+    assert options(image) == (False, False)
+    draw_option(image, 0, "サポート")  # 1 番目でも間違えない
+    assert options(image) == (True, False)
+
+
+def test_auto_is_looked_for_only_where_it_can_appear():
+    image = screen(NO_OPTIONS)
+    draw_option(image, 0, "ほか")
+    draw_option(image, 1, "オート")
+    assert options(image) == (False, False)
+    draw_option(image, 0, "オート")
+    draw_option(image, 1, "サポート")
+    assert options(image) == (False, True)
+
+
+@pytest.mark.parametrize("side", ["top", "bottom", "left", "right"])
+@pytest.mark.parametrize(("length", "present"), [(11, False), (12, None), (22, None), (23, True)])
+def test_option_frame_boundaries(side, length, present):
+    """角を除いた 28px のうち、1 辺だけ線を length の長さにする。"""
+    image = screen(replace(CLEARED, support=True, auto=True))
+
+    def shorten(place):
+        region = option_region(image, place)
+        view = {"top": region, "bottom": region[::-1], "left": region.transpose(1, 0, 2),
+                "right": region[:, ::-1].transpose(1, 0, 2)}[side]
+        view[:3, 6 + length : -6] = (90, 160, 80)
+
+    shorten(1)
+    assert options(image) == (True, present)
+    shorten(0)
+    assert options(image) == {False: (False, False), None: (None, None), True: (True, True)}[present]
+
+
+ORANGE, GRAY = (50, 70, 200), (112, 100, 106)  # どちらも、その色とみなす範囲の端
+
+
+@pytest.mark.parametrize(("color", "ratio", "first", "second"), [
+    (ORANGE, 0.41, (True, False), False), (ORANGE, 0.39, (None, None), None),
+    (ORANGE, 0.26, (None, None), None), (ORANGE, 0.24, (False, False), False),
+    (GRAY, 0.81, (False, True), True), (GRAY, 0.79, (None, None), None),
+    (GRAY, 0.71, (None, None), None), (GRAY, 0.69, (False, False), False),
+    ((51, 70, 200), 1, (False, False), False), ((50, 69, 200), 1, (False, False), False),
+    ((50, 141, 200), 1, (False, False), False), ((50, 70, 199), 1, (False, False), False),
+    ((113, 100, 106), 1, (False, False), False),
+])
+def test_option_color_boundaries(color, ratio, first, second):
+    """first は 0 番目に描いたときの両方の値、second はサポートの右に描いたときのオートの値。"""
+    def fill(place):
+        inside = option_region(image, place)[4:-4, 4:-4]
+        inside[:] = (200, 90, 30)
+        order = np.arange(inside[..., 0].size).reshape(inside.shape[:2])
+        inside[order < ratio * order.size] = color
+
+    image = screen(replace(CLEARED, support=True, auto=True))
+    fill(1)
+    assert options(image) == (True, second)
+    fill(0)
+    draw_option(image, 1, "ほか")
+    assert options(image) == first
+
+
+@pytest.mark.parametrize(("mark", "orange", "gray"), [("サポート", 0.63, 0.02), ("オート", 0, 1), ("ほか", 0.03, 0.57)])
+def test_synthetic_options_are_colored_like_the_real_ones(mark, orange, gray):
+    image = screen(NO_OPTIONS)
+    draw_option(image, 0, mark)
+    inside = option_region(image, 0)[4:-4, 4:-4].astype(int)
+    b, g, r = np.moveaxis(inside, 2, 0)
+    assert ((r >= 200) & (g >= 70) & (g <= 140) & (b <= 50)).mean() == pytest.approx(orange, abs=0.04)
+    assert (inside.max(axis=2) - inside.min(axis=2) <= 12).mean() == pytest.approx(gray, abs=0.04)
 
 
 def test_completed_screen_is_processed_once(reader, monkeypatch):

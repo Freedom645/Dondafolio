@@ -6,7 +6,8 @@ import pytest
 from dondafolio.domain.confirm import FIELD_NAMES, MAX_RESULTS, SAME_VALUE_COUNT, ResultConfirmer
 from dondafolio.domain.play import PlayResult
 
-FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4, score_type="真打")
+FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4, score_type="真打",
+                  support=False, auto=False)
 
 
 def confirmer(*results):

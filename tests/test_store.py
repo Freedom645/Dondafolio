@@ -109,7 +109,21 @@ class ScoreType(Base):
             self.store.add_play({**payload(), "score_type": score_type})
         self.assertEqual([p["score_type"] for p in self.store.plays()], [None, "通常", "真打"])
 
-    def test_an_old_database_gets_the_column_at_the_end(self):
+    def test_options_are_kept(self):
+        for support, auto in ((True, False), (False, True), (None, None)):
+            self.store.add_play({**payload(), "support": support, "auto": auto})
+        self.store.add_play(payload())
+        self.assertEqual([(p["support"], p["auto"]) for p in self.store.plays()],
+                         [(None, None), (None, None), (0, 1), (1, 0)])
+
+    def test_an_old_database_gets_the_columns_at_the_end(self):
+        self.check_old_database({})
+
+    def test_a_database_with_only_score_type_gets_the_rest(self):
+        self.check_old_database({"score_type": "通常"})
+
+    def check_old_database(self, known):
+        """known は、すでに足してある列とその値。"""
         path = self.path + ".old"
         db = sqlite3.connect(path)
         db.row_factory = sqlite3.Row
@@ -121,18 +135,22 @@ class ScoreType(Base):
             best_before INTEGER, best_after INTEGER, new_best INTEGER, new_crown INTEGER, first_play INTEGER,
             shot TEXT, business_date TEXT, session_id INTEGER, star INTEGER)""")
         db.execute("INSERT INTO play (stamp, score, shot) VALUES ('old', 123, 'a.png')")
-        db.commit()
         before = dict(db.execute("SELECT * FROM play").fetchone())
+        for name, value in known.items():
+            db.execute(f"ALTER TABLE play ADD COLUMN {name} TEXT")
+            db.execute(f"UPDATE play SET {name} = ?", (value,))
+        db.commit()
         for stamp in ("b", "c"):  # 2 回目に開いたときは、もう列がある
             store = Store(path)
-            store.add_play({**payload(stamp=stamp), "score_type": "真打"})
+            store.add_play({**payload(stamp=stamp), "score_type": "真打", "support": True, "auto": False})
             store.close()
         old, *new = [dict(row) for row in db.execute("SELECT * FROM play ORDER BY id")]
-        self.assertEqual(old, {**before, "score_type": None})
-        self.assertEqual([(r["stamp"], r["score_type"]) for r in new], [("b", "真打"), ("c", "真打")])
+        self.assertEqual(old, {**before, "score_type": None, "support": None, "auto": None, **known})
+        self.assertEqual([(r["stamp"], r["score_type"], r["support"], r["auto"]) for r in new],
+                         [("b", "真打", 1, 0), ("c", "真打", 1, 0)])
         # 新しく作った表も、同じ順番
         columns = [row["name"] for row in self.store.db.execute("PRAGMA table_info(play)")]
-        self.assertEqual(columns, [*before, "score_type"])
+        self.assertEqual(columns, [*before, "score_type", "support", "auto"])
         self.assertEqual(list(old), columns)
 
 

@@ -22,3 +22,5 @@ class PlayResult:
     crown: int | None = None
     course: int | None = None
     score_type: str | None = None  # SCORE_TYPES のどれか
+    support: bool | None = None  # 演奏オプションの「サポート」（演奏の補助）を付けたか
+    auto: bool | None = None  # 演奏オプションの「オート」（自動演奏）を付けたか

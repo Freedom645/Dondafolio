@@ -26,7 +26,7 @@ def result_payload(result: PlayResult, at: datetime) -> dict:
     """`result.json` の形にする。at はローカル時刻。曲と自己ベストはまだ分からないので None。"""
     play = asdict(result)
     course = play.pop("course")
-    score_type = play.pop("score_type")
+    added = {name: play.pop(name) for name in ("score_type", "support", "auto")}  # 後から足したので末尾に置く
     return {
         "stamp": at.strftime("%Y%m%d-%H%M%S"),
         "time": at.strftime("%Y-%m-%d %H:%M:%S"),
@@ -40,7 +40,7 @@ def result_payload(result: PlayResult, at: datetime) -> dict:
         "crown_name": crown_name(result.crown),
         "new_best": None,
         "new_crown": None,
-        "score_type": score_type,
+        **added,
     }
 
 

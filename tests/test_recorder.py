@@ -20,7 +20,8 @@ from dondafolio.domain.play import PlayResult
 AT = datetime(2026, 1, 2, 3, 4, 5)
 STAMP = "20260102-030405"
 SHOT = f"shots/{STAMP}.png"
-FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2, score_type="通常")
+FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2, score_type="通常",
+                  support=False, auto=False)
 HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=0, renda=None, crown=0, course=0)
 OUTPUTS = [SHOT, "result.json", "plays.tsv", "dondafolio.sqlite3"]
 
@@ -113,9 +114,26 @@ def test_payload_matches_the_documented_example():
 def test_score_type_is_the_same_in_every_output(output, score_type):
     output.play(replace(FULL, score_type=score_type))
     written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
-    assert list(written)[-1] == "score_type" and written["score_type"] == score_type
+    assert list(written)[-3:] == ["score_type", "support", "auto"] and written["score_type"] == score_type
     assert output.rows()[0]["score_type"] == (score_type or "")
     assert output.plays()[0]["score_type"] == score_type
+    assert output.logs == []
+
+
+@pytest.mark.parametrize(("support", "auto"), [
+    (True, False), (False, True), (True, True), (True, None), (None, None)])
+def test_options_mean_the_same_in_every_output(output, support, auto):
+    result = replace(FULL, support=support, auto=auto)
+    output.play(result)
+    written = json.loads((output.folder / "result.json").read_text(encoding="utf-8"))
+    assert written["support"] is support and written["auto"] is auto
+    [row] = output.rows()
+    cells = {True: "1", False: "0", None: ""}
+    assert (row["support"], row["auto"]) == (cells[support], cells[auto])
+    [play] = output.plays()
+    assert (play["support"], play["auto"]) == (support, auto)
+    [answer] = load_answers(output.folder / "plays.tsv").values()
+    assert answer == result and answer.support is support and answer.auto is auto
     assert output.logs == []
 
 

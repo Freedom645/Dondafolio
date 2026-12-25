@@ -31,6 +31,15 @@ BALLOON_BOX = (780, 322, 1379, 423)
 BALLOONS = {"normal": "RESULT SCREEN", "full": "BEAUTY"}
 # スコアの種類の印。実物では、通常は何も出ず、真打は領域の 47〜50% が明るい灰色や白になる
 SCORE_TYPE_BOX = (1034, 535, 1076, 576)
+# 演奏オプションの印の 0 番目と 1 番目。黒い枠の中に、地の色と、中央の四角（色, 1 辺）を描く。
+# 橙と灰の割合は実測に合わせてある。None は橙が 39%（縮めるとぼけて減る）で、サポートともほかの印とも言えない
+OPTION_BOXES = ((135, 448, 174, 487), (179, 448, 218, 487))
+OPTION_MARKS = {
+    "サポート": ((90, 60, 20), (30, 110, 240), 25),
+    "オート": ((150, 150, 150), (230, 230, 230), 14),
+    "ほか": ((200, 90, 30), (235, 235, 235), 24),
+    None: ((200, 90, 30), (30, 110, 240), 20),
+}
 # 王冠はどれも同じ形で、色だけが違う。0 は何も描かない
 CROWN_COLORS = {2: (237, 213, 167), 3: (40, 190, 240), 4: (200, 60, 230)}
 # 難易度: (絵の色, 絵の角の数, 文字)。実物と同じく、3 と 4 は文字が同じで絵だけが違う
@@ -45,13 +54,15 @@ COURSES = {
 
 def result_screen(
     values: PlayResult, *, cleared: bool = True, offset: tuple[int, int] = (0, 0), course_text: int | None = None,
-    balloon: str | None = None,
+    balloon: str | None = None, other_option: bool = False,
 ) -> np.ndarray:
     """values の数字・王冠・難易度を描いた 1920×1080 の画像。None の項目は描かない。
     ただし score_type が None なら、通常とも真打とも言えない、半端な印を描く。
+    演奏オプションも同じで、support か auto が None なら、それが決まらない場所に半端な印を描く。
 
     offset は全体をずらす量 (x, y)。course_text は、難易度の文字だけを別の番号のものにする。曲名は描かない。
     balloon は、完成した画面の吹き出しの種類（BALLOONS のキー）。None なら描かない。
+    other_option は、サポートとオートの後に、ほかの演奏オプションの印を並べるか。
     """
     colors = CLEAR if cleared else FAILED
     dx, dy = offset
@@ -71,6 +82,8 @@ def result_screen(
         if value is not None:
             _draw_number(image, name, value, offset)
     _draw_score_type(image, values.score_type, offset)
+    for place, mark in enumerate(_option_marks(values, other_option)):
+        draw_option(image, place, mark, offset)
     if values.crown in CROWN_COLORS:
         _draw_crown(image, CROWN_COLORS[values.crown], offset)
     if values.course is not None:
@@ -127,6 +140,29 @@ def _draw_score_type(image: np.ndarray, score_type: str | None, offset: tuple[in
     if radius:
         center = ((x0 + x1) // 2 + offset[0], (y0 + y1) // 2 + offset[1])
         cv2.circle(image, center, radius, (225, 235, 240), -1)
+
+
+def _option_marks(values: PlayResult, other: bool) -> list[str | None]:
+    """左から並べる印。見る場所は 2 つなので、3 つ目は描かない。"""
+    if values.support is None:
+        assert values.auto is None, "サポートが分からなければ、オートの場所も決まらない"
+        return [None]
+    marks: list[str | None] = ["サポート"] if values.support else []
+    if values.auto is None:
+        assert values.support, "0 番目が分からなければ、サポートも分からない"
+        marks.append(None)
+    elif values.auto:
+        marks.append("オート")
+    return [*marks, *(["ほか"] if other else [])][: len(OPTION_BOXES)]
+
+
+def draw_option(image: np.ndarray, place: int, mark: str | None, offset: tuple[int, int] = (0, 0)) -> None:
+    """place 番目に、OPTION_MARKS の印を描く。"""
+    back, color, size = OPTION_MARKS[mark]
+    left, top = OPTION_BOXES[place][0] + offset[0], OPTION_BOXES[place][1] + offset[1]
+    margin = (40 - size) // 2
+    for start, length, fill in ((0, 40, (20, 20, 20)), (3, 34, back), (margin, size, color)):
+        image[top + start : top + start + length, left + start : left + start + length] = fill
 
 
 def _draw_crown(image: np.ndarray, color: tuple[int, int, int], offset: tuple[int, int]) -> None:

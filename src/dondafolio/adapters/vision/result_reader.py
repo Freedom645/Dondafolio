@@ -1,5 +1,6 @@
 """画像 1 枚から、リザルト画面かどうかの判定と全項目の読み取りをまとめて行う。"""
 from dataclasses import dataclass, fields
+from enum import Enum
 
 import numpy as np
 
@@ -8,7 +9,7 @@ from dondafolio.domain.play import SCORE_TYPE_NORMAL, SCORE_TYPE_SHINUCHI, PlayR
 from .digit_reader import learn_digits, missing_digits, read_digits
 from .digits import split_digits
 from .frame import normalize
-from .layout import RESULT_BALLOON, RESULT_DIGITS, RESULT_SCORE_TYPE
+from .layout import RESULT_BALLOON, RESULT_DIGITS, RESULT_OPTIONS, RESULT_SCORE_TYPE
 from .picture_reader import (
     learn_course,
     learn_crown,
@@ -32,10 +33,38 @@ MARK_DIFFERENCE_MAX = 40
 SHINUCHI_RATIO_MIN = 0.35
 NORMAL_RATIO_MAX = 0.05
 
+# 演奏オプションの印。割合の根拠はどれも docs/screen-layout.md の実測で、2 つの限度の間は分からないとする
+OPTION_CORNER = 6  # 四辺のうち、枠を見ない両端の長さ
+OPTION_EDGE = 3  # 枠の線を探す、外からの幅
+OPTION_INSET = 4  # 色を見るときに除く、四辺の幅
+OPTION_BLACK_MAX = 70  # 枠の黒。BGR のどれもがこれ以下
+# 枠の線がある割合の、四辺での最小。印があれば 100%、無ければ最大 21%
+OPTION_FRAME_MIN = 0.80
+OPTION_NO_FRAME_MAX = 0.40
+OPTION_ORANGE = ((0, 70, 200), (50, 140, 255))  # サポートの橙。BGR の下限と上限
+# 橙の割合。サポートで 63%、オートで 0%、ほかの印で最大 3%
+SUPPORT_ORANGE_MIN = 0.40
+NOT_SUPPORT_ORANGE_MAX = 0.25
+OPTION_GRAY_DIFFERENCE_MAX = 12  # オートの灰。BGR の最大と最小の差
+# 灰の割合。オートで 100%、サポートで 2%、ほかの印で最大 57%
+AUTO_GRAY_MIN = 0.80
+NOT_AUTO_GRAY_MAX = 0.70
+
+WITHOUT_TEMPLATES = ("score_type", "support", "auto")  # 見本を使わずに読む項目
+
+
+class _Option(Enum):
+    """演奏オプションの印の場所にあるもの。"""
+
+    NOTHING = "無い"
+    SUPPORT = "サポート"
+    AUTO = "オート"
+    OTHER = "ほかの印"
+
 
 @dataclass(frozen=True)
 class LearnReport:
-    """見本を使う項目の名前を、覚えたかどうかで分けたもの。見本を使わない score_type は、どちらにも入らない。
+    """見本を使う項目の名前を、覚えたかどうかで分けたもの。WITHOUT_TEMPLATES の項目は、どちらにも入らない。
 
     すでに似た見本があって増えなかった項目も learned に入る。
     """
@@ -100,8 +129,47 @@ def read_score_type(frame: np.ndarray) -> str | None:
     return SCORE_TYPE_NORMAL if ratio <= NORMAL_RATIO_MAX else None
 
 
+def read_options(frame: np.ndarray) -> tuple[bool | None, bool | None]:
+    """normalize 済みのリザルト画面の、（サポート, オート）を付けたか。分からなければ None。見本は要らない。
+
+    印は左詰めで並ぶので、サポートは 0 番目、オートは 0 番目か、サポートがあれば 1 番目にだけ出る。
+    """
+    first = _find_option(frame, RESULT_OPTIONS[0])
+    if first is None:
+        return None, None
+    support = first is _Option.SUPPORT
+    option = _find_option(frame, RESULT_OPTIONS[1]) if support else first
+    return support, None if option is None else option is _Option.AUTO
+
+
+def _find_option(frame: np.ndarray, box: tuple[int, int, int, int]) -> _Option | None:
+    """box にある印。どれとも言えなければ None。"""
+    x0, y0, x1, y1 = box
+    region = frame[y0 : y1 + 1, x0 : x1 + 1]
+    black = region.max(axis=2) <= OPTION_BLACK_MAX
+    # 上下左右の辺を、どれも (外からの幅, 辺に沿った長さ) の向きにそろえる
+    sides = (black[:OPTION_EDGE], black[-OPTION_EDGE:], black[:, :OPTION_EDGE].T, black[:, -OPTION_EDGE:].T)
+    framed = min(side[:, OPTION_CORNER:-OPTION_CORNER].any(axis=0).mean() for side in sides)
+    if framed <= OPTION_NO_FRAME_MAX:
+        return _Option.NOTHING
+    if framed < OPTION_FRAME_MIN:
+        return None
+
+    inside = region[OPTION_INSET:-OPTION_INSET, OPTION_INSET:-OPTION_INSET]
+    low, high = OPTION_ORANGE
+    orange = ((inside >= low) & (inside <= high)).all(axis=2).mean()
+    gray = (inside.max(axis=2) - inside.min(axis=2) <= OPTION_GRAY_DIFFERENCE_MAX).mean()
+    if orange >= SUPPORT_ORANGE_MIN:
+        return _Option.SUPPORT
+    if gray >= AUTO_GRAY_MIN:
+        return _Option.AUTO
+    if orange <= NOT_SUPPORT_ORANGE_MAX and gray <= NOT_AUTO_GRAY_MAX:
+        return _Option.OTHER
+    return None
+
+
 class TemplateResultReader:
-    """スコアの種類のほかは、見本と比べて読む。application の ResultReader と CompletedResultReader の実装。"""
+    """WITHOUT_TEMPLATES の項目のほかは、見本と比べて読む。application の ResultReader と CompletedResultReader の実装。"""
 
     def __init__(self, templates: Templates) -> None:
         """templates は複製しない。learn で増えた見本は、渡された辞書に入る。"""
@@ -120,11 +188,14 @@ class TemplateResultReader:
         digits = split_result(frame)
         if digits is None:
             return None
+        support, auto = read_options(frame)
         return PlayResult(
             **{name: read_digits(self._templates, name, masks) for name, masks in digits.items()},
             crown=read_crown(self._templates, frame),
             course=read_course(self._templates, frame),
             score_type=read_score_type(frame),
+            support=support,
+            auto=auto,
         )
 
     def learn(self, image: np.ndarray, answer: PlayResult) -> LearnReport:
@@ -149,7 +220,7 @@ class TemplateResultReader:
                 learn_course(templates, frame, answer.course)
                 learned.add("course")
             self._templates.update(templates)
-        names = [field.name for field in fields(PlayResult) if field.name != "score_type"]
+        names = [field.name for field in fields(PlayResult) if field.name not in WITHOUT_TEMPLATES]
         return LearnReport(
             is_result=digits is not None,
             learned=tuple(name for name in names if name in learned),

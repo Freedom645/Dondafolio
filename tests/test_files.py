@@ -55,6 +55,9 @@ OLD_COLUMNS = [
 ]
 
 
+ADDED = ["score_type", "support", "auto"]
+
+
 def read_cells(path, encoding="utf-8"):
     with open(path, encoding=encoding, newline="") as f:
         return list(csv.reader(f, delimiter="\t"))
@@ -69,26 +72,29 @@ def old_row(stamp, title):
     return [stamp, "", title, "2", "むずかしい", "0700", *["1"] * 14]
 
 
-def test_score_type_is_the_last_column(tmp_path):
-    assert PLAYS_COLUMNS == [*OLD_COLUMNS, "score_type"]
+def test_added_columns_are_at_the_end(tmp_path):
+    assert PLAYS_COLUMNS == [*OLD_COLUMNS, *ADDED]
     path = tmp_path / "plays.tsv"
-    for score_type in ("真打", "通常", None):
-        append_play(path, {**payload(), "score_type": score_type})
-    assert [row[-1] for row in read_cells(path)] == ["score_type", "真打", "通常", ""]
+    for values in (("真打", True, False), ("通常", False, True), (None, None, None)):
+        append_play(path, {**payload(), **dict(zip(ADDED, values, strict=True))})
+    append_play(path, payload())  # キーが無ければ「付けていない」でなく「分からない」
+    assert [row[-3:] for row in read_cells(path)] == [
+        ADDED, ["真打", "1", "0"], ["通常", "0", "1"], ["", "", ""], ["", "", ""]]
 
 
 @pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
-def test_old_plays_tsv_gets_the_column_without_changing_values(tmp_path, encoding):
+@pytest.mark.parametrize("known", [[], ["真打"]])  # score_type の列だけは、すでにあることもある
+def test_old_plays_tsv_gets_the_columns_without_changing_values(tmp_path, encoding, known):
     path = tmp_path / "plays.tsv"
-    old = [old_row("a", '引用符 " と\n改行'), old_row("b", "")]
-    write_cells(path, [OLD_COLUMNS, *old], encoding)
+    old = [[*old_row("a", '引用符 " と\n改行'), *known], [*old_row("b", ""), *known]]
+    write_cells(path, [PLAYS_COLUMNS[: len(old[0])], *old], encoding)
     for score_type in ("真打", "通常"):
-        append_play(path, {**payload(), "score_type": score_type})
+        append_play(path, {**payload(), "score_type": score_type, "support": True, "auto": False})
     header, *rows = read_cells(path, encoding)
     assert header == PLAYS_COLUMNS
-    assert rows[:2] == [[*row, ""] for row in old]
-    assert [(len(row), row[0], row[-1]) for row in rows[2:]] == [
-        (21, "20260102-030405", "真打"), (21, "20260102-030405", "通常")]
+    assert rows[:2] == [[*row, *[""] * (3 - len(known))] for row in old]
+    assert [(len(row), row[0], *row[-3:]) for row in rows[2:]] == [
+        (23, "20260102-030405", "真打", "1", "0"), (23, "20260102-030405", "通常", "1", "0")]
     assert [p.name for p in tmp_path.iterdir()] == ["plays.tsv"]
 
 
@@ -98,8 +104,8 @@ def test_row_follows_the_columns_of_the_file(tmp_path):
     append_play(path, {**payload(), "score_type": "真打"})
     header, first, second = read_cells(path)
     assert header == ["memo", *PLAYS_COLUMNS]
-    assert first == ["メモ", *old_row("a", ""), ""]
-    assert (second[0], second[1], second[-1]) == ("", "20260102-030405", "真打")
+    assert first == ["メモ", *old_row("a", ""), "", "", ""]
+    assert (second[0], second[1], second[-3]) == ("", "20260102-030405", "真打")
 
 
 @pytest.mark.parametrize("tail", [

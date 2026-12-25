@@ -75,6 +75,8 @@ def test_counts_correct_wrong_unread_and_no_answer_separately():
         "crown": FieldCount(no_answer=3),
         "course": FieldCount(correct=3),
         "score_type": FieldCount(no_answer=3),
+        "support": FieldCount(no_answer=3),
+        "auto": FieldCount(no_answer=3),
     }
     assert [(m.image.name, m.name, m.expected, m.actual) for m in report.wrong] == [("a", "good", 200, 201)]
     assert [(m.image.name, m.name, m.expected) for m in report.unread] == [("a", "bad", 0), ("b", "good", 200)]
