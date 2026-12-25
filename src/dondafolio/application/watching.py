@@ -1,6 +1,8 @@
 """取り込んだ画面を見続け、確定した状態が変わったときだけ知らせる。"""
 from collections.abc import Callable
 
+import numpy as np
+
 from dondafolio.domain.screen import ScreenState, ScreenStateTracker
 
 from .ports import CaptureSource, ScreenReader, WindowFinder
@@ -21,7 +23,10 @@ class ScreenWatcher:
         reader: ScreenReader,
         notify: Callable[[ScreenState], object],
         log: Callable[[str], object],
+        observe_result: Callable[[np.ndarray], object] | None = None,
     ) -> None:
+        """observe_result には、確定した状態もその 1 枚の判定も `プレイ終了` の画像を、notify の後に渡す。"""
+        self._observe_result = observe_result
         self._finder = finder
         self._reader = reader
         self._notify = notify
@@ -67,6 +72,8 @@ class ScreenWatcher:
             else:
                 self._logged.clear()
             self._notify_change(self._tracker.observe(judged))
+            if self._observe_result is not None and judged == self._tracker.state == ScreenState.RESULT:
+                self._observe_result(image)
         return CAPTURE_INTERVAL
 
     def close(self) -> None:
