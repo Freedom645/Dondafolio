@@ -68,6 +68,8 @@ def test_a_retry_is_a_new_play_with_its_song(out, songs, templates, screens, sta
         "course": None, "course_name": None,
     }
     assert capsys.readouterr().out.count(f" 曲名 {DRUM}\n") == 3
+    [log] = (out / "logs").iterdir()
+    assert log.read_text(encoding="utf-8").count(f" 曲名 {DRUM}\n") == 3
 
 
 def test_the_song_from_the_intro_is_used_when_the_result_is_unreadable(out, songs, templates, screens):  # noqa: F811
@@ -87,7 +89,7 @@ def test_a_retry_is_seen_without_recording(out, screens):  # noqa: F811
     run.arguments = ["watch", str(out), "--window", TITLE]
     assert main(run.arguments, FakeDesktop(run.source), run._wait, run._clock) == 0
     assert changes(run.states) == ["待機", PLAYING, SELECT, PLAYING]
-    assert [path.name for path in out.iterdir()] == ["state.txt"]
+    assert sorted(path.name for path in out.iterdir()) == ["logs", "state.txt"]
 
 
 def test_watching_goes_on_when_the_file_cannot_be_written(out, songs, templates, screens, monkeypatch, capsys):  # noqa: F811
