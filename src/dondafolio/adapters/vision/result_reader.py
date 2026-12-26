@@ -168,12 +168,18 @@ def _find_option(frame: np.ndarray, box: tuple[int, int, int, int]) -> _Option |
     return None
 
 
-class TemplateResultReader:
-    """WITHOUT_TEMPLATES の項目のほかは、認識用データと比べて読む。application の ResultReader と CompletedResultReader の実装。"""
+class FrameReader:
+    """認識用データと比べる項目の読み方を、継承した側が決める。application の ResultReader と CompletedResultReader の実装。"""
 
-    def __init__(self, templates: Templates) -> None:
-        """templates は複製しない。learn で増えた認識用データは、渡された辞書に入る。"""
-        self._templates = templates
+    def read_digits(self, name: str, masks: list[np.ndarray]) -> int | None:
+        """name の項目から切り出した桁の値。確かに読めたとき以外は None。ほかの 2 つも同じ。"""
+        raise NotImplementedError
+
+    def read_crown(self, frame: np.ndarray) -> int | None:
+        raise NotImplementedError
+
+    def read_course(self, frame: np.ndarray) -> int | None:
+        raise NotImplementedError
 
     def read(self, image: np.ndarray) -> PlayResult | None:
         """正規化前の BGR の画像を読む。リザルト画面でなければ None。使えない画像は ValueError。"""
@@ -190,13 +196,30 @@ class TemplateResultReader:
             return None
         support, auto = read_options(frame)
         return PlayResult(
-            **{name: read_digits(self._templates, name, masks) for name, masks in digits.items()},
-            crown=read_crown(self._templates, frame),
-            course=read_course(self._templates, frame),
+            **{name: self.read_digits(name, masks) for name, masks in digits.items()},
+            crown=self.read_crown(frame),
+            course=self.read_course(frame),
             score_type=read_score_type(frame),
             support=support,
             auto=auto,
         )
+
+
+class TemplateResultReader(FrameReader):
+    """WITHOUT_TEMPLATES の項目のほかは、利用者の PC で作った認識用データと比べて読む。"""
+
+    def __init__(self, templates: Templates) -> None:
+        """templates は複製しない。learn で増えた認識用データは、渡された辞書に入る。"""
+        self._templates = templates
+
+    def read_digits(self, name: str, masks: list[np.ndarray]) -> int | None:
+        return read_digits(self._templates, name, masks)
+
+    def read_crown(self, frame: np.ndarray) -> int | None:
+        return read_crown(self._templates, frame)
+
+    def read_course(self, frame: np.ndarray) -> int | None:
+        return read_course(self._templates, frame)
 
     def learn(self, image: np.ndarray, answer: PlayResult) -> LearnReport:
         """正規化前の BGR の画像と正解から認識用データを加える。正解が None の項目は飛ばす。

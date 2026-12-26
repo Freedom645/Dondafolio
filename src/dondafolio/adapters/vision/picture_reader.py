@@ -44,15 +44,15 @@ def learn_crown(templates: Templates, frame: np.ndarray, crown: int) -> None:
     """normalize 済みの frame の王冠を、crown 番の認識用データとして templates に加える。0 は何も出ない画面。"""
     if crown not in CROWNS:
         raise ValueError(f"リザルト画面に無い王冠の番号: {crown}")
-    image = _crop(frame, "crown", SHIFT)
+    image = crop(frame, "crown", SHIFT)
     samples = _samples(templates, "crown", CROWNS)[crown]
     if _difference(image, samples) > CROWN_DUPLICATE_MAX:
-        templates[f"crown_{crown}"] = np.concatenate([samples, _crop(frame, "crown")[np.newaxis]])
+        templates[f"crown_{crown}"] = np.concatenate([samples, crop(frame, "crown")[np.newaxis]])
 
 
 def read_crown(templates: Templates, frame: np.ndarray) -> int | None:
     """王冠の番号。確かに読めたとき以外は None。"""
-    image = _crop(frame, "crown", SHIFT)
+    image = crop(frame, "crown", SHIFT)
     samples = _samples(templates, "crown", CROWNS)
     differences = {number: _difference(image, images) for number, images in samples.items()}
     best = min(differences, key=differences.__getitem__)
@@ -71,20 +71,24 @@ def learn_course(templates: Templates, frame: np.ndarray, course: int) -> bool:
         raise ValueError(f"難易度の番号ではない: {course}")
     number = _TEXT_COURSE[course]
     samples = _samples(templates, "course_text", _TEXT_COURSES)[number]
-    sample = _crop(frame, "course_text")
-    if not _black(sample).any():
+    sample = crop(frame, "course_text")
+    if not black(sample).any():
         return False
-    if _similarity(_crop(frame, "course_text", SHIFT), samples) < TEXT_SIMILARITY_MIN:
+    if _similarity(crop(frame, "course_text", SHIFT), samples) < TEXT_SIMILARITY_MIN:
         templates[f"course_text_{number}"] = np.concatenate([samples, sample[np.newaxis]])
     return True
 
 
 def read_course(templates: Templates, frame: np.ndarray) -> int | None:
     """難易度の番号。文字が確かに読め、絵の色と食い違わないとき以外は None。"""
-    text = _read_course_text(templates, frame)
+    return course_of(_read_course_text(templates, frame), frame)
+
+
+def course_of(text: int | None, frame: np.ndarray) -> int | None:
+    """文字だけから読んだ番号（「おに(裏)」も ONI）を、絵の色と合わせて決める。食い違えば None。"""
     if text is None:
         return None
-    red_purple, purple = _icon_colors(_crop(frame, "course_icon"))
+    red_purple, purple = _icon_colors(crop(frame, "course_icon"))
     if text != ONI:
         return text if max(red_purple, purple) <= ICON_OTHER_COLOR_MAX else None
     if red_purple >= ICON_COLOR_MIN and purple <= ICON_OTHER_COLOR_MAX:
@@ -108,7 +112,7 @@ def missing_courses(templates: Templates) -> tuple[int, ...]:
 
 def _read_course_text(templates: Templates, frame: np.ndarray) -> int | None:
     """文字だけから読んだ難易度の番号。「おに(裏)」も ONI になる。"""
-    image = _crop(frame, "course_text", SHIFT)
+    image = crop(frame, "course_text", SHIFT)
     samples = _samples(templates, "course_text", _TEXT_COURSES)
     # 認識用データの無い文字の一致度は 0 なので、比べる認識用データが無いときの差は十分になる
     similarities = {number: _similarity(image, images) for number, images in samples.items()}
@@ -127,7 +131,7 @@ def _icon_colors(icon: np.ndarray) -> tuple[float, float]:
     return float(red_purple.mean()), float(purple.mean())
 
 
-def _crop(frame: np.ndarray, name: str, margin: int = 0) -> np.ndarray:
+def crop(frame: np.ndarray, name: str, margin: int = 0) -> np.ndarray:
     if frame.shape != (HEIGHT, WIDTH, 3):
         raise ValueError(f"正規化していない画像: {frame.shape}")
     x0, y0, x1, y1 = RESULT_PICTURES[name]
@@ -148,7 +152,7 @@ def _samples(templates: Templates, name: str, numbers: tuple[int, ...]) -> dict[
     return samples
 
 
-def _black(image: np.ndarray) -> np.ndarray:
+def black(image: np.ndarray) -> np.ndarray:
     return image.max(axis=2) <= TEXT_BLACK_MAX
 
 
@@ -157,13 +161,13 @@ def _similarity(image: np.ndarray, samples: np.ndarray) -> float:
 
     image は認識用データより上下左右に SHIFT ずつ広い。その中で一番よく合う位置で比べる。
     """
-    black = _black(image)
+    whole = black(image)
     best = 0.0
-    for sample in map(_black, samples):
+    for sample in map(black, samples):
         height, width = sample.shape
         for y in range(2 * SHIFT + 1):
             for x in range(2 * SHIFT + 1):
-                window = black[y : y + height, x : x + width]
+                window = whole[y : y + height, x : x + width]
                 either = np.count_nonzero(window | sample)
                 if either:
                     best = max(best, np.count_nonzero(window & sample) / either)
@@ -175,9 +179,9 @@ def _difference(image: np.ndarray, samples: np.ndarray) -> float:
 
     image は認識用データより上下左右に SHIFT ずつ広い。その中で一番よく合う位置で比べる。
     """
-    blurred = _blur(image)
+    blurred = blur(image)
     best = float("inf")
-    for sample in map(_blur, samples):
+    for sample in map(blur, samples):
         height, width = sample.shape[:2]
         for y in range(2 * SHIFT + 1):
             for x in range(2 * SHIFT + 1):
@@ -196,5 +200,5 @@ def _worst_block(a: np.ndarray, b: np.ndarray) -> float:
     return float(cv2.resize(difference, grid, interpolation=cv2.INTER_AREA).max())
 
 
-def _blur(image: np.ndarray) -> np.ndarray:
+def blur(image: np.ndarray) -> np.ndarray:
     return cv2.GaussianBlur(image, (0, 0), BLUR, borderType=cv2.BORDER_REPLICATE)

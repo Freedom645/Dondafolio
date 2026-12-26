@@ -33,7 +33,7 @@ dev = ["pytest>=8", "ruff>=0.9", "websockets>=13", "segno>=1.6"]
 where = ["src"]
 
 [tool.setuptools.package-data]
-dondafolio = ["browser_source/**/*", "data/*.tsv"]
+dondafolio = ["browser_source/**/*", "data/*.tsv", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
