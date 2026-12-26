@@ -64,13 +64,18 @@ def main() -> None:
         return root.nametowidget(window._log.master.winfo_parent())
 
     def shoot_log() -> None:
+        playing, ended = "2026-01-02 20:12:31 状態: プレイ中", "2026-01-02 20:14:52 状態: プレイ終了"
         window.update_log(0, [
-            "2026-01-02 20:12:31 状態: プレイ中", "2026-01-02 20:12:31 曲名 架空のまつり",
-            "2026-01-02 20:14:52 状態: プレイ終了",
+            playing, "2026-01-02 20:12:31 曲名 架空のまつり", ended,
             "2026-01-02 20:14:55 20260102-201452  曲名 架空のまつり  スコア 876540  良 512  可 38  不可 0  "
             "最大コンボ 550  連打 41  王冠 フルコンボ  難易度 おに  スコアの種類 真打  自己ベスト更新",
         ])
         grab(root, "main.png")
+        window.update_log(5, [  # 曲名が分からないので、自己ベストは判定されない
+            playing, ended,
+            "2026-01-02 20:14:55 20260102-201452  曲名 不明  スコア 876540  良 512  可 38  不可 0  "
+            "最大コンボ 550  連打 41  王冠 フルコンボ  難易度 おに  スコアの種類 真打",
+        ])
         window.show_notice(OCR_MISSING)
         grab(root, "ocr.png")
         window.show_notice("")

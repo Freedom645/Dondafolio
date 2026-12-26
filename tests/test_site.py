@@ -12,8 +12,12 @@ SCREENSHOTS = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/ma
 def test_links_inside_the_page_lead_somewhere():
     ids = re.findall(r'\bid="([^"]+)"', PAGE)
     assert len(ids) == len(set(ids))
-    anchors = set(re.findall(r'href="#([^"]+)"', PAGE))
-    assert anchors == set(ids)  # 目次に載っていない節も見つける
+    assert set(re.findall(r'href="#([^"]+)"', PAGE)) <= set(ids)
+
+
+def test_the_contents_list_every_section_by_its_heading():
+    contents = re.findall(r'<li><a href="#([^"]+)">([^<]+)</a></li>', PAGE.split("</nav>")[0])
+    assert contents == re.findall(r'<section id="([^"]+)">\s*<h2>([^<]+)</h2>', PAGE)
 
 
 def test_nothing_is_loaded_from_outside():
