@@ -15,6 +15,7 @@ from ..monitor import (
     Monitor,
     MonitorEvent,
     MonitorStatus,
+    OcrMissing,
     PlayStarted,
     ResultRecorded,
     StateChanged,
@@ -28,6 +29,7 @@ LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 CLOSING = "終了処理中…（完了後に閉じます）"
+OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
 
 
 @dataclass(frozen=True)
@@ -58,6 +60,8 @@ class Actions(Protocol):
 
     def reload_records(self) -> None: ...
 
+    def open_language_settings(self) -> None: ...
+
 
 class Window(Protocol):
     """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
@@ -79,6 +83,10 @@ class Window(Protocol):
     def show_status(self, text: str) -> None: ...
 
     def show_state(self, text: str) -> None: ...
+
+    def show_notice(self, text: str) -> None:
+        """見落とすと困る知らせを、言語の設定を開くボタンと一緒に出し続ける。空なら消す。"""
+        ...
 
     def show_titles(self, titles: list[str]) -> None:
         """設定のダイアログで選べるタイトルを入れ替える。入っているタイトルは変えない。"""
@@ -108,14 +116,18 @@ class Presenter:
 
     def __init__(
         self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime],
-        save: Callable[[Form], None],
+        save: Callable[[Form], None], open_language_settings: Callable[[], None],
     ) -> None:
-        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。save は設定を残す。残せなければ OSError。"""
+        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。save は設定を残す。残せなければ OSError。
+
+        open_language_settings は Windows の設定を開く。開けなければ OSError。
+        """
         self._window = window
         self._monitor = monitor
         self._titles = titles
         self._clock = clock
         self._save = save
+        self._open_language_settings = open_language_settings
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
         self._log_count = 0
         self._records_failure: tuple[str, str] | None = None  # 最後に読めなかったフォルダと理由。読めたら None
@@ -186,6 +198,12 @@ class Presenter:
         self._window.show_titles(titles)
         self._window.show_settings_message(f"ウィンドウの一覧を更新: {len(titles)} 件")
 
+    def open_language_settings(self) -> None:
+        try:
+            self._open_language_settings()
+        except OSError as error:
+            self._log(f"Windows の設定を開けません: {error.strerror or error}")
+
     def reload_records(self) -> None:
         folder = self._form.folder
         try:
@@ -228,6 +246,8 @@ class Presenter:
         match event:
             case StatusChanged(status):
                 self._status = status
+                if status == MonitorStatus.STARTING:  # 止めた後も残し、始め直したときに確かめ直す
+                    self._window.show_notice("")
                 self._refresh()
             case StateChanged(state):
                 self._window.show_state(state)
@@ -237,6 +257,8 @@ class Presenter:
                     self._log(f"曲名 {payload['music']['title']}")
             case ResultRecorded(payload):
                 self._log(result_line(payload, with_title=True))
+            case OcrMissing():
+                self._window.show_notice(OCR_MISSING)
             case Logged(text):
                 self._log(text)
             case Failed(reason):

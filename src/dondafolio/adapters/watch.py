@@ -41,6 +41,10 @@ class Desktop(Protocol):
     def finder(self, title: str) -> WindowFinder:
         ...
 
+    def open_language_settings(self) -> None:
+        """OS の言語の設定を開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
 
 class WindowsDesktop:
     """Desktop の実物。infra は使うときに読み込む。"""
@@ -54,6 +58,11 @@ class WindowsDesktop:
         from ..infra.capture import TitledWindowFinder
 
         return TitledWindowFinder(title)
+
+    def open_language_settings(self) -> None:
+        from ..infra.settings_app import open_language_settings
+
+        open_language_settings()
 
 
 def open_windows_ocr() -> TextReader:
@@ -85,6 +94,10 @@ class WatchOutput(Protocol):
         """結果を 1 件残した後に呼ばれる。payload は `result.json` と同じ形の写しで、書き換えてもよい。"""
         ...
 
+    def ocr_missing(self) -> None:
+        """OCR を使えないまま監視を始めるとき、始めの `待機` の前に 1 回呼ばれる。理由は log にも届く。"""
+        ...
+
     def log(self, text: str) -> None:
         """取り込めない理由などの 1 行。"""
         ...
@@ -106,6 +119,9 @@ class ConsoleOutput:
 
     def result_recorded(self, payload: dict) -> None:
         print(result_line(payload, with_title=self._with_title), flush=True)
+
+    def ocr_missing(self) -> None:
+        pass  # 理由は log で出る
 
     def log(self, text: str) -> None:
         print(text, file=sys.stderr, flush=True)
@@ -150,6 +166,9 @@ class LoggedOutput:
     def result_recorded(self, payload: dict) -> None:
         self._write(result_line(payload, with_title=self._settings.songs is not None))
         self._output.result_recorded(payload)
+
+    def ocr_missing(self) -> None:
+        self._output.ocr_missing()
 
     def log(self, text: str) -> None:
         self._write(self._hide_paths(text))
@@ -278,6 +297,7 @@ def watch(
         song = None
         if ocr_failure:
             log(f"楽曲名を認識できません（学習済みの楽曲を除く）: {ocr_failure}")
+            output.ocr_missing()
         if songs is not None:
             try:
                 store = Store(folder / DATABASE)

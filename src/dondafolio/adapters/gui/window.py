@@ -66,8 +66,9 @@ class TkWindow:
         page = ttk.Frame(self._root, padding=PAD * 2)
         page.pack(fill="both", expand=True)
         page.columnconfigure(0, weight=1)
-        page.rowconfigure(1, weight=1)
+        page.rowconfigure(2, weight=1)
         self._build_monitoring(page)
+        self._build_notice(page)
         self._build_tabs(page)
         # 字の大きさに合わせて決まった大きさより小さくすると、欄が切れる
         self._root.update_idletasks()
@@ -87,9 +88,18 @@ class TkWindow:
         for part in parts:
             part.pack(side="left", padx=PAD)
 
+    def _build_notice(self, page: ttk.Frame) -> None:
+        self._notice = ttk.Frame(page)
+        self._notice.grid(row=1, column=0, sticky="ew", pady=(0, PAD * 2))
+        self._notice_text = ttk.Label(self._notice, foreground="#b00020", wraplength=480)
+        self._notice_text.pack(side="left", padx=PAD)
+        self._open_language = ttk.Button(self._notice, text="Windows の設定を開く")
+        self._open_language.pack(side="right", padx=PAD)
+        self._notice.grid_remove()
+
     def _build_tabs(self, page: ttk.Frame) -> None:
         tabs = ttk.Notebook(page)
-        tabs.grid(row=1, column=0, sticky="nsew")
+        tabs.grid(row=2, column=0, sticky="nsew")
         log = ttk.Frame(tabs)
         tabs.add(log, text="ログ")
         self._log = tkinter.Text(log, width=90, height=15, wrap="char", state="disabled")
@@ -107,6 +117,7 @@ class TkWindow:
         self._start.configure(command=actions.start)
         self._stop.configure(command=actions.stop)
         self._settings.configure(command=actions.open_settings)
+        self._open_language.configure(command=actions.open_language_settings)
         for table in (self._bests, self._plays):
             table.reload.configure(command=actions.reload_records)
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
@@ -139,6 +150,13 @@ class TkWindow:
 
     def show_state(self, text: str) -> None:
         self._state.set(str(text))
+
+    def show_notice(self, text: str) -> None:
+        self._notice_text.configure(text=text)
+        if text:
+            self._notice.grid()
+        else:
+            self._notice.grid_remove()
 
     def show_titles(self, titles: list[str]) -> None:
         if dialog := self._open_dialog():

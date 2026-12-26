@@ -49,9 +49,13 @@ class FakeDesktop:
         self.found = list(found)
         self._titles = list(titles)
         self.asked = []
+        self.language_settings = 0  # 言語の設定を開いた回数
 
     def titles(self):
         return self._titles
+
+    def open_language_settings(self):
+        self.language_settings += 1
 
     def finder(self, title):
         self.asked.append(title)

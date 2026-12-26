@@ -233,16 +233,18 @@ def test_the_default_ocr_is_the_one_in_infra(out, songs, play, monkeypatch):
 
 def watched(out, images, songs, ocr, **options):
     """コマンドを通さずに、記録する監視を最後の画像まで動かす。動かしたものと、知らせたログを返す。"""
-    logs = []
+    logs, missing = [], []
 
     class Output:
         state_changed = play_started = result_recorded = staticmethod(lambda value: None)
+        ocr_missing = staticmethod(lambda: missing.append(True))
         log = staticmethod(logs.append)
 
     run = Recording(out, images)
     settings = WatchSettings(out, TITLE, record=True, songs=songs, **options)
     with pytest.raises(KeyboardInterrupt):
         watch(settings, FakeDesktop(run.source), run._wait, run._clock, Output, ocr)
+    assert len(missing) == (not options.get("ocr_required", True))  # OCR が無いことは 1 回だけ届く
     return run, logs
 
 
