@@ -6,6 +6,7 @@ import sys
 import time
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
+from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
 
@@ -22,7 +23,8 @@ from ..application.accuracy import (
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
-from .gui.presenter import Form, Presenter, SongChoice, Window
+from .gui.preferences import OpenPreferences, windows_preferences
+from .gui.presenter import Presenter, Window
 from .monitor import Monitor
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
@@ -53,10 +55,11 @@ def main(
     clock: Callable[[], datetime] = datetime.now,
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
     open_window: Callable[[], Window] = open_tk_window,
+    open_preferences: OpenPreferences = windows_preferences,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop・clock・open_ocr は watch と gui、wait は watch、open_window は gui だけが使う。
+    desktop・clock・open_ocr は watch と gui、wait は watch、open_window・open_preferences は gui だけが使う。
     省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
     open_ocr は楽曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、ウィンドウを開けなければ OSError。
     """
@@ -65,7 +68,8 @@ def main(
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
     outside = argparse.Namespace(
-        desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr, open_window=open_window)
+        desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr, open_window=open_window,
+        open_preferences=open_preferences)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -94,10 +98,15 @@ def _parser() -> argparse.ArgumentParser:
     watching.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル。省略すると、表示中のウィンドウの一覧を出力して終了")
     _add_record_options(watching)
     watching.set_defaults(run=_watch)
-    gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は設定の初期値になる")
+    gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
-    gui.add_argument("--window", metavar="<ウィンドウタイトル>", help="取り込むウィンドウタイトル")
-    _add_record_options(gui)
+    gui.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル")
+    gui.add_argument("--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データ")
+    gui.add_argument(
+        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
+        help="楽曲リスト。ファイルを省略すると標準の楽曲リストを使用",
+    )
+    gui.add_argument("--record", action="store_true", help=argparse.SUPPRESS)  # いつも記録する。前の版の指定も受け取る
     gui.set_defaults(run=_gui)
     scores = commands.add_parser("import-scores", help="既存の自己ベストを scores.tsv からインポートする（1 回だけ）")
     scores.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
@@ -193,22 +202,27 @@ def _watch(args: argparse.Namespace) -> int:
 
 
 def _gui(args: argparse.Namespace) -> int:
-    # watch と同じ組み合わせを断る。保存先とタイトルは、ウィンドウで入れられるので確かめない
-    check_settings(WatchSettings(args.folder or Path(), args.window or "", args.record, args.templates, args.songs))
-    if args.songs is None:
-        choice, songs = SongChoice.NONE, ""
-    elif args.songs == BUNDLED_SONGS:
-        choice, songs = SongChoice.BUNDLED, ""
-    else:
-        choice, songs = SongChoice.FILE, str(args.songs)
-    form = Form(str(args.folder or ""), args.window or "", args.record, str(args.templates or ""), choice, songs)
     try:
         window = args.open_window()
     except OSError as error:
         return _fail(str(error))
+    try:
+        preferences = args.open_preferences()
+    except OSError as error:
+        window.close()
+        return _fail(str(error))
+    failure = ""
+    try:
+        form = preferences.load()
+    except (OSError, ValueError) as error:
+        form, failure = preferences.default, f"設定を読み込めません（初期値を使用）: {error}"
+    given = {"folder": args.folder, "title": args.window, "templates": args.templates, "songs": args.songs}
+    if args.songs == BUNDLED_SONGS:
+        given["songs"] = ""
+    form = replace(form, **{name: str(value) for name, value in given.items() if value is not None}).normalized()
     monitor = Monitor(args.desktop, args.clock, args.open_ocr)
     try:
-        Presenter(window, monitor, args.desktop.titles, args.clock).open(form)
+        Presenter(window, monitor, args.desktop.titles, args.clock, preferences.save).open(form, failure)
         window.run()
     except KeyboardInterrupt:
         pass  # 利用者が止めた

@@ -18,6 +18,8 @@ class WatchSettings:
     record: bool = False  # リザルトも記録する
     templates: Path | None = None  # 認識用データのファイル。無ければ、認識用データの要らない項目だけを読む
     songs: Path | None = None  # 楽曲リストのファイル。あれば曲名も残す
+    save_images: bool = True  # 記録するとき、リザルト画面の画像も残す
+    ocr_required: bool = True  # False なら、OCR を使えなくても、楽曲リストを使う監視を始める
 
 
 def check_settings(settings: WatchSettings) -> None:

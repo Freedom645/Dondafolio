@@ -110,15 +110,18 @@ class ResultOutput:
     """
 
     def __init__(self, folder: Path, files: FileOutputs, log: Callable[[str], object],
-                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None) -> None:
+                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
+                 *, save_images: bool = True) -> None:
         """files は folder に書くもの。作ると `state.txt` が `待機` に戻るので、監視と同じものを受け取る。
 
         identify は、取り込んだままのリザルト画像から曲を決める。省けば曲は空のまま残す。
+        save_images が False なら、`shots/` に画像を残さない。
         """
         self._folder = folder
         self._files = files
         self._log = log
         self._identify = identify
+        self._save_images = save_images
         self._unwritten: list[dict] = []  # plays.tsv に書けていない行。そのプレイの時点の判定を持つ。古い順
         self._session: int | None = None
         self._store: Store | None = None
@@ -156,7 +159,7 @@ class ResultOutput:
         row = dict(payload)
         self._unwritten.append(row)  # 保存の途中で止められても、close で書けるようにする
         shot = f"{SHOTS}/{payload['stamp']}.png"
-        saved = self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
+        saved = self._save_images and self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
         recorded = self._record(database_payload(payload, song))
         if recorded and recorded.update:  # この後で止められても行に残るよう、すぐに入れる
             judged = {"new_best": recorded.update.new_best, "new_crown": recorded.update.new_crown}

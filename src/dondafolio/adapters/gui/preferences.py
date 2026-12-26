@@ -1,0 +1,97 @@
+"""GUI の設定の値と、その保存。"""
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
+
+from ..files import write_bytes_atomic
+from ..settings import WatchSettings
+from ..songs import BUNDLED_SONGS
+
+GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウタイトル
+APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前
+SETTINGS = "settings.json"
+
+
+@dataclass(frozen=True)
+class Form:
+    """設定の値。画面の欄と同じ。"""
+
+    folder: str
+    title: str = GAME_TITLE
+    save_images: bool = True
+    templates: str = ""  # 空なら認識用データを使わない
+    songs: str = ""  # 空なら標準の楽曲リスト
+
+    def normalized(self) -> "Form":
+        """入力された値を、保存できる形にする。folder は空にしない。
+
+        次に別の場所から起動しても同じファイルを指すよう、パスは絶対パスにする。
+        """
+        return replace(
+            self,
+            folder=_absolute(self.folder),
+            title=self.title if self.title.strip() else GAME_TITLE,
+            templates=_absolute(self.templates),
+            songs=_absolute(self.songs),
+        )
+
+    def settings(self) -> WatchSettings:
+        return WatchSettings(
+            Path(self.folder),
+            self.title,
+            record=True,
+            templates=Path(self.templates) if self.templates else None,
+            songs=Path(self.songs) if self.songs else BUNDLED_SONGS,
+            save_images=self.save_images,
+            ocr_required=False,
+        )
+
+
+class Preferences:
+    """設定ファイル。初期値と違う値だけを書くので、変えていない項目は新しい版の初期値に従う。"""
+
+    def __init__(self, path: Path, default: Form) -> None:
+        self._path = path
+        self.default = default
+
+    def load(self) -> Form:
+        """まだ保存していなければ初期値。読めなければ OSError、中身が正しくなければ ValueError。"""
+        try:
+            values = json.loads(self._path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return self.default
+        if not isinstance(values, dict):
+            raise ValueError("設定ファイルの形式が正しくありません")
+        known = {}
+        for field in fields(Form):
+            if field.name not in values:
+                continue
+            value = values[field.name]
+            if type(value) is not type(getattr(self.default, field.name)):
+                raise ValueError(f"設定ファイルの値が正しくありません: {field.name}")
+            known[field.name] = value
+        if not known.get("folder", "x").strip():
+            raise ValueError("設定ファイルの値が正しくありません: folder")
+        return replace(self.default, **known).normalized()
+
+    def save(self, form: Form) -> None:
+        """書けなければ OSError。"""
+        default = asdict(self.default)
+        values = {name: value for name, value in asdict(form).items() if value != default[name]}
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        write_bytes_atomic(self._path, json.dumps(values, ensure_ascii=False, indent=2).encode("utf-8"))
+
+
+def windows_preferences() -> Preferences:
+    """利用者ごとの設定ファイルと、「ドキュメント」の中の保存先。場所が分からなければ OSError。"""
+    from ...infra.folders import documents, local_app_data
+
+    return Preferences(local_app_data() / APP_FOLDER / SETTINGS, Form(str(documents() / APP_FOLDER)))
+
+
+OpenPreferences = Callable[[], Preferences]
+
+
+def _absolute(path: str) -> str:
+    return str(Path(path.strip()).absolute()) if path.strip() else ""

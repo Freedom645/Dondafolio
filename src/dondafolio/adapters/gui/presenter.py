@@ -5,7 +5,6 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
-from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
@@ -21,9 +20,8 @@ from ..monitor import (
     StateChanged,
     StatusChanged,
 )
-from ..settings import WatchSettings
-from ..songs import BUNDLED_SONGS
 from ..watch import result_line
+from .preferences import Form
 from .records import Records, read_records
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
@@ -32,52 +30,13 @@ POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 CLOSING = "終了処理中…（完了後に閉じます）"
 
 
-class SongChoice(StrEnum):
-    NONE = "使用しない"
-    BUNDLED = "標準"
-    FILE = "ファイルを指定"
-
-
-@dataclass(frozen=True)
-class Form:
-    """ウィンドウの各欄の値。"""
-
-    folder: str = ""
-    title: str = ""
-    record: bool = False
-    templates: str = ""  # 空なら認識用データを使わない
-    song_choice: SongChoice = SongChoice.NONE
-    songs: str = ""  # song_choice が FILE のときだけ使う
-
-    def missing(self) -> list[str]:
-        """始めるのに足りないもの。"""
-        missing = []
-        if not self.folder.strip():
-            missing.append("保存先フォルダ")
-        if not self.title.strip():
-            missing.append("ウィンドウタイトル")
-        if self.record and self.song_choice == SongChoice.FILE and not self.songs.strip():
-            missing.append("楽曲リストのファイル")
-        return missing
-
-    def settings(self) -> WatchSettings:
-        """足りないものが無いときに呼ぶ。記録しないなら、認識用データと楽曲リストは欄に残っていても使わない。"""
-        if not self.record:
-            return WatchSettings(Path(self.folder), self.title)
-        songs = {SongChoice.NONE: None, SongChoice.BUNDLED: BUNDLED_SONGS, SongChoice.FILE: Path(self.songs)}
-        templates = Path(self.templates) if self.templates.strip() else None
-        return WatchSettings(Path(self.folder), self.title, True, templates, songs[self.song_choice])
-
-
 @dataclass(frozen=True)
 class Controls:
-    """押せるか、変えられるか。"""
+    """押せるか。"""
 
     start: bool
     stop: bool
-    settings: bool  # 保存先、ウィンドウタイトル、記録するか
-    record_settings: bool  # 認識用データと、楽曲リストの選び方
-    song_file: bool
+    settings: bool
 
 
 class Actions(Protocol):
@@ -89,15 +48,13 @@ class Actions(Protocol):
 
     def close(self) -> None: ...
 
+    def open_settings(self) -> None: ...
+
+    def apply_settings(self, form: Form) -> None:
+        """ダイアログで「保存」を押した。使えない値なら、ダイアログを開いたまま理由を出す。"""
+        ...
+
     def refresh_titles(self) -> None: ...
-
-    def form_changed(self) -> None:
-        """記録するかか、楽曲リストの選び方が変わった。"""
-        ...
-
-    def folder_changed(self) -> None:
-        """保存先フォルダが変わった。同じ値のままで呼んでもよい。"""
-        ...
 
     def reload_records(self) -> None: ...
 
@@ -107,9 +64,15 @@ class Window(Protocol):
 
     def connect(self, actions: Actions) -> None: ...
 
-    def form(self) -> Form: ...
+    def show_settings(self, form: Form) -> None:
+        """設定のダイアログを開く。開いていれば、前に出すだけ。"""
+        ...
 
-    def show_form(self, form: Form) -> None: ...
+    def show_settings_message(self, text: str) -> None:
+        """設定のダイアログに 1 行を出す。開いていなければ何もしない。"""
+        ...
+
+    def close_settings(self) -> None: ...
 
     def show_controls(self, controls: Controls) -> None: ...
 
@@ -118,7 +81,7 @@ class Window(Protocol):
     def show_state(self, text: str) -> None: ...
 
     def show_titles(self, titles: list[str]) -> None:
-        """選べるタイトルを入れ替える。入っているタイトルは変えない。"""
+        """設定のダイアログで選べるタイトルを入れ替える。入っているタイトルは変えない。"""
         ...
 
     def update_log(self, removed: int, added: list[str]) -> None:
@@ -144,45 +107,40 @@ class Presenter:
     """Actions の実物。監視を待って止まることは無い。"""
 
     def __init__(
-        self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime]
+        self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime],
+        save: Callable[[Form], None],
     ) -> None:
-        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。"""
+        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。save は設定を残す。残せなければ OSError。"""
         self._window = window
         self._monitor = monitor
         self._titles = titles
         self._clock = clock
+        self._save = save
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
-        self._with_title = False
         self._log_count = 0
-        self._records_folder = ""  # 一覧に出しているフォルダ
         self._records_failure: tuple[str, str] | None = None  # 最後に読めなかったフォルダと理由。読めたら None
         self._closing = False
         self._closed = False
 
-    def open(self, form: Form) -> None:
-        """始めの値を出し、監視の知らせを取りに行き始める。監視は始めない。"""
+    def open(self, form: Form, notice: str = "") -> None:
+        """form の設定で始め、監視の知らせを取りに行き始める。監視は始めない。notice は最初にログへ出す文。"""
+        self._form = form
         self._window.connect(self)
-        self._window.show_form(form)
         self._window.show_state(ScreenState.IDLE)
         self._refresh()
+        if notice:
+            self._log(notice)
         self.reload_records()
         self._poll()
 
     def start(self) -> None:
-        if self._status != MonitorStatus.STOPPED or self._closing:
+        if not self._is_editable():
             return
-        form = self._window.form()
-        if missing := form.missing():
-            self._log(f"監視を開始できません。未設定: {'、'.join(missing)}")
-            return
-        settings = form.settings()
         try:
-            started = self._monitor.start(settings)
+            self._monitor.start(self._form.settings())
         except RuntimeError as error:  # スレッドを作れない
             self._log(f"監視を開始できません: {error}")
             return
-        if started:
-            self._with_title = settings.songs is not None
         self._take_events()
 
     def stop(self) -> None:
@@ -197,28 +155,39 @@ class Presenter:
         self._refresh()
         self._take_events()
 
+    def open_settings(self) -> None:
+        if self._is_editable():
+            self._window.show_settings(self._form)
+
+    def apply_settings(self, form: Form) -> None:
+        if not self._is_editable():
+            self._window.show_settings_message("監視中は設定を変更できません")
+            return
+        if not form.folder.strip():
+            self._window.show_settings_message("保存先フォルダを指定してください")
+            return
+        before, self._form = self._form, form.normalized()
+        self._window.close_settings()
+        try:
+            self._save(self._form)
+        except OSError as error:
+            self._log(f"設定を保存できません（終了するまでは有効）: {error.strerror or error}")
+        else:
+            self._log("設定を保存")
+        if self._form.folder != before.folder:
+            self.reload_records()
+
     def refresh_titles(self) -> None:
         try:
             titles = list(dict.fromkeys(self._titles()))
         except OSError as error:
-            self._log(f"ウィンドウの一覧を取得できません: {error}")
+            self._window.show_settings_message(f"ウィンドウの一覧を取得できません: {error}")
             return
         self._window.show_titles(titles)
-        self._log(f"ウィンドウの一覧を更新: {len(titles)} 件")
-
-    def form_changed(self) -> None:
-        self._window.show_controls(self._controls())
-
-    def folder_changed(self) -> None:
-        if self._window.form().folder != self._records_folder:
-            self.reload_records()
+        self._window.show_settings_message(f"ウィンドウの一覧を更新: {len(titles)} 件")
 
     def reload_records(self) -> None:
-        self._records_folder = folder = self._window.form().folder
-        if not folder.strip():
-            note = "保存先フォルダを指定すると表示されます"
-            self._window.show_records(Records(), note, note)
-            return
+        folder = self._form.folder
         try:
             records = read_records(Path(folder), PLAY_LIMIT)
         except (OSError, sqlite3.Error) as error:
@@ -267,7 +236,7 @@ class Presenter:
                 if payload["music"]["title"] is not None:
                     self._log(f"曲名 {payload['music']['title']}")
             case ResultRecorded(payload):
-                self._log(result_line(payload, with_title=self._with_title))
+                self._log(result_line(payload, with_title=True))
             case Logged(text):
                 self._log(text)
             case Failed(reason):
@@ -278,15 +247,15 @@ class Presenter:
         self._window.show_status(CLOSING if self._closing else self._status)
         self._window.show_controls(self._controls())
 
+    def _is_editable(self) -> bool:
+        return self._status == MonitorStatus.STOPPED and not self._closing
+
     def _controls(self) -> Controls:
-        form = self._window.form()
-        editable = self._status == MonitorStatus.STOPPED and not self._closing
+        editable = self._is_editable()
         return Controls(
             start=editable,
             stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
             settings=editable,
-            record_settings=editable and form.record,
-            song_file=editable and form.record and form.song_choice == SongChoice.FILE,
         )
 
     def _log(self, text: str) -> None:
