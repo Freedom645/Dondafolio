@@ -1,7 +1,7 @@
 """リザルト画像 1 枚から曲を決める。確かでなければ決めない。"""
 import unicodedata
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import numpy as np
 
@@ -14,11 +14,18 @@ from .ports import CutTitle, TextReader, TitleCutter, TitleMemory
 # 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
 MAX_LETTER_WIDTH = 70
 
+# 曲の始まりの画面の字を覚えるときに許す、リザルトの字との幅と高さの差。1 字（41 以上）の欠けには気づける広さ。
+# 実測の差は、幅が 440 ほどの曲名で 10、1〜2 字の曲名と高さで 3 まで
+LEARN_DIFFERENCE = 3
+LEARN_DIFFERENCE_RATIO = 0.025
+
 
 @dataclass(frozen=True)
 class IdentifiedSong:
     title: str
     music: Music | None  # その曲名の曲が 2 つ以上あれば None
+    # 確かに決まったときの、曲名の字の形。近い曲名に決まっただけなら None
+    mask: np.ndarray | None = field(default=None, compare=False, repr=False)
 
 
 class SongIdentifier:
@@ -54,7 +61,7 @@ class SongIdentifier:
         found = [music for music in self._musics if music.title == title]
         if title is None or not found:
             return None
-        return IdentifiedSong(title, found[0] if len(found) == 1 else None)
+        return IdentifiedSong(title, found[0] if len(found) == 1 else None, mask)
 
     def _read(self, cut: CutTitle) -> IdentifiedSong | None:
         texts: list[str] = []
@@ -82,18 +89,36 @@ class SongIdentifier:
             return self._give_up(
                 f"字の読み落としがありそう {sorted(too_wide)}" if too_wide else "曲リストの曲名に決まらない", texts)
         # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため
-        if any(match.exact for match in matches):
+        exact = any(match.exact for match in matches)
+        if exact:
             self._remember(matches[0].title, cut.mask)
-        return IdentifiedSong(matches[0].title, matches[0].music)
+        return IdentifiedSong(matches[0].title, matches[0].music, cut.mask if exact else None)
 
-    def _remember(self, title: str, mask: np.ndarray) -> None:
+    def learn(self, image: np.ndarray, song: IdentifiedSong) -> None:
+        """identify で決まらなかった image の字を、別の画面で確かに決まった song の曲名で覚える。
+
+        字の大きさが song と合わなければ、字が欠けているおそれがあるので覚えない。
+        """
+        cut = None if song.mask is None else self._cutter.cut(image)
+        if cut is None or not _is_near_size(cut.mask, song.mask):
+            return
+        if self._remember(song.title, cut.mask):
+            self._log(f"字の形を覚えた: {song.title}")
+
+    def _remember(self, title: str, mask: np.ndarray) -> bool:
         try:
-            self._memory.remember_title(title, mask)
+            return self._memory.remember_title(title, mask)
         except OSError as error:
             self._log(f"曲名は決まったが、画像を覚えられない: {error}")
+            return False
 
     def _give_up(self, reason: str, texts: list[str]) -> None:
         self._log(f"曲が分からない: {reason}（OCR の読み: {texts}）{self._hint}")
+
+
+def _is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
+    return all(abs(a - b) <= LEARN_DIFFERENCE + LEARN_DIFFERENCE_RATIO * b
+               for a, b in zip(mask.shape, other.shape, strict=True))
 
 
 def _letter_count(title: str) -> float:

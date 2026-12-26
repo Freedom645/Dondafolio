@@ -183,3 +183,36 @@ def test_database_failure_does_not_lose_the_title(identify, store, logs):
     songs = musics(LONG)
     assert identify(FakeOcr(LONG, "", "", ""), songs) == IdentifiedSong(LONG, songs[0])
     assert len(logs) == 2
+
+
+def test_a_taught_title_is_learned_on_the_other_screen(store, logs):
+    # 始まりの画面の字は、リザルトの字と少し大きさが違い、同じ形とは判定されない
+    songs = musics("架空")
+    result = SongIdentifier(FakeCutter(100), store, FakeOcr(), songs, logs.append)
+    intro = SongIdentifier(FakeCutter(105), store, FakeOcr(), songs, logs.append)
+    store.teach_title("架空", FakeCutter(100).mask)
+    assert intro.identify(IMAGE) is None
+    logs.clear()
+    intro.learn(IMAGE, result.identify(IMAGE))
+    intro.learn(IMAGE, result.identify(IMAGE))
+    assert logs == ["字の形を覚えた: 架空"]
+    assert intro.identify(IMAGE) == IdentifiedSong("架空", songs[0])
+
+
+@pytest.mark.parametrize("width", [60, 140])
+def test_letters_of_another_size_are_not_learned(store, logs, width):
+    # 字が欠けた形を覚えると、別の曲名と同じ形になりうる
+    songs = musics("架空")
+    song = SongIdentifier(FakeCutter(100), store, FakeOcr("架空", "", "", ""), songs, logs.append).identify(IMAGE)
+    intro = SongIdentifier(FakeCutter(width), store, FakeOcr(), songs, logs.append)
+    intro.learn(IMAGE, song)
+    assert intro.identify(IMAGE) is None
+
+
+def test_a_near_title_is_not_learned(identify, store, logs):
+    songs = musics(LONG)
+    song = identify(FakeOcr(LONG[:-1] + "ろ", "", "", ""), songs)
+    assert song is not None
+    intro = SongIdentifier(FakeCutter(505), store, FakeOcr(), songs, logs.append)
+    intro.learn(IMAGE, song)
+    assert intro.identify(IMAGE) is None

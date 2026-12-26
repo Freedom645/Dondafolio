@@ -13,8 +13,10 @@ INTRO, OTHER = "始まり", "選曲"
 class World:
     def __init__(self, *intro, result=None):
         self.intro, self.result = list(intro), result
-        self.logs, self.tried = [], 0
-        self.song = StartingSong(lambda image: image == INTRO, self._identify, lambda image: self.result, self.logs.append)
+        self.logs, self.tried, self.learned = [], 0, []
+        self.song = StartingSong(
+            lambda image: image == INTRO, self._identify, lambda image: self.result,
+            lambda image, song: self.learned.append((image, song)), self.logs.append)
 
     def _identify(self, image):
         self.tried += 1
@@ -67,3 +69,32 @@ def test_the_result_is_combined_with_the_intro(intro, result, expected, logs):
     world.song.start()
     assert world.song.identify("リザルト") == expected
     assert len(world.logs) == logs
+
+
+def test_an_unread_intro_is_learned_from_its_result():
+    world = World(None, None, result=DRUM).see(*[INTRO] * 10)
+    world.song.start()
+    assert world.learned == []
+    world.song.identify("リザルト")
+    world.song.identify("リザルト")
+    assert world.learned == [(INTRO, DRUM)]
+
+
+@pytest.mark.parametrize(("intro", "result"), [((DRUM,), DRUM), ((None, DRUM), DRUM), ((DRUM,), FLUTE), ((None, None), None)])
+def test_nothing_is_learned_from_a_read_intro_or_an_unread_result(intro, result):
+    world = World(*intro, result=result).see(*[INTRO] * 10)
+    world.song.start()
+    world.song.identify("リザルト")
+    assert world.learned == []
+
+
+@pytest.mark.parametrize("between", [(), (OTHER,)])
+def test_an_abandoned_intro_is_not_learned_as_the_next_song(between):
+    world = World(None, None, result=FLUTE).see(*[INTRO] * 10)
+    world.song.start()
+    world.see(*between).song.start()  # 次のプレイの始まりの画面は見ていない
+    world.song.identify("リザルト")
+    world = World(None, None, result=FLUTE).see(*[INTRO] * 10, OTHER)  # 始まる前に選曲へ戻った
+    world.song.start()
+    world.song.identify("リザルト")
+    assert world.learned == []

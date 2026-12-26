@@ -264,10 +264,12 @@ def watch(
             if songs.untitled_rows:
                 log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
             hint = f"。{teaching_hint(folder, settings.songs)}"
+            intro = SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}"))
             song = StartingSong(
                 is_intro,
-                SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}")).identify,
+                intro.identify,
                 SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint).identify,
+                intro.learn,
                 log,
             )
         state_output = StateOutput(files, output)
