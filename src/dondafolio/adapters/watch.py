@@ -1,6 +1,7 @@
 """画面を見続けて `state.txt` を書き、頼まれればリザルトも記録する。使い方は docs/watch.md。"""
 import contextlib
 import copy
+import importlib.metadata
 import sqlite3
 import sys
 import time
@@ -18,6 +19,7 @@ from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
+from .logfile import DailyLog, path_hider
 from .recorder import DATABASE, ResultOutput, check_database
 from .settings import WatchSettings, load_inputs
 from .store import Store
@@ -91,6 +93,63 @@ class ConsoleOutput:
         print(text, file=sys.stderr, flush=True)
 
 
+class LoggedOutput:
+    """output に知らせる前に、同じことを出力先の `logs/` にも残す。書けなくても監視を止めない。"""
+
+    def __init__(self, output: WatchOutput, settings: WatchSettings, clock: Callable[[], datetime]) -> None:
+        self._output = output
+        self._settings = settings
+        self._file = DailyLog(settings.folder, clock)
+        self._hide_paths = path_hider(
+            {"出力先": settings.folder, "見本": settings.templates, "曲リスト": settings.songs})
+        self._failing = False
+
+    def started(self) -> None:
+        settings = self._settings
+        self._write("  ".join([
+            f"監視を始める: dondafolio {_version()}",
+            f"記録 {'する' if settings.record else 'しない'}",
+            f"見本 {'無し' if settings.templates is None else 'あり'}",
+            f"曲リスト {'無し' if settings.songs is None else 'あり'}",
+        ]))
+
+    def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
+        """ExitStack.push に渡す。例外は止めない。"""
+        if error is not None and not isinstance(error, KeyboardInterrupt):  # KeyboardInterrupt は利用者が止めた
+            self._write(self._hide_paths(f"例外で止まった: {type(error).__name__}: {error}"))
+        self._write("監視を終える")
+
+    def state_changed(self, state: ScreenState) -> None:
+        self._write(f"状態: {state}")
+        self._output.state_changed(state)
+
+    def result_recorded(self, payload: dict) -> None:
+        self._write(result_line(payload, with_title=self._settings.songs is not None))
+        self._output.result_recorded(payload)
+
+    def log(self, text: str) -> None:
+        self._write(self._hide_paths(text))
+        self._output.log(text)
+
+    def _write(self, text: str) -> None:
+        """書けない理由は、また書けるようになるまで 1 回だけ output に知らせる。書けなかった行は残らない。"""
+        try:
+            self._file.write(text)
+        except Exception as error:  # 何が起きても、記録と監視は続ける
+            if not self._failing:
+                self._failing = True
+                self._output.log(f"ログのファイルに書けない: {getattr(error, 'strerror', None) or error}")
+        else:
+            self._failing = False
+
+
+def _version() -> str:
+    try:
+        return importlib.metadata.version("dondafolio")
+    except importlib.metadata.PackageNotFoundError:  # インストールせずに動かしている
+        return "（版は不明）"
+
+
 class StateOutput:
     """今の状態を `state.txt` に書き、output に知らせる。書けなかった状態は覚えておき、retry で書き直す。"""
 
@@ -150,7 +209,7 @@ def watch(
     should_stop は、画面を 1 回見て wait を呼ぶたびに確かめる。
     設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は曲リストがあるときだけ呼ぶ。
     """
-    folder, title, log = settings.folder, settings.title, output.log
+    folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
     finder = desktop.finder(title)
     ocr = None if songs is None else open_ocr()
@@ -164,6 +223,9 @@ def watch(
         except (OSError, sqlite3.Error) as error:
             raise OSError(f"SQLite を開けない: {folder}: {error}") from error
 
+    output = logged = LoggedOutput(output, settings, clock)
+    log = output.log
+
     def clean_up(step: Callable[[], object]) -> None:
         """失敗しても、止まった元の理由を隠さないよう、例外にせず知らせる。"""
         try:
@@ -173,6 +235,8 @@ def watch(
 
     # 登録と逆の順に、どれかが失敗しても全部を行う
     with contextlib.ExitStack() as cleanup:
+        cleanup.push(logged.ended)  # 最初に積み、ほかの片付けがすべて済んでから終わりを残す
+        logged.started()
         identify = None
         if songs is not None:
             try:

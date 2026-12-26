@@ -95,7 +95,7 @@ def test_states_are_written_in_order_and_cleaned_up_on_interrupt(tmp_path, capsy
     assert source.closed == 1
     assert desktop.asked == [TITLE]
     assert run.path.read_text(encoding="utf-8") == "待機"
-    assert [p.name for p in out.iterdir()] == ["state.txt"]
+    assert sorted(p.name for p in out.iterdir()) == ["logs", "state.txt"]
     printed = capsys.readouterr()
     assert states(printed.out) == ["待機", "選曲画面", "プレイ中", "プレイ終了", "待機"]
     assert printed.err == ""
@@ -141,7 +141,7 @@ def test_failed_write_is_retried_without_a_new_image(tmp_path, capsys, monkeypat
     monkeypatch.setattr(files.os, "replace", replace)
     leftovers = []
     run = Run(tmp_path, FakeDesktop(Source(*[screens["選曲画面"]] * 2)), 7,
-              lambda: leftovers.extend(p.name for p in tmp_path.iterdir() if p.name != "state.txt"))
+              lambda: leftovers.extend(p.name for p in tmp_path.iterdir() if p.name not in ("state.txt", "logs")))
     assert run.contents == ["待機", "待機", "待機", "待機", "選曲画面", "選曲画面", "選曲画面"]
     assert run.code == 0
     assert len(attempts) == 6  # 書けた後は、変わるまで書かない
