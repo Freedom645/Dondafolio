@@ -3,13 +3,51 @@
 tkinter が無い環境があるので、窓を開くときにだけ import する。
 """
 import tkinter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from tkinter import filedialog, ttk
 
 from .presenter import Actions, Controls, Form, SongChoice
+from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
 
 TITLE = "Dondafolio"
 PAD = 4
+FOLDER_WAIT_MS = 500  # 出力先を書いている途中のフォルダを読まないよう、書き終わるのを待つ時間
+TEXT_WIDTHS = {"日時": 140, "曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
+
+
+class RecordTable:
+    """1 つのタブの中身。添える文、読み直すボタン、表。"""
+
+    def __init__(self, tabs: ttk.Notebook, name: str, columns: Sequence[str]) -> None:
+        page = ttk.Frame(tabs)
+        tabs.add(page, text=name)
+        page.grid_propagate(False)  # すべての列が入る幅まで、窓を広げない
+        page.columnconfigure(0, weight=1)
+        page.rowconfigure(1, weight=1)
+        self.note = ttk.Label(page)
+        self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
+        self.reload = ttk.Button(page, text="読み直す")
+        self.reload.grid(row=0, column=1, columnspan=2, padx=PAD, pady=PAD)
+        self.rows = ttk.Treeview(page, columns=columns, show="headings", selectmode="browse")
+        for column in columns:
+            anchor = "w" if column in TEXT_WIDTHS else "e"
+            width = TEXT_WIDTHS.get(column) or max(70, len(column) * 13 + 20)
+            self.rows.heading(column, text=column, anchor=anchor)
+            self.rows.column(column, width=width, anchor=anchor, stretch=False)  # 縮めずに、横へ動かせるようにする
+        down = ttk.Scrollbar(page, command=self.rows.yview)
+        across = ttk.Scrollbar(page, orient="horizontal", command=self.rows.xview)
+        self.rows.configure(yscrollcommand=down.set, xscrollcommand=across.set)
+        self.rows.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        down.grid(row=1, column=2, sticky="ns")
+        across.grid(row=2, column=0, columnspan=2, sticky="ew")
+
+    def show(self, rows: Sequence[Row], note: str) -> None:
+        top = self.rows.yview()[0]  # 読んでいる途中で新しくなっても、先頭へ戻さない
+        self.rows.delete(*self.rows.get_children())
+        for row in rows:
+            self.rows.insert("", "end", values=row)
+        self.rows.yview_moveto(top)
+        self.note.configure(text=note)
 
 
 class TkWindow:
@@ -20,6 +58,7 @@ class TkWindow:
         except tkinter.TclError as error:
             raise OSError(f"窓を開けない: {error}") from error
         self._open = True
+        self._folder_wait: str | None = None  # 出力先が変わったことを知らせる予約
         self._root.title(TITLE)
         self._folder = tkinter.StringVar(self._root)
         self._title = tkinter.StringVar(self._root)
@@ -97,6 +136,8 @@ class TkWindow:
         self._log.configure(yscrollcommand=bar.set)
         bar.pack(side="right", fill="y")
         self._log.pack(side="left", fill="both", expand=True)
+        self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
+        self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
 
     @staticmethod
     def _place(page: ttk.Frame, row: int, name: str, field: ttk.Widget, button: ttk.Button | None = None) -> None:
@@ -122,7 +163,15 @@ class TkWindow:
         self._refresh_titles.configure(command=actions.refresh_titles)
         for part in (self._recording, *self._choices):
             part.configure(command=actions.form_changed)
+        for table in (self._bests, self._plays):
+            table.reload.configure(command=actions.reload_records)
+        self._folder.trace_add("write", lambda *_: self._wait_for_folder(actions.folder_changed))
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
+
+    def _wait_for_folder(self, changed: Callable[[], None]) -> None:
+        if self._folder_wait is not None:
+            self._root.after_cancel(self._folder_wait)
+        self._folder_wait = self._root.after(FOLDER_WAIT_MS, changed)
 
     def form(self) -> Form:
         return Form(
@@ -165,6 +214,10 @@ class TkWindow:
         self._log.configure(state="disabled")
         if at_end:
             self._log.see("end")
+
+    def show_records(self, records: Records, best_note: str, play_note: str) -> None:
+        self._bests.show(records.bests, best_note)
+        self._plays.show(records.plays, play_note)
 
     def call_later(self, milliseconds: int, callback: Callable[[], None]) -> None:
         self._root.after(milliseconds, callback)

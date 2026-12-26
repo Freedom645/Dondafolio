@@ -13,6 +13,7 @@ import pytest
 from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui import presenter as gui
 from dondafolio.adapters.gui.presenter import CLOSING, Controls, Form, Presenter, SongChoice
+from dondafolio.adapters.gui.records import BEST_COLUMNS, PLAY_COLUMNS, Records
 from dondafolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
@@ -24,6 +25,7 @@ from dondafolio.adapters.monitor import (
 )
 from dondafolio.adapters.settings import WatchSettings
 from dondafolio.adapters.songs import BUNDLED_SONGS
+from dondafolio.adapters.watch import open_windows_ocr
 from dondafolio.application import watching
 from tests.synthetic import playing_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
@@ -45,6 +47,7 @@ class FakeWindow:
         self.states = []
         self.status = self.controls = self.later = None
         self.closed = 0
+        self.reads = 0  # 一覧を出した回数
 
     def connect(self, actions):
         self.actions = actions
@@ -70,6 +73,10 @@ class FakeWindow:
     def update_log(self, removed, added):
         assert 0 <= removed <= len(self.log)
         self.log = [*self.log[removed:], *added]
+
+    def show_records(self, records, best_note, play_note):
+        self.reads += 1
+        self.records, self.notes = records, (best_note, play_note)
 
     def call_later(self, milliseconds, callback):
         assert milliseconds > 0 and self.later is None and not self.closed
@@ -122,8 +129,8 @@ def monitoring(monkeypatch):
     monkeypatch.setattr(watching, "CAPTURE_INTERVAL", 0.001)
     made = []
 
-    def make(desktop):
-        made.append(Monitor(desktop))
+    def make(desktop, open_ocr=open_windows_ocr):
+        made.append(Monitor(desktop, open_ocr=open_ocr))
         return made[-1]
 
     yield make
@@ -379,17 +386,34 @@ def test_tkinter_is_not_loaded_by_other_commands():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="窓を開ける画面が要る")
 def test_real_window(tmp_path):
-    from dondafolio.adapters.gui.window import TkWindow
+    from dondafolio.adapters.gui.window import FOLDER_WAIT_MS, TkWindow
 
     form = Form(str(tmp_path / "out"), TITLE, True, "a.npz", SongChoice.FILE, "a.tsv")
-    seen = []
+    filled = Records([("架空の {曲}", *[""] * (len(BEST_COLUMNS) - 1))], [("－",) * len(PLAY_COLUMNS)] * 2)
+    seen, counts, notes = [], [], []
 
     def open_window():
         window = TkWindow()
 
+        def count():
+            counts.append([len(table.rows.get_children()) for table in (window._bests, window._plays)])
+
+        def finish():
+            try:
+                count()
+                notes.append(window._bests.note.cget("text"))
+            finally:
+                window._root.tk.call(window._root.protocol("WM_DELETE_WINDOW"))
+
         def use():
             try:
                 seen.append(window.form())
+                window.show_records(filled, "1", "2")
+                count()
+                window._plays.reload.invoke()  # 出力先に記録は無い
+                count()
+                window.show_records(filled, "1", "2")
+                window._folder.set(str(tmp_path / "other"))  # 少し待つと、自動で読み直す
                 window._refresh_titles.invoke()
                 window.update_log(0, ["1", "2"])
                 window.update_log(2, ["3"])
@@ -402,7 +426,7 @@ def test_real_window(tmp_path):
                 window._recording.invoke()  # 記録しないようにすると、見本を選べない
                 seen.append(window._record_parts[0].instate(["disabled"]))
             finally:  # tkinter は呼び出しの中の例外を外へ出さないので、必ず閉じ、値は外で確かめる
-                window._root.tk.call(window._root.protocol("WM_DELETE_WINDOW"))
+                window.call_later(FOLDER_WAIT_MS * 2, finish)
 
         window.call_later(1, use)
         return window
@@ -410,6 +434,8 @@ def test_real_window(tmp_path):
     arguments = ["gui", form.folder, "--window", TITLE, "--record", "--templates", "a.npz", "--songs", "a.tsv"]
     assert main(arguments, FakeDesktop(titles=["架空の窓", "別の窓 2"]), open_window=open_window) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける。後のテストの監視のスレッドに任せると落ちることがある
+    assert counts == [[1, 2], [0, 0], [0, 0]]
+    assert notes == ["自己ベストの記録が無い"]
     assert seen[0] == form
     assert seen[1] == ("架空の窓", "別の窓 2")
     assert seen[2][-1] == "3" and "1" not in seen[2]
