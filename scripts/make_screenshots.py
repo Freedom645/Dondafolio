@@ -18,6 +18,7 @@ from dondafolio.adapters.gui.presenter import OCR_MISSING, Presenter  # noqa: E4
 from dondafolio.adapters.gui.records import BEST_COLUMNS, Records  # noqa: E402
 from dondafolio.adapters.gui.window import TkWindow  # noqa: E402
 from dondafolio.adapters.monitor import MonitorStatus, StateChanged, StatusChanged  # noqa: E402
+from dondafolio.adapters.update_install import UpdateInstaller  # noqa: E402
 from dondafolio.adapters.updates import UpdateChecker  # noqa: E402
 from dondafolio.domain.screen import ScreenState  # noqa: E402
 
@@ -54,7 +55,7 @@ def main() -> None:
     root.attributes("-topmost", True)
     monitor = ShownMonitor()
     presenter = Presenter(window, monitor, SimpleNamespace(), lambda: datetime(2026, 1, 2, 20, 12, 5), SimpleNamespace(),
-                          UpdateChecker(bytes, None))
+                          UpdateChecker(bytes, None), UpdateInstaller(None, print))
     presenter.open(Form(r"C:\Games\Dondafolio\data", updates_asked=True))
 
     def grab(widget, name: str) -> None:

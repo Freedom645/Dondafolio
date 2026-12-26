@@ -22,6 +22,15 @@ from ..monitor import (
     StateChanged,
     StatusChanged,
 )
+from ..update_install import (
+    Downloading,
+    InstallCancelled,
+    InstallEvent,
+    InstallFailed,
+    Preparing,
+    ReadyToClose,
+    UpdateInstaller,
+)
 from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from .preferences import Form, Preferences
@@ -76,6 +85,12 @@ class Actions(Protocol):
 
     def open_release(self, version: Version) -> None: ...
 
+    def install_update(self, release: Release) -> None:
+        """「更新」を押した。ダウンロードを始める。"""
+        ...
+
+    def cancel_update(self) -> None: ...
+
 
 class Window(Protocol):
     """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
@@ -106,9 +121,17 @@ class Window(Protocol):
         """起動時に更新を確認してよいかを尋ねる。答えずに閉じてもよい。"""
         ...
 
-    def show_update(self, release: Release, current: Version | None) -> None:
-        """新しいバージョンを、前に出して知らせる。"""
+    def show_update(self, release: Release, current: Version | None, installable: bool) -> None:
+        """新しいバージョンを、前に出して知らせる。installable なら「更新」を押せる。"""
         ...
+
+    def show_update_progress(self, text: str) -> None:
+        """「更新」を押した後の様子を、同じダイアログに出す。"""
+        ...
+
+    def show_update_failure(self, text: str) -> None: ...
+
+    def close_update(self) -> None: ...
 
     def show_titles(self, titles: list[str]) -> None:
         """設定のダイアログで選べるタイトルを入れ替える。入っているタイトルは変えない。"""
@@ -138,7 +161,7 @@ class Presenter:
 
     def __init__(
         self, window: Window, monitor: Monitor, desktop: Desktop, clock: Callable[[], datetime],
-        preferences: Preferences, updates: UpdateChecker,
+        preferences: Preferences, updates: UpdateChecker, installer: UpdateInstaller,
     ) -> None:
         self._window = window
         self._monitor = monitor
@@ -146,6 +169,8 @@ class Presenter:
         self._clock = clock
         self._preferences = preferences
         self._updates = updates
+        self._installer = installer
+        self._installing = False
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
         self._new_release: Release | None = None  # 見つけたが、まだ見せていない
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
@@ -187,6 +212,8 @@ class Presenter:
         if self._closing:
             return
         self._closing = True
+        if self._installing:
+            self._installer.cancel()
         self._monitor.stop()
         self._refresh()
         self._take_events()
@@ -257,6 +284,19 @@ class Presenter:
         except OSError as error:
             self._log(f"ダウンロードページを開けません: {error.strerror or error}")
 
+    def install_update(self, release: Release) -> None:
+        if not self._is_editable():
+            self._window.show_update_failure("監視中は更新できません。「停止」を押してからやり直してください")
+            return
+        self._installing = True
+        self._refresh()
+        self._log(f"バージョン {release.version} への更新を開始")
+        self._installer.start(release)
+
+    def cancel_update(self) -> None:
+        if self._installing:
+            self._installer.cancel()
+
     def _amend(self, **values: str | bool) -> None:
         self._form = replace(self._form, **values)
         try:
@@ -306,11 +346,34 @@ class Presenter:
     def _take_update(self) -> None:
         if self._closing:  # 知らせる相手のウィンドウが、もう無いことがある
             return
+        for event in self._installer.take_events() if self._installing else []:
+            self._handle_install(event)
         if outcome := self._updates.take():
             self._handle_update(outcome)
         if self._new_release and self._is_editable():  # 監視中に出すと、遊んでいるゲームの前に出てしまう
             release, self._new_release = self._new_release, None
-            self._window.show_update(release, self._updates.current)
+            self._window.show_update(release, self._updates.current, self._installer.available)
+
+    def _handle_install(self, event: InstallEvent) -> None:
+        match event:
+            case Downloading(done, total):
+                self._window.show_update_progress(f"ダウンロード中… {done / 2**20:.0f} / {total / 2**20:.0f} MB")
+            case Preparing():
+                self._window.show_update_progress("更新の準備中…")
+            case ReadyToClose():
+                if self._installer.hand_over():
+                    self._installing = False
+                    self.close()
+            case InstallFailed(reason):
+                self._installing = False
+                self._log(f"更新に失敗: {reason}")
+                self._window.show_update_failure(f"更新できませんでした。アプリは元のままです。\n{reason}")
+                self._refresh()
+            case InstallCancelled():
+                self._installing = False
+                self._log("更新をキャンセル")
+                self._window.close_update()
+                self._refresh()
 
     def _handle_update(self, outcome: Outcome) -> None:
         asked, self._asked_for_updates = self._asked_for_updates, False
@@ -358,7 +421,7 @@ class Presenter:
         self._window.show_controls(self._controls())
 
     def _is_editable(self) -> bool:
-        return self._status == MonitorStatus.STOPPED and not self._closing
+        return self._status == MonitorStatus.STOPPED and not self._closing and not self._installing
 
     def _controls(self) -> Controls:
         editable = self._is_editable()

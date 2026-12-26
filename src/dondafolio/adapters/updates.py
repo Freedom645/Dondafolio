@@ -1,6 +1,7 @@
 """新しいバージョンが公開されているかを、画面を待たせずに調べる。"""
 import json
 import queue
+import re
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -9,6 +10,7 @@ from ..domain.release import Release, Version, find_update
 
 PACKAGE = "Dondafolio.zip"  # Releases に置く、配布するファイル
 THREAD_NAME = "dondafolio-updates"
+DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
 
 
 @dataclass(frozen=True)
@@ -83,11 +85,16 @@ def read_releases(body: bytes) -> list[Release]:
     entries = json.loads(body)
     try:
         return [
-            Release(version, bool(entry["prerelease"]), str(entry["body"] or ""))
+            Release(version, bool(entry["prerelease"]), str(entry["body"] or ""), int(asset["size"]), _sha256(asset))
             for entry in entries
-            if not entry["draft"]
-            and any(asset["name"] == PACKAGE and asset["state"] == "uploaded" for asset in entry["assets"])
-            and (version := Version.parse(entry["tag_name"]))
+            if not entry["draft"] and (version := Version.parse(entry["tag_name"]))
+            for asset in entry["assets"]
+            if asset["name"] == PACKAGE and asset["state"] == "uploaded"
         ]
     except (KeyError, TypeError) as error:
         raise ValueError("一覧の形が違います") from error
+
+
+def _sha256(asset: dict) -> str:
+    match = DIGEST.fullmatch(asset.get("digest") or "")
+    return match[1] if match else ""

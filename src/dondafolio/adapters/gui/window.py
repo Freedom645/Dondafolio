@@ -152,11 +152,23 @@ class TkWindow:
 
         self._root.after(ASK_DELAY, ask)
 
-    def show_update(self, release: Release, current: Version | None) -> None:
+    def show_update(self, release: Release, current: Version | None, installable: bool) -> None:
+        self.close_update()
+        dialog = self._open_dialog()
+        parent = dialog.window if dialog else self._root
+        self._update = UpdateDialog(parent, release, current, installable, self._actions)
+
+    def show_update_progress(self, text: str) -> None:
+        if isinstance(self._update, UpdateDialog) and self._update.is_open():
+            self._update.show_progress(text)
+
+    def show_update_failure(self, text: str) -> None:
+        if isinstance(self._update, UpdateDialog) and self._update.is_open():
+            self._update.show_failure(text)
+
+    def close_update(self) -> None:
         if self._update is not None and self._update.is_open():
             self._update.close()
-        dialog = self._open_dialog()
-        self._update = UpdateDialog(dialog.window if dialog else self._root, release, current, self._actions)
 
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [
