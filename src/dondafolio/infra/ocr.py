@@ -10,7 +10,7 @@ from contextlib import closing
 import cv2
 import numpy as np
 
-from .winrt_calls import explained, wait_for
+from .winrt_calls import explained, prepare_threads, wait_for
 
 LANGUAGE = "ja"
 OCR_TIMEOUT = 5.0  # 1 枚を読み終わるのを待つ上限（秒）
@@ -23,6 +23,7 @@ class OcrApi:
         if sys.platform != "win32":
             raise OSError("画像の文字を読めるのは Windows だけ")
         with explained("画像の文字を読むのに要る部品を読み込めない"):
+            prepare_threads()
             from winrt.windows.foundation import AsyncStatus
             from winrt.windows.globalization import Language
             from winrt.windows.graphics.imaging import BitmapPixelFormat, SoftwareBitmap

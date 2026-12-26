@@ -1,5 +1,6 @@
 """窓の取り込み。Windows の API は偽物に差し替える。"""
 import sys
+import threading
 from types import SimpleNamespace
 
 import numpy as np
@@ -314,6 +315,25 @@ def test_winrt_names_exist():
         GraphicsCaptureSession: ["is_supported", "start_capture", "is_cursor_capture_enabled", "close"],
     }
     assert [(owner.__name__, n) for owner, used in names.items() for n in used if not hasattr(owner, n)] == []
+
+
+@on_windows
+def test_real_api_works_outside_the_main_thread():
+    """監視を始め直すと別のスレッドになるので、続けて 2 つのスレッドで確かめる。"""
+    results = []
+
+    def use():
+        try:
+            results.append(GraphicsApi().is_supported())
+        except BaseException as error:
+            results.append(error)
+
+    for _ in range(2):
+        thread = threading.Thread(target=use, daemon=True)
+        thread.start()
+        thread.join(30)
+        assert not thread.is_alive()
+    assert [type(result) for result in results] == [bool, bool], results
 
 
 @on_windows

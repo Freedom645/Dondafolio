@@ -12,7 +12,7 @@ from contextlib import closing
 import numpy as np
 
 from .windows import WindowsApi, content_area, find_window
-from .winrt_calls import explained, wait_for
+from .winrt_calls import explained, prepare_threads, wait_for
 
 FRAME_BUFFERS = 2
 COPY_TIMEOUT = 2.0  # GPU から画像を写すのを待つ上限（秒）
@@ -41,6 +41,7 @@ class GraphicsApi:
         if sys.platform != "win32":
             raise OSError("画面を取り込めるのは Windows だけ")
         with explained("画面の取り込みに要る部品を読み込めない"):
+            prepare_threads()
             from winrt.windows.foundation import AsyncStatus
             from winrt.windows.graphics.capture import Direct3D11CaptureFramePool, GraphicsCaptureSession
             from winrt.windows.graphics.capture.interop import create_for_window
