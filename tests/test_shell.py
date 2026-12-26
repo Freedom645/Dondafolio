@@ -4,11 +4,12 @@ import sys
 
 import pytest
 
-from dondafolio.infra.shell import open_language_settings, open_manual
+from dondafolio.infra.shell import open_language_settings, open_manual, open_release
 
 OPENERS = [
     (open_language_settings, "ms-settings:regionlanguage"),
     (open_manual, "https://freedom645.github.io/Dondafolio/"),
+    (lambda: open_release("0.2.0"), "https://github.com/Freedom645/Dondafolio/releases/tag/v0.2.0"),
 ]
 
 

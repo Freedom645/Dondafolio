@@ -18,13 +18,17 @@ DATA = "data"  # 配布したアプリでの、記録の保存先
 
 @dataclass(frozen=True)
 class Form:
-    """設定の値。画面の欄と同じ。"""
+    """設定の値。"""
 
     folder: str
     title: str = GAME_TITLE
     save_images: bool = True
     templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
+    check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
+    # ここから下は、設定のダイアログには出さない
+    updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
+    skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -84,6 +88,13 @@ class Preferences:
         values = {name: value for name, value in asdict(form).items() if value != default[name]}
         self._path.parent.mkdir(parents=True, exist_ok=True)
         write_bytes_atomic(self._path, json.dumps(values, ensure_ascii=False, indent=2).encode("utf-8"))
+
+    def amend(self, **values: str | bool) -> None:
+        """保存してある設定のうち、values の項目だけを変える。コマンドの引数で渡された値などは残さない。
+
+        今の設定ファイルを読めなければ、上書きせずに ValueError。読み書きできなければ OSError。
+        """
+        self.save(replace(self.load(), **values))
 
 
 def default_preferences() -> Preferences:

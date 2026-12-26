@@ -23,10 +23,11 @@ from ..application.accuracy import (
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
+from ..domain.release import Version
 from .gui.preferences import OpenPreferences, default_preferences
 from .gui.presenter import Presenter, Window
 from .monitor import Monitor
-from .program import command
+from .program import command, installed_version
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
@@ -34,6 +35,7 @@ from .settings import InputError, WatchSettings, check_settings, make_reader, re
 from .songs import BUNDLED_SONGS
 from .store import AlreadyImportedError, Store
 from .teaching import quoted, teach_title
+from .updates import UpdateChecker
 from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
@@ -50,6 +52,13 @@ def open_tk_window() -> Window:
     return TkWindow()
 
 
+def fetch_github_releases() -> bytes:
+    """公開したバージョンの一覧。infra は使うときに読み込む。"""
+    from ..infra.github import fetch_releases
+
+    return fetch_releases()
+
+
 def main(
     argv: Sequence[str] | None = None,
     desktop: Desktop | None = None,
@@ -58,10 +67,11 @@ def main(
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
     open_window: Callable[[], Window] = open_tk_window,
     open_preferences: OpenPreferences = default_preferences,
+    fetch_releases: Callable[[], bytes] = fetch_github_releases,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop・clock・open_ocr は watch と gui、wait は watch、open_window・open_preferences は gui だけが使う。
+    desktop・clock・open_ocr は watch と gui、wait は watch、open_window・open_preferences・fetch_releases は gui だけが使う。
     省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
     open_ocr は楽曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、ウィンドウを開けなければ OSError。
     """
@@ -71,7 +81,7 @@ def main(
             stream.reconfigure(errors="backslashreplace")
     outside = argparse.Namespace(
         desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr, open_window=open_window,
-        open_preferences=open_preferences)
+        open_preferences=open_preferences, fetch_releases=fetch_releases)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -226,9 +236,8 @@ def _gui(args: argparse.Namespace) -> int:
     form = replace(form, **{name: str(value) for name, value in given.items() if value is not None}).normalized()
     monitor = Monitor(args.desktop, args.clock, args.open_ocr)
     try:
-        Presenter(window, monitor, args.desktop.titles, args.clock, preferences.save, args.desktop.open_language_settings,
-                  args.desktop.open_manual).open(
-            form, failure)
+        updates = UpdateChecker(args.fetch_releases, Version.parse(installed_version() or ""))
+        Presenter(window, monitor, args.desktop, args.clock, preferences, updates).open(form, failure)
         window.run()
     except KeyboardInterrupt:
         pass  # 利用者が止めた

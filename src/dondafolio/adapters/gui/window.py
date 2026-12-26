@@ -6,12 +6,15 @@ import tkinter
 from collections.abc import Callable, Sequence
 from tkinter import ttk
 
-from .dialog import PAD, SettingsDialog
+from ...domain.release import Release, Version
+from .dialog import PAD, Dialog, SettingsDialog
 from .preferences import Form
 from .presenter import Actions, Controls
 from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
+from .update_dialog import UpdateDialog, UpdateQuestion
 
 TITLE = "Dondafolio"
+ASK_DELAY = 200  # 起動してすぐには、上に開くためのウィンドウの位置が決まっていない（ミリ秒）
 TEXT_WIDTHS = {"日時": 140, "曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
 
 
@@ -59,6 +62,7 @@ class TkWindow:
             raise OSError(f"ウィンドウを開けません: {error}") from error
         self._open = True
         self._dialog: SettingsDialog | None = None
+        self._update: Dialog | None = None  # 更新について尋ねるか、知らせるもの
         self._root.title(TITLE)
         self._status = tkinter.StringVar(self._root)
         self._state = tkinter.StringVar(self._root)
@@ -141,6 +145,18 @@ class TkWindow:
     def close_settings(self) -> None:
         if dialog := self._open_dialog():
             dialog.close()
+
+    def ask_about_updates(self) -> None:
+        def ask() -> None:
+            self._update = UpdateQuestion(self._root, self._actions)
+
+        self._root.after(ASK_DELAY, ask)
+
+    def show_update(self, release: Release, current: Version | None) -> None:
+        if self._update is not None and self._update.is_open():
+            self._update.close()
+        dialog = self._open_dialog()
+        self._update = UpdateDialog(dialog.window if dialog else self._root, release, current, self._actions)
 
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [

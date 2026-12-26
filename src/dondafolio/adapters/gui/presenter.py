@@ -3,11 +3,12 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ..monitor import (
     Failed,
@@ -21,8 +22,9 @@ from ..monitor import (
     StateChanged,
     StatusChanged,
 )
-from ..watch import result_line
-from .preferences import Form
+from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
+from ..watch import Desktop, result_line
+from .preferences import Form, Preferences
 from .records import Records, read_records
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
@@ -64,6 +66,16 @@ class Actions(Protocol):
 
     def open_manual(self) -> None: ...
 
+    def answer_about_updates(self, automatic: bool) -> None:
+        """起動時に更新を確認してよいかに答えた。"""
+        ...
+
+    def check_updates(self) -> None: ...
+
+    def skip_update(self, version: Version) -> None: ...
+
+    def open_release(self, version: Version) -> None: ...
+
 
 class Window(Protocol):
     """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
@@ -88,6 +100,14 @@ class Window(Protocol):
 
     def show_notice(self, text: str) -> None:
         """見落とすと困る知らせを、言語の設定を開くボタンと一緒に出し続ける。空なら消す。"""
+        ...
+
+    def ask_about_updates(self) -> None:
+        """起動時に更新を確認してよいかを尋ねる。答えずに閉じてもよい。"""
+        ...
+
+    def show_update(self, release: Release, current: Version | None) -> None:
+        """新しいバージョンを、前に出して知らせる。"""
         ...
 
     def show_titles(self, titles: list[str]) -> None:
@@ -117,21 +137,17 @@ class Presenter:
     """Actions の実物。監視を待って止まることは無い。"""
 
     def __init__(
-        self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime],
-        save: Callable[[Form], None], open_language_settings: Callable[[], None],
-        open_manual: Callable[[], None],
+        self, window: Window, monitor: Monitor, desktop: Desktop, clock: Callable[[], datetime],
+        preferences: Preferences, updates: UpdateChecker,
     ) -> None:
-        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。save は設定を残す。残せなければ OSError。
-
-        open_language_settings は Windows の設定を、open_manual は使い方のページを開く。開けなければ OSError。
-        """
         self._window = window
         self._monitor = monitor
-        self._titles = titles
+        self._desktop = desktop
         self._clock = clock
-        self._save = save
-        self._open_language_settings = open_language_settings
-        self._open_manual = open_manual
+        self._preferences = preferences
+        self._updates = updates
+        self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
+        self._new_release: Release | None = None  # 見つけたが、まだ見せていない
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
         self._log_count = 0
         self._records_failure: tuple[str, str] | None = None  # 最後に読めなかったフォルダと理由。読めたら None
@@ -139,7 +155,7 @@ class Presenter:
         self._closed = False
 
     def open(self, form: Form, notice: str = "") -> None:
-        """form の設定で始め、監視の知らせを取りに行き始める。監視は始めない。notice は最初にログへ出す文。"""
+        """form の設定で始め、知らせを取りに行き始める。監視は始めない。notice は最初にログへ出す文。"""
         self._form = form
         self._window.connect(self)
         self._window.show_state(ScreenState.IDLE)
@@ -147,6 +163,10 @@ class Presenter:
         if notice:
             self._log(notice)
         self.reload_records()
+        if form.check_updates:
+            self._updates.start()
+        elif not form.updates_asked:
+            self._window.ask_about_updates()
         self._poll()
 
     def start(self) -> None:
@@ -182,10 +202,13 @@ class Presenter:
         if not form.folder.strip():
             self._window.show_settings_message("保存先フォルダを指定してください")
             return
-        before, self._form = self._form, form.normalized()
+        before = self._form
+        self._form = replace(  # ダイアログに無い項目は、開いている間に変わったかもしれない今の値を使う
+            form.normalized(), updates_asked=before.updates_asked or form.check_updates,
+            skipped_version=before.skipped_version)
         self._window.close_settings()
         try:
-            self._save(self._form)
+            self._preferences.save(self._form)
         except OSError as error:
             self._log(f"設定を保存できません（終了するまでは有効）: {error.strerror or error}")
         else:
@@ -195,7 +218,7 @@ class Presenter:
 
     def refresh_titles(self) -> None:
         try:
-            titles = list(dict.fromkeys(self._titles()))
+            titles = list(dict.fromkeys(self._desktop.titles()))
         except OSError as error:
             self._window.show_settings_message(f"ウィンドウの一覧を取得できません: {error}")
             return
@@ -204,15 +227,42 @@ class Presenter:
 
     def open_language_settings(self) -> None:
         try:
-            self._open_language_settings()
+            self._desktop.open_language_settings()
         except OSError as error:
             self._log(f"Windows の設定を開けません: {error.strerror or error}")
 
     def open_manual(self) -> None:
         try:
-            self._open_manual()
+            self._desktop.open_manual()
         except OSError as error:
             self._log(f"使い方のページを開けません: {error.strerror or error}")
+
+    def answer_about_updates(self, automatic: bool) -> None:
+        self._amend(check_updates=automatic, updates_asked=True)
+        if automatic:
+            self._updates.start()
+
+    def check_updates(self) -> None:
+        self._asked_for_updates = True
+        self._window.show_settings_message("更新を確認中…")
+        self._updates.start()
+
+    def skip_update(self, version: Version) -> None:
+        self._amend(skipped_version=str(version))
+        self._log(f"バージョン {version} の更新をスキップ")
+
+    def open_release(self, version: Version) -> None:
+        try:
+            self._desktop.open_release(str(version))
+        except OSError as error:
+            self._log(f"ダウンロードページを開けません: {error.strerror or error}")
+
+    def _amend(self, **values: str | bool) -> None:
+        self._form = replace(self._form, **values)
+        try:
+            self._preferences.amend(**values)
+        except (OSError, ValueError) as error:
+            self._log(f"設定を保存できません（終了するまでは有効）: {getattr(error, 'strerror', None) or error}")
 
     def reload_records(self) -> None:
         folder = self._form.folder
@@ -238,6 +288,7 @@ class Presenter:
     def _poll(self) -> None:
         try:
             self._take_events()
+            self._take_update()
         finally:  # 途中で失敗しても、ウィンドウを閉じられなくならないように続ける
             if not self._closed:
                 self._window.call_later(POLL_MS, self._poll)
@@ -251,6 +302,33 @@ class Presenter:
         if self._closing and self._status == MonitorStatus.STOPPED and not self._closed:
             self._closed = True
             self._window.close()
+
+    def _take_update(self) -> None:
+        if self._closing:  # 知らせる相手のウィンドウが、もう無いことがある
+            return
+        if outcome := self._updates.take():
+            self._handle_update(outcome)
+        if self._new_release and self._is_editable():  # 監視中に出すと、遊んでいるゲームの前に出てしまう
+            release, self._new_release = self._new_release, None
+            self._window.show_update(release, self._updates.current)
+
+    def _handle_update(self, outcome: Outcome) -> None:
+        asked, self._asked_for_updates = self._asked_for_updates, False
+        match outcome:
+            case UpdateFound(release):
+                skipped = Version.parse(self._form.skipped_version)
+                if not asked and skipped and release.version <= skipped:
+                    return
+                text = f"新しいバージョンがあります: {release.version}"
+                self._new_release = release
+                self._log(text)
+            case NoUpdate():
+                text = f"新しいバージョンはありません（現在のバージョン: {self._updates.current}）"
+            case CheckFailed(reason):
+                text = f"更新を確認できません: {reason}"
+                self._log(text)
+        if asked:
+            self._window.show_settings_message(text)
 
     def _handle(self, event: MonitorEvent) -> None:
         match event:

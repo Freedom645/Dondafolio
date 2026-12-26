@@ -7,6 +7,7 @@ python scripts/make_screenshots.py
 import ctypes
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 ctypes.windll.shcore.SetProcessDpiAwareness(1)  # 画面を読み込む前に呼ぶ
 
@@ -17,6 +18,7 @@ from dondafolio.adapters.gui.presenter import OCR_MISSING, Presenter  # noqa: E4
 from dondafolio.adapters.gui.records import BEST_COLUMNS, Records  # noqa: E402
 from dondafolio.adapters.gui.window import TkWindow  # noqa: E402
 from dondafolio.adapters.monitor import MonitorStatus, StateChanged, StatusChanged  # noqa: E402
+from dondafolio.adapters.updates import UpdateChecker  # noqa: E402
 from dondafolio.domain.screen import ScreenState  # noqa: E402
 
 IMAGES = Path(__file__).resolve().parents[1] / "site" / "images"
@@ -51,9 +53,9 @@ def main() -> None:
     root.geometry("860x360+80+80")
     root.attributes("-topmost", True)
     monitor = ShownMonitor()
-    presenter = Presenter(window, monitor, list, lambda: datetime(2026, 1, 2, 20, 12, 5), lambda form: None,
-                          lambda: None, lambda: None)
-    presenter.open(Form(r"C:\Games\Dondafolio\data"))
+    presenter = Presenter(window, monitor, SimpleNamespace(), lambda: datetime(2026, 1, 2, 20, 12, 5), SimpleNamespace(),
+                          UpdateChecker(bytes, None))
+    presenter.open(Form(r"C:\Games\Dondafolio\data", updates_asked=True))
 
     def grab(widget, name: str) -> None:
         widget.update()
@@ -88,11 +90,11 @@ def main() -> None:
         grab(root, "bests.png")
         presenter.stop()
         presenter.open_settings()
-        window._dialog._window.attributes("-topmost", True)
+        window._dialog.window.attributes("-topmost", True)
         root.after(500, finish)
 
     def finish() -> None:
-        grab(window._dialog._window, "settings.png")
+        grab(window._dialog.window, "settings.png")
         root.destroy()
 
     root.after(800, shoot_log)

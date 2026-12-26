@@ -33,7 +33,7 @@ def out(tmp_path):
 
 @pytest.fixture(autouse=True)
 def version(monkeypatch):
-    monkeypatch.setattr(watch_module, "_version", lambda: "1.2.3")
+    monkeypatch.setattr(watch_module, "installed_version", lambda: "1.2.3")
 
 
 def lines(out, day="2026-01-02"):

@@ -8,6 +8,7 @@ import time
 from dataclasses import replace
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -30,6 +31,8 @@ from dondafolio.adapters.songs import BUNDLED_SONGS
 from dondafolio.adapters.vision.feature_reader import BUNDLED_FEATURES
 from dondafolio.adapters.watch import open_windows_ocr
 from dondafolio.application import watching
+from dondafolio.domain.release import Version
+from dondafolio.infra import github
 from tests.synthetic import playing_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_record import FULL, completed
@@ -53,6 +56,8 @@ class FakeWindow:
         self.closed = 0
         self.notice = ""
         self.reads = 0  # 一覧を出した回数
+        self.questions = 0  # 起動時に更新を確認してよいかを尋ねた回数
+        self.updates = []  # 知らせた新しいバージョンと、今のバージョン
 
     def connect(self, actions):
         self.actions = actions
@@ -77,6 +82,12 @@ class FakeWindow:
 
     def show_notice(self, text):
         self.notice = text
+
+    def ask_about_updates(self):
+        self.questions += 1
+
+    def show_update(self, release, current):
+        self.updates.append((release, current))
 
     def show_titles(self, titles):
         self.titles = titles
@@ -134,10 +145,28 @@ class FakeMonitor:
         return events
 
 
+class FakeUpdates:
+    """GitHub に問い合わせず、テストが入れた結果を渡す。"""
+
+    current = Version(0, 1, 0)
+
+    def __init__(self):
+        self.started = 0
+        self.outcome = None
+
+    def start(self):
+        self.started += 1
+
+    def take(self):
+        outcome, self.outcome = self.outcome, None
+        return outcome
+
+
 @pytest.fixture(autouse=True)
 def monitoring(monkeypatch):
     """監視を速くし、終わりに監視のスレッドが残らないことを確かめる。"""
     monkeypatch.setattr(watching, "CAPTURE_INTERVAL", 0.001)
+    monkeypatch.setattr(github, "fetch_releases", lambda: b"[]")  # どのテストも GitHub には問い合わせない
     made = []
 
     def make(desktop, open_ocr=open_windows_ocr):
@@ -156,7 +185,8 @@ def monitoring(monkeypatch):
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
            open_manual=lambda: None):
     window = FakeWindow()
-    Presenter(window, monitor, titles, lambda: NOW, save, open_language_settings, open_manual).open(form)
+    desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual)
+    Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates()).open(form)
     return window
 
 
@@ -556,6 +586,7 @@ def test_real_window(tmp_path, preferences):
                 window._settings.invoke()  # 2 つは開かない
                 seen.append(window._dialog is dialog)
                 seen.append(dialog.form())
+                dialog.check.invoke()
                 dialog.refresh.invoke()
                 seen.append(window._root.tk.splitlist(dialog.titles.cget("values")))
                 dialog._folder.set("")
