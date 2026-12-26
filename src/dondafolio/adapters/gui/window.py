@@ -80,6 +80,7 @@ class TkWindow:
         self._start = ttk.Button(row, text="開始")
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
+        self._manual = ttk.Button(row, text="使い方")
         parts = [
             self._start, self._stop, self._settings,
             ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
@@ -87,6 +88,7 @@ class TkWindow:
         ]
         for part in parts:
             part.pack(side="left", padx=PAD)
+        self._manual.pack(side="right", padx=PAD)
 
     def _build_notice(self, page: ttk.Frame) -> None:
         self._notice = ttk.Frame(page)
@@ -117,6 +119,7 @@ class TkWindow:
         self._start.configure(command=actions.start)
         self._stop.configure(command=actions.stop)
         self._settings.configure(command=actions.open_settings)
+        self._manual.configure(command=actions.open_manual)
         self._open_language.configure(command=actions.open_language_settings)
         for table in (self._bests, self._plays):
             table.reload.configure(command=actions.reload_records)

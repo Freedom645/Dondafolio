@@ -1,0 +1,28 @@
+"""「設定」やブラウザは、実際には開かずに確かめる。"""
+import os
+import sys
+
+import pytest
+
+from dondafolio.infra.shell import open_language_settings, open_manual
+
+OPENERS = [
+    (open_language_settings, "ms-settings:regionlanguage"),
+    (open_manual, "https://freedom645.github.io/Dondafolio/"),
+]
+
+
+@pytest.mark.parametrize(("opener", "target"), OPENERS)
+def test_the_right_place_is_opened(monkeypatch, opener, target):
+    opened = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)
+    opener()
+    assert opened == [target]
+
+
+@pytest.mark.parametrize("opener", [opener for opener, _ in OPENERS])
+def test_only_works_on_windows(monkeypatch, opener):
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(OSError, match="Windows でのみ"):
+        opener()

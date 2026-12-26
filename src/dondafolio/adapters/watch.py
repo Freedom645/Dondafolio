@@ -45,6 +45,10 @@ class Desktop(Protocol):
         """OS の言語の設定を開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_manual(self) -> None:
+        """使い方のページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
 
 class WindowsDesktop:
     """Desktop の実物。infra は使うときに読み込む。"""
@@ -60,9 +64,14 @@ class WindowsDesktop:
         return TitledWindowFinder(title)
 
     def open_language_settings(self) -> None:
-        from ..infra.settings_app import open_language_settings
+        from ..infra.shell import open_language_settings
 
         open_language_settings()
+
+    def open_manual(self) -> None:
+        from ..infra.shell import open_manual
+
+        open_manual()
 
 
 def open_windows_ocr() -> TextReader:

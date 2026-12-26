@@ -62,6 +62,8 @@ class Actions(Protocol):
 
     def open_language_settings(self) -> None: ...
 
+    def open_manual(self) -> None: ...
+
 
 class Window(Protocol):
     """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
@@ -117,10 +119,11 @@ class Presenter:
     def __init__(
         self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime],
         save: Callable[[Form], None], open_language_settings: Callable[[], None],
+        open_manual: Callable[[], None],
     ) -> None:
         """titles は見えているウィンドウタイトルを返す。取れなければ OSError。save は設定を残す。残せなければ OSError。
 
-        open_language_settings は Windows の設定を開く。開けなければ OSError。
+        open_language_settings は Windows の設定を、open_manual は使い方のページを開く。開けなければ OSError。
         """
         self._window = window
         self._monitor = monitor
@@ -128,6 +131,7 @@ class Presenter:
         self._clock = clock
         self._save = save
         self._open_language_settings = open_language_settings
+        self._open_manual = open_manual
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
         self._log_count = 0
         self._records_failure: tuple[str, str] | None = None  # 最後に読めなかったフォルダと理由。読めたら None
@@ -203,6 +207,12 @@ class Presenter:
             self._open_language_settings()
         except OSError as error:
             self._log(f"Windows の設定を開けません: {error.strerror or error}")
+
+    def open_manual(self) -> None:
+        try:
+            self._open_manual()
+        except OSError as error:
+            self._log(f"使い方のページを開けません: {error.strerror or error}")
 
     def reload_records(self) -> None:
         folder = self._form.folder

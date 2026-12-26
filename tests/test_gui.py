@@ -153,9 +153,10 @@ def monitoring(monkeypatch):
     assert not any(thread.is_alive() for thread in threads)
 
 
-def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None):
+def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
+           open_manual=lambda: None):
     window = FakeWindow()
-    Presenter(window, monitor, titles, lambda: NOW, save, open_language_settings).open(form)
+    Presenter(window, monitor, titles, lambda: NOW, save, open_language_settings, open_manual).open(form)
     return window
 
 
@@ -287,6 +288,23 @@ def test_language_settings_are_opened_only_when_pressed():
     assert pressed == []
     window.actions.open_language_settings()
     assert pressed == [True] and window.log == []
+
+
+def test_the_manual_is_opened_only_when_pressed():
+    pressed = []
+    window = opened(FakeMonitor(), Form("live"), open_manual=lambda: pressed.append(True))
+    assert pressed == []
+    window.actions.open_manual()
+    assert pressed == [True] and window.log == []
+
+
+def test_a_manual_that_cannot_open_is_explained():
+    def fail():
+        raise OSError("わざと")
+
+    window = opened(FakeMonitor(), Form("live"), open_manual=fail)
+    window.actions.open_manual()
+    assert window.log == [f"{STAMP}使い方のページを開けません: わざと"]
 
 
 def test_language_settings_that_cannot_open_are_explained():
@@ -531,6 +549,7 @@ def test_real_window(tmp_path, preferences):
                     window.show_notice(text)
                     seen.append(bool(window._notice.winfo_manager()))
                 window._open_language.invoke()
+                window._manual.invoke()
 
                 window._settings.invoke()
                 dialog = window._dialog
@@ -564,5 +583,5 @@ def test_real_window(tmp_path, preferences):
     assert seen[1:] == [
         True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
         form, False]
-    assert desktop.language_settings == 1
+    assert (desktop.language_settings, desktop.manuals) == (1, 1)
     assert preferences.load() == replace(form, save_images=True)
