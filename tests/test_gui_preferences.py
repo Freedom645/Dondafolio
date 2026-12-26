@@ -1,0 +1,65 @@
+"""GUI の設定の保存を、一時フォルダで確かめる。"""
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, windows_preferences
+
+
+@pytest.fixture
+def preferences(tmp_path):
+    return Preferences(tmp_path / "app" / "settings.json", Form(str(tmp_path / "documents")))
+
+
+def write(preferences, text):
+    preferences._path.parent.mkdir(exist_ok=True)
+    preferences._path.write_text(text, encoding="utf-8")
+
+
+def test_saved_values_come_back(tmp_path, preferences):
+    assert preferences.load() == preferences.default
+    form = Form(str(tmp_path / "記録"), " 架空 ", False, str(tmp_path / "a.npz"), str(tmp_path / "a.tsv"))
+    preferences.save(form)
+    assert preferences.load() == form
+    preferences.save(preferences.default)
+    assert preferences.load() == preferences.default
+
+
+def test_unchanged_values_follow_the_new_default(tmp_path, preferences):
+    preferences.save(Form(str(tmp_path / "documents"), save_images=False))
+    assert json.loads(preferences._path.read_text(encoding="utf-8")) == {"save_images": False}
+    newer = Preferences(preferences._path, Form(str(tmp_path / "moved")))
+    assert newer.load() == Form(str(tmp_path / "moved"), save_images=False)
+
+
+@pytest.mark.parametrize("text", ["", "x", "[]", '{"folder": 1}', '{"folder": " "}', '{"save_images": 1}'])
+def test_broken_files_are_refused(preferences, text):
+    write(preferences, text)
+    with pytest.raises(ValueError):
+        preferences.load()
+
+
+def test_unknown_values_are_ignored(preferences):
+    write(preferences, '{"future": 1, "save_images": false}')
+    assert preferences.load().save_images is False
+
+
+def test_input_is_normalized(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert Form(" out ", " ", True, "a.npz", " ").normalized() == Form(
+        str(tmp_path / "out"), GAME_TITLE, True, str(tmp_path / "a.npz"), "")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows のフォルダを調べる")
+def test_places_on_windows():
+    preferences = windows_preferences()
+    assert Path(preferences.default.folder).name == "Dondafolio" and Path(preferences.default.folder).is_absolute()
+    assert preferences._path.parts[-2:] == ("Dondafolio", "settings.json") and preferences._path.is_absolute()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外で断ることを確かめる")
+def test_places_need_windows():
+    with pytest.raises(OSError, match="Windows でのみ"):
+        windows_preferences()

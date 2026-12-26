@@ -63,6 +63,13 @@ def open_windows_ocr() -> TextReader:
     return JapaneseOcr()
 
 
+class MissingOcr:
+    """OCR を使えないときの TextReader。学習済みの曲名は、OCR が無くても決まる。"""
+
+    def read(self, image: np.ndarray) -> str:
+        raise OSError("日本語の OCR が使用できません")
+
+
 class WatchOutput(Protocol):
     """監視の様子を知らせる先。watch を呼んだスレッドで、起きた順に呼ばれる。"""
 
@@ -122,6 +129,7 @@ class LoggedOutput:
             f"記録: {'オン' if settings.record else 'オフ'}",
             f"認識用データ: {'なし' if settings.templates is None else 'あり'}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
+            *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
         ]))
 
     def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
@@ -204,8 +212,9 @@ class NotifyingResultOutput(ResultOutput):
     """結果を残した後、output に知らせる。"""
 
     def __init__(self, folder: Path, files: FileOutputs, output: WatchOutput,
-                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None) -> None:
-        super().__init__(folder, files, output.log, identify)
+                 identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
+                 *, save_images: bool = True) -> None:
+        super().__init__(folder, files, output.log, identify, save_images=save_images)
         self._output = output
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
@@ -228,11 +237,20 @@ def watch(
 
     should_stop は、画面を 1 回見て wait を呼ぶたびに確かめる。
     設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は楽曲リストがあるときだけ呼ぶ。
+    OCR を使えないときは、settings.ocr_required なら始めない。そうでなければ、知らせてから始める。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
     finder = desktop.finder(title)
-    ocr = None if songs is None else open_ocr()
+    ocr: TextReader | None = None
+    ocr_failure = ""
+    if songs is not None:
+        try:
+            ocr = open_ocr()
+        except OSError as error:
+            if settings.ocr_required:
+                raise
+            ocr, ocr_failure = MissingOcr(), str(error)
     try:
         files = FileOutputs(folder)
     except OSError as error:
@@ -258,6 +276,8 @@ def watch(
         cleanup.push(logged.ended)  # 最初に積み、ほかの片付けがすべて済んでから終わりを残す
         logged.started()
         song = None
+        if ocr_failure:
+            log(f"楽曲名を認識できません（学習済みの楽曲を除く）: {ocr_failure}")
         if songs is not None:
             try:
                 store = Store(folder / DATABASE)
@@ -267,7 +287,7 @@ def watch(
                 raise OSError(f"楽曲リストをデータベースに登録できません: {folder}: {error}") from error
             if songs.untitled_rows:
                 log(f"楽曲リストの title が空の行をスキップ: {songs.untitled_rows} 行")
-            hint = f"。{teaching_hint(folder, settings.songs)}"
+            hint = f"。{teaching_hint(folder, settings.songs)}" if settings.save_images else ""  # 学習には画像が要る
             intro = SongIdentifier(
                 IntroTitleCutter(), store, ocr, musics, lambda text: log(f"プレイ開始画面: {text}"), detail=logged.detail)
             song = StartingSong(
@@ -282,8 +302,8 @@ def watch(
         recorder = None
         if templates is not None:
             if not templates:
-                log("認識用データなし: 画像とスコアの種類・オート・サポートだけを記録（作成方法は docs/watch.md）")
-            results = NotifyingResultOutput(folder, files, output, song.identify if song else None)
+                log("認識用データなし: スコア・王冠・難易度などは記録できません（作成方法は docs/watch.md）")
+            results = NotifyingResultOutput(folder, files, output, song.identify if song else None, save_images=settings.save_images)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))

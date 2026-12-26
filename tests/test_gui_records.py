@@ -6,7 +6,7 @@ from dataclasses import replace
 import pytest
 
 from dondafolio.adapters.gui import presenter as gui
-from dondafolio.adapters.gui.presenter import Form, SongChoice
+from dondafolio.adapters.gui.preferences import Form
 from dondafolio.adapters.gui.records import BEST_COLUMNS, PLAY_COLUMNS, Records
 from dondafolio.adapters.monitor import Logged, ResultRecorded
 from dondafolio.adapters.recorder import DATABASE, database_payload, result_payload
@@ -147,7 +147,7 @@ def test_a_recorded_result_appears_by_itself(tmp_path, monitoring, templates):  
     songs.write_text(SONGS, encoding="utf-8")
     monitor = monitoring(FakeDesktop(Source(*images(FULL))), FakeOcr)
     window = opened(
-        monitor, Form(str(tmp_path / "out"), TITLE, True, str(templates), SongChoice.FILE, str(songs)))
+        monitor, Form(str(tmp_path / "out"), TITLE, True, str(templates), str(songs)))
     assert window.records == Records()
     window.actions.start()
     window.wait_until(lambda: window.records.plays)
@@ -158,12 +158,12 @@ def test_a_recorded_result_appears_by_itself(tmp_path, monitoring, templates):  
     assert window.reads == 2  # 開いたときと、結果が残ったとき
 
 
-def test_records_are_read_only_when_needed():
+def test_records_are_read_only_when_needed(tmp_path):
     monitor = FakeMonitor()
-    window = opened(monitor, Form())
+    window = opened(monitor, Form(str(tmp_path)))
     for _ in range(3):
         window.tick()
-    window.actions.folder_changed()  # 変わっていない
+    window.actions.apply_settings(Form(str(tmp_path), "別のタイトル"))  # 保存先は変わっていない
     assert window.reads == 1
     monitor.events = [ResultRecorded(result_payload(FULL, NOW))] * 2
     window.tick()
@@ -176,10 +176,9 @@ def test_records_follow_the_folder(tmp_path):
     record(second, replace(FULL, score=1000))
     window = show(first)
     for folder, expected in [
-        (second, [("1000",)]), (tmp_path / "none", []), (first, [("876540",)]), ("", []),
+        (second, [("1000",)]), (tmp_path / "none", []), (first, [("876540",)]),
     ]:
-        window.values = Form(str(folder), TITLE)
-        window.actions.folder_changed()
+        window.actions.apply_settings(Form(str(folder), TITLE))
         assert plays(window, "スコア") == bests(window, "スコア") == expected
 
 

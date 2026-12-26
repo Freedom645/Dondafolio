@@ -8,9 +8,11 @@ import pytest
 
 from dondafolio.adapters.cli import main
 from dondafolio.adapters.samples import read_image
+from dondafolio.adapters.settings import WatchSettings
 from dondafolio.adapters.store import Store
 from dondafolio.adapters.vision.result_reader import TemplateResultReader
 from dondafolio.adapters.vision.templates import save_templates
+from dondafolio.adapters.watch import watch
 from dondafolio.infra.ocr import JapaneseOcr
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_cli import KINDS
@@ -227,3 +229,47 @@ def test_the_default_ocr_is_the_one_in_infra(out, songs, play, monkeypatch):
     monkeypatch.setattr(sys.modules[OCR_MODULE], "JapaneseOcr", FakeOcr)
     run = Recording(out, play, "--songs", songs).run()
     assert run.query("SELECT title FROM play") == [(DRUM,)]
+
+
+def watched(out, images, songs, ocr, **options):
+    """コマンドを通さずに、記録する監視を最後の画像まで動かす。動かしたものと、知らせたログを返す。"""
+    logs = []
+
+    class Output:
+        state_changed = play_started = result_recorded = staticmethod(lambda value: None)
+        log = staticmethod(logs.append)
+
+    run = Recording(out, images)
+    settings = WatchSettings(out, TITLE, record=True, songs=songs, **options)
+    with pytest.raises(KeyboardInterrupt):
+        watch(settings, FakeDesktop(run.source), run._wait, run._clock, Output, ocr)
+    return run, logs
+
+
+def test_images_are_not_kept_when_not_wanted(out, songs, play):
+    run, logs = watched(out, play, songs, lambda: FakeOcr("リストに無い曲"), save_images=False)
+    assert not (out / "shots").exists()
+    assert run.query("SELECT score_type, shot FROM play") == [(FULL.score_type, None)]
+    assert (out / "result.json").exists() and (out / "plays.tsv").exists()
+    [unknown] = [line for line in logs if "楽曲名不明" in line]
+    assert "teach-title" not in unknown  # 画像が無いと学習できない
+
+
+def test_taught_titles_are_decided_without_ocr(out, songs, play):
+    watched(out, play, songs, FakeOcr)
+
+    def missing():
+        raise OSError("わざと")
+
+    run, logs = watched(out, [*play, *play], songs, missing, ocr_required=False)
+    assert run.query("SELECT title FROM play") == [(DRUM,)] * 3
+    assert len([line for line in logs if "楽曲名を認識できません" in line and "わざと" in line]) == 1
+
+
+def test_unknown_titles_are_empty_without_ocr(out, songs, play):
+    def missing():
+        raise OSError("わざと")
+
+    run, logs = watched(out, play, songs, missing, ocr_required=False)
+    assert run.query("SELECT title FROM play") == [(None,)]
+    assert any("日本語の OCR が使用できません" in line for line in logs)
