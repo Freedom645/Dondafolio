@@ -65,11 +65,12 @@ Ctrl+C を押す。`state.txt` は `待機` になり、終了コードは 0。
 ## リザルトを記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates local/templates.npz
+python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates
 ```
 
-`--templates` には、[`learn-images` で作った認識用データ](check-images.md#認識用データのファイル)を渡す。
-まだ無ければ省く（[認識用データが無いところから始める](#認識用データが無いところから始める)）。
+`--templates` だけを付けると、[標準の認識用データ](check-images.md#標準の認識用データ)を使う。
+[自分で作ったもの](check-images.md#認識用データのファイル)を使うときは、`--templates local/templates.npz` のようにファイルを続ける。
+付けないと、スコア・王冠・難易度などは空のまま残る。
 
 演奏の後に完成したリザルト画面が出ると、1 回のプレイにつき 1 件を保存先フォルダに残す。形は [`file-output.md`](file-output.md)。
 
@@ -109,7 +110,7 @@ python -m dondafolio watch live --window "<ウィンドウタイトル>" --recor
 ### 曲名も記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates local/templates.npz --songs
+python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates --songs
 ```
 
 `--songs` だけを付けると、[標準の楽曲リスト](song-list.md#標準の楽曲リスト)を使う。曲名と副題は入るが、★は入らない。
@@ -185,6 +186,8 @@ python -m dondafolio teach-title live 20260102-030405 "<曲名>"
 SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベストに入らない。後から書き直すこともない。
 
 ### 認識用データが無いところから始める
+
+ふだんは標準の認識用データで足りる。標準の認識用データで読めない項目が多いときに、自分の PC の画面から認識用データを作る。
 
 1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）・サポート（`support`）・オート（`auto`）のほかは空のまま残る
 

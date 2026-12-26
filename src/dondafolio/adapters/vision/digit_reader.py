@@ -14,7 +14,7 @@ DUPLICATE_MIN = 0.99  # 同じ数字の認識用データとこれ以上近け�
 BLUR = 1.0  # 1px ほどの線のずれや太さの違いを許すためのぼかし
 
 # 字の大きさが違う項目は、認識用データを分ける
-_SETS = {name: "score" if name == "score" else "small" for name in RESULT_DIGITS}
+DIGIT_SETS = {name: "score" if name == "score" else "small" for name in RESULT_DIGITS}
 
 
 def learn_digits(templates: Templates, name: str, masks: list[np.ndarray] | None, value: int) -> bool:
@@ -29,7 +29,7 @@ def learn_digits(templates: Templates, name: str, masks: list[np.ndarray] | None
         return False
     samples = _samples(templates, name)
     for mask, digit in zip(masks, map(int, text), strict=True):
-        image = _fit(mask)
+        image = fit(mask)
         if _similarity(image, samples[digit]) < DUPLICATE_MIN:
             samples[digit] = np.concatenate([samples[digit], image[np.newaxis]])
             templates[_key(name, digit)] = samples[digit]
@@ -54,7 +54,7 @@ def missing_digits(templates: Templates, name: str) -> tuple[int, ...]:
 
 
 def _key(name: str, digit: int) -> str:
-    return f"digit_{_SETS[name]}_{digit}"
+    return f"digit_{DIGIT_SETS[name]}_{digit}"
 
 
 def _samples(templates: Templates, name: str) -> list[np.ndarray]:
@@ -70,7 +70,7 @@ def _samples(templates: Templates, name: str) -> list[np.ndarray]:
 
 
 def _read_digit(mask: np.ndarray, samples: list[np.ndarray]) -> int | None:
-    image = _fit(mask)
+    image = fit(mask)
     scores = [_similarity(image, images) for images in samples]
     second, best = sorted(scores)[-2:]
     if best < SIMILARITY_MIN or best - second < MARGIN_MIN:
@@ -78,7 +78,7 @@ def _read_digit(mask: np.ndarray, samples: list[np.ndarray]) -> int | None:
     return scores.index(best)
 
 
-def _fit(mask: np.ndarray) -> np.ndarray:
+def fit(mask: np.ndarray) -> np.ndarray:
     """縦横比を保って SIZE 四方の中央に収める。"""
     height, width = mask.shape
     scale = SIZE / max(height, width)

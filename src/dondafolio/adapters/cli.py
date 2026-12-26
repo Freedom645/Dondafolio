@@ -29,10 +29,11 @@ from .monitor import Monitor
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
-from .settings import InputError, WatchSettings, check_settings, read_songs, read_templates
+from .settings import InputError, WatchSettings, check_settings, make_reader, read_songs, read_templates
 from .songs import BUNDLED_SONGS
 from .store import AlreadyImportedError, Store
 from .teaching import quoted, teach_title
+from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, save_templates
@@ -84,7 +85,8 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("folder", type=Path, metavar="<画像のフォルダ>")
     check.add_argument("answers", type=Path, metavar="<plays.tsv>")
     check.add_argument(
-        "--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データだけを使う。新しい学習はしない"
+        "--templates", type=Path, nargs="?", const=BUNDLED_FEATURES, metavar="<認識用データ.npz>",
+        help="認識用データのファイルだけを使い、新しい学習はしない。ファイルを省略すると標準の認識用データを使用",
     )
     check.set_defaults(run=_check_images)
     learn = commands.add_parser("learn-images", help="手元のスクリーンショットから、読み取りの認識用データのファイルを作る")
@@ -101,7 +103,7 @@ def _parser() -> argparse.ArgumentParser:
     gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
     gui.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル")
-    gui.add_argument("--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データ")
+    gui.add_argument("--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データ。標準のものの代わりに使う")
     gui.add_argument(
         "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
         help="楽曲リスト。ファイルを省略すると標準の楽曲リストを使用",
@@ -134,8 +136,9 @@ def _parser() -> argparse.ArgumentParser:
 def _add_record_options(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--record", action="store_true", help="リザルト画面の画像と、読み取った結果を保存先フォルダに保存する")
     parser.add_argument(
-        "--templates", type=Path, metavar="<認識用データ.npz>",
-        help="learn-images で作った認識用データ。省略すると、画像とスコアの種類・オート・サポートだけを記録",
+        "--templates", type=Path, nargs="?", const=BUNDLED_FEATURES, metavar="<認識用データ.npz>",
+        help="スコアなどの値も記録する。ファイルを省略すると標準の認識用データを使用。"
+        "付けないと、画像とスコアの種類・オート・サポートだけを記録",
     )
     parser.add_argument(
         "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
@@ -144,7 +147,7 @@ def _add_record_options(parser: argparse.ArgumentParser) -> None:
 
 
 def _check_images(args: argparse.Namespace) -> int:
-    reader = None if args.templates is None else TemplateResultReader(read_templates(args.templates))
+    reader = None if args.templates is None else make_reader(read_templates(args.templates))
     matching = _match(args.folder, args.answers)
     if reader is not None:
         report = measure_reader(matching.samples, _load, reader)

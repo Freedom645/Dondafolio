@@ -22,11 +22,11 @@ from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .logfile import DailyLog, path_hider
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
-from .settings import WatchSettings, load_inputs
+from .settings import WatchSettings, load_inputs, make_reader
 from .store import Store
 from .teaching import teaching_hint
+from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.intro import IntroTitleCutter, is_intro
-from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
 from .vision.title_ocr import ResultTitleCutter
 
@@ -127,7 +127,7 @@ class LoggedOutput:
         self._write("  ".join([
             f"監視開始: dondafolio {_version()}",
             f"記録: {'オン' if settings.record else 'オフ'}",
-            f"認識用データ: {'なし' if settings.templates is None else 'あり'}",
+            f"認識用データ: {_templates_name(settings.templates)}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
             *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
         ]))
@@ -302,12 +302,12 @@ def watch(
         recorder = None
         if templates is not None:
             if not templates:
-                log("認識用データなし: スコア・王冠・難易度などは記録できません（作成方法は docs/watch.md）")
+                log("認識用データなし: スコア・王冠・難易度などは記録できません（標準の認識用データを使うには --templates を付けてください）")
             results = NotifyingResultOutput(folder, files, output, song.identify if song else None, save_images=settings.save_images)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))
-            recorder = PlayRecorder(TemplateResultReader(templates), results, clock, log)
+            recorder = PlayRecorder(make_reader(templates), results, clock, log)
             cleanup.callback(clean_up, recorder.close)
 
         def start_play() -> None:
@@ -333,6 +333,10 @@ def watch(
 
         observe = recorder.observe_result if recorder else None
         ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, song.observe if song else None).run(should_stop, wait_and_retry)
+
+
+def _templates_name(path: Path | None) -> str:
+    return "なし" if path is None else "標準" if path == BUNDLED_FEATURES else "あり"
 
 
 def result_line(payload: dict, *, with_title: bool) -> str:
