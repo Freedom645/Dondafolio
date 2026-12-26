@@ -27,7 +27,7 @@ jobs:
     if: ${{ github.event_name != 'issues' || (github.event.label.name == 'autodev' && github.event.sender.login == github.repository_owner) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {contents: read, issues: write, actions: read}
+    permissions: {contents: read, issues: write, actions: read, pull-requests: read}
     outputs:
       go: ${{ steps.gate.outputs.go }}
       plan: ${{ steps.gate.outputs.plan }}
@@ -77,7 +77,7 @@ jobs:
     if: ${{ !cancelled() && needs.gate.outputs.go == 'true' && needs.plan.result != 'failure' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    permissions: {contents: read, issues: write}
+    permissions: {contents: read, issues: write, pull-requests: read}
     outputs:
       number: ${{ steps.pick.outputs.number }}
       sha: ${{ steps.pick.outputs.sha }}

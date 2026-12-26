@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import time
+from collections.abc import Collection
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -19,6 +20,7 @@ READY, HUMAN, BLOCKED, IDLE = "autodev", "needs-human", "blocked", "goals-done"
 BOT = "github-actions[bot]"
 MAX_ATTEMPTS = 3
 FAILED_MARK = "<!-- autodev:failed -->"
+CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+#(\d+)\b", re.IGNORECASE)  # GitHub が Issue を閉じる書き方
 
 
 def run(*args: str, check: bool = True, stdin: str | None = None) -> str:
@@ -73,6 +75,12 @@ def all_issues(state: str) -> list[dict]:
     return [i for i in api(f"issues?state={state}&per_page=100") if "pull_request" not in i and trusted(i)]
 
 
+def in_review() -> set[int]:
+    """開いている PR が閉じる予定の Issue の番号。"""
+    return {int(n) for pr in api("pulls?state=open&per_page=100") if trusted(pr)
+            for n in CLOSES.findall(pr["body"] or "")}
+
+
 def plan_id(issue: dict) -> str | None:
     found = re.search(r"<!-- plan:(\d+) -->", issue["body"] or "")
     return found[1] if found and issue["user"]["login"] == BOT else None
@@ -83,8 +91,9 @@ def requested() -> int | None:
     return int(os.environ.get("REQUESTED") or 0) or None
 
 
-def choose(issues: list[dict], only: int | None = None) -> dict | None:
-    stopped = [i for i in issues if labels(i) & {HUMAN, BLOCKED}]
+def choose(issues: list[dict], only: int | None = None, reviewing: Collection[int] = ()) -> dict | None:
+    """reviewing は in_review の番号。PR が重ならないように、選ばない。"""
+    stopped = [i for i in issues if labels(i) & {HUMAN, BLOCKED} or i["number"] in reviewing]
 
     def waits(issue: dict) -> bool:
         """同じ計画の Issue は順に依存するので、前のものが止まっていたら待つ。"""
@@ -131,7 +140,7 @@ def gate() -> None:
     if requested():
         return output(go="true", plan="false")
     issues = all_issues("open")
-    plan = choose(issues) is None
+    plan = choose(issues, reviewing=in_review()) is None
     for idle in [i for i in issues if IDLE in labels(i)]:
         if situation(issues) in (idle["body"] or ""):
             plan = False
@@ -159,9 +168,11 @@ def file_issues() -> None:
 
 
 def pick() -> None:
-    issue = choose(all_issues("open"), requested())
+    reviewing = in_review()
+    issue = choose(all_issues("open"), requested(), reviewing)
     if not issue:
-        summary("実装できる Issue がありません")
+        summary(f"#{requested()} を閉じる PR がもう開いているので、何もしません" if requested() in reviewing
+                else "実装できる Issue がありません")
         return output(number="")
     comments = [c["body"] for c in api(f"issues/{issue['number']}/comments?per_page=100") if trusted(c)]
     WORK.mkdir(exist_ok=True)
@@ -249,6 +260,8 @@ def publish() -> None:
         return summary("レビューの AI が動きませんでした。回数には数えません")
     if run("git", "rev-parse", "HEAD").strip() != base:
         return summary("途中で main が進んだので、次の実行でやり直します")
+    if int(number) in in_review():
+        return summary(f"途中で #{number} を閉じる PR が開いたので、変更を捨てます")
 
     run("git", "apply", "--index", str(WORK / "change.patch"))
     verdict = staged()
