@@ -1,5 +1,7 @@
-"""コマンドラインの入口。使い方は docs/check-images.md と docs/watch.md。"""
+"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/import-scores.md。"""
 import argparse
+import contextlib
+import sqlite3
 import sys
 import time
 import unicodedata
@@ -19,10 +21,13 @@ from ..application.accuracy import (
 )
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
-from ..domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
+from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
+from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
-from .settings import InputError, WatchSettings, check_settings, read_templates
+from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
+from .settings import InputError, WatchSettings, check_settings, read_songs, read_templates
 from .songs import BUNDLED_SONGS
+from .store import AlreadyImportedError, Store
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, save_templates
@@ -82,6 +87,16 @@ def _parser() -> argparse.ArgumentParser:
         help="--record で曲名も残す。ファイルを省くと同梱の曲リストを使う。Windows の日本語の OCR が要る",
     )
     watching.set_defaults(run=_watch)
+    scores = commands.add_parser("import-scores", help="前からある自己ベストを、scores.tsv から一度だけ取り込む")
+    scores.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    scores.add_argument("scores", type=Path, metavar="<scores.tsv>")
+    scores.add_argument(
+        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
+        help="watch で使う曲リスト。省くと同梱のものを使う",
+    )
+    scores.add_argument("--score-type", choices=SCORE_TYPES, help="ファイルに score_type の列が無いときの、スコアの種類")
+    scores.add_argument("--skip-unknown", action="store_true", help="曲リストの曲に決まらない行を除いて取り込む")
+    scores.set_defaults(run=_import_scores)
     return parser
 
 
@@ -141,6 +156,45 @@ def _watch(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass  # 利用者が止めた
     return 0
+
+
+def _import_scores(args: argparse.Namespace) -> int:
+    songs = read_songs(args.songs).songs
+    try:
+        matching = match_scores(load_scores(args.scores, args.score_type), songs)
+    except OSError as error:
+        return _fail(f"自己ベストのファイルを読めない: {args.scores}: {error.strerror}")
+    except ScoreFileError as error:
+        return _fail(f"自己ベストのファイルを使えない: {error}")
+    unknown = _unknown_lines(matching.unknown)
+    if not matching.found:
+        return _fail("取り込める行が 1 つも無いので、何も取り込まない", *unknown)
+    if unknown and not args.skip_unknown:
+        return _fail(
+            "曲リストの曲に決まらない行があるので、何も取り込まない", *unknown,
+            "--skip-unknown を付けると、これらの行を除いて取り込む。除いた行は後から足せない",
+        )
+    database = args.folder / DATABASE
+    try:
+        with contextlib.closing(Store(database)) as store:
+            store.import_bests(songs, matching.found, matching.score_types)
+    except AlreadyImportedError as error:
+        return _fail(f"取り込みはスコアの種類ごとに一度だけなので、何も取り込まない。{error}")
+    except (OSError, sqlite3.Error) as error:
+        return _fail(f"SQLite に取り込めない: {database}: {error}")
+    print(f"自己ベストを取り込んだ: {database}")
+    for score_type in matching.score_types:
+        print(f"  {score_type}: {sum(best.score_type == score_type for _, best in matching.found)} 譜面")
+    if unknown:
+        print("\n".join(["次の行は除いた。", *unknown]))
+    return 0
+
+
+def _unknown_lines(rows: list[ScoreRow]) -> list[str]:
+    if not rows:
+        return []
+    lines = [f"  {row.where}: {row.title}" + (f"（副題 {row.subtitle}）" if row.subtitle else "") for row in rows]
+    return [f"曲リストの曲に決まらない行: {len(rows)} 行", *lines]
 
 
 def _match(folder: Path, answers_path: Path) -> Matching:
