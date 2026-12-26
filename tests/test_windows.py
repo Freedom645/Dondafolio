@@ -46,7 +46,7 @@ def test_find_does_not_choose_from_many():
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
 def test_only_works_on_windows():
-    with pytest.raises(OSError, match="Windows だけ"):
+    with pytest.raises(OSError, match="Windows でのみ"):
         WindowsApi()
 
 

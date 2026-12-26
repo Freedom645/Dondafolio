@@ -195,7 +195,7 @@ def test_other_systems_are_explained(tmp_path, capsys, option):
     out = tmp_path / "out"
     assert main(["watch", str(out), *option]) == 2
     printed = capsys.readouterr()
-    assert "Windows だけ" in printed.err and len(printed.err.splitlines()) == 1
+    assert "Windows でのみ" in printed.err and len(printed.err.splitlines()) == 1
     assert not out.exists()
 
 
