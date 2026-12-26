@@ -23,9 +23,10 @@ from ..application.accuracy import (
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
-from .gui.preferences import OpenPreferences, windows_preferences
+from .gui.preferences import OpenPreferences, default_preferences
 from .gui.presenter import Presenter, Window
 from .monitor import Monitor
+from .program import command
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
@@ -56,7 +57,7 @@ def main(
     clock: Callable[[], datetime] = datetime.now,
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
     open_window: Callable[[], Window] = open_tk_window,
-    open_preferences: OpenPreferences = windows_preferences,
+    open_preferences: OpenPreferences = default_preferences,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
@@ -79,7 +80,7 @@ def main(
 
 
 def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="python -m dondafolio")
+    parser = argparse.ArgumentParser(prog=command())
     commands = parser.add_subparsers(title="コマンド", required=True, metavar="<コマンド>")
     check = commands.add_parser("check-images", help="手元のスクリーンショットで、読み取りの正答率を確かめる")
     check.add_argument("folder", type=Path, metavar="<画像のフォルダ>")

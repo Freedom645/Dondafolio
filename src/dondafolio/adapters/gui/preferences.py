@@ -5,6 +5,7 @@ from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
 from ..files import write_bytes_atomic
+from ..program import app_root
 from ..settings import WatchSettings
 from ..songs import BUNDLED_SONGS
 from ..vision.feature_reader import BUNDLED_FEATURES
@@ -12,6 +13,7 @@ from ..vision.feature_reader import BUNDLED_FEATURES
 GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウタイトル
 APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前
 SETTINGS = "settings.json"
+DATA = "data"  # 配布したアプリでの、記録の保存先
 
 
 @dataclass(frozen=True)
@@ -84,8 +86,13 @@ class Preferences:
         write_bytes_atomic(self._path, json.dumps(values, ensure_ascii=False, indent=2).encode("utf-8"))
 
 
-def windows_preferences() -> Preferences:
-    """利用者ごとの設定ファイルと、「ドキュメント」の中の保存先。場所が分からなければ OSError。"""
+def default_preferences() -> Preferences:
+    """配布したアプリでは、設定も記録もアプリのフォルダに置く。
+
+    Python から動かすときは、利用者ごとの設定ファイルと「ドキュメント」の中の保存先。場所が分からなければ OSError。
+    """
+    if root := app_root():
+        return Preferences(root / SETTINGS, Form(str(root / DATA)))
     from ...infra.folders import documents, local_app_data
 
     return Preferences(local_app_data() / APP_FOLDER / SETTINGS, Form(str(documents() / APP_FOLDER)))

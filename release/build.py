@@ -1,0 +1,95 @@
+"""配布する zip を作る。Windows で、リポジトリの直下から動かす。手順は docs/release.md。
+
+python release/build.py [<タグ>]    タグを渡すと、pyproject.toml の版と同じか確かめる
+"""
+import hashlib
+import importlib.metadata
+import shutil
+import subprocess
+import sys
+import tomllib
+import zipfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+DIST = ROOT / "dist"
+APP = DIST / "Dondafolio"
+ZIP = DIST / "Dondafolio.zip"
+LICENSE_WORDS = ("license", "licence", "copying", "notice")
+USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
+OWN_DATA = {"songs.tsv", "features.json"}
+
+
+def main(arguments: list[str]) -> int:
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    if arguments and arguments[0] != f"v{version}":
+        return fail(f"タグ {arguments[0]} と pyproject.toml の版 {version} が違います")
+    if importlib.metadata.version("dondafolio") != version:
+        return fail('版が古いままです。python -m pip install -e ".[release]" をやり直してください')
+    subprocess.run(
+        [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
+         "--workpath", str(ROOT / "build"), str(ROOT / "release" / "dondafolio.spec")],
+        check=True, cwd=ROOT)
+    shutil.copy(ROOT / "release" / "README.txt", APP / "README.txt")
+    shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    collect_licenses(APP / "licenses")
+    check_contents()
+    ZIP.unlink(missing_ok=True)
+    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(APP.rglob("*")):  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
+            if path.is_file():
+                archive.write(path, path.relative_to(APP))
+    digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
+    (DIST / "Dondafolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
+    print(f"{ZIP}（{version}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
+    return 0
+
+
+def collect_licenses(folder: Path) -> None:
+    """同梱する部品のライセンスの文を集める。無い部品があれば RuntimeError。"""
+    python = Path(sys.base_prefix)
+    found = {
+        "Python": [python / "LICENSE.txt"],
+        "Tcl-Tk": sorted(python.glob("tcl/tk*/license.terms")),
+    }
+    for distribution in importlib.metadata.distributions():
+        name = distribution.metadata["Name"]
+        if name.lower().startswith(("numpy", "opencv", "winrt")) or name.lower() == "pyinstaller":
+            found[f"{name} {distribution.version.replace('!', '_')}"] = [
+                Path(distribution.locate_file(file)) for file in distribution.files or []
+                if ".dist-info" in file.parts[0] and any(word in file.name.lower() for word in LICENSE_WORDS)]
+    for name, files in found.items():
+        files = [file for file in files if file.is_file()]
+        if not files:
+            raise RuntimeError(f"ライセンスの文が見つかりません: {name}")
+        (folder / name).mkdir(parents=True)
+        for number, file in enumerate(files):
+            prefix = f"{number}-" if len(files) > 1 else ""
+            shutil.copy(file, folder / name / f"{prefix}{file.stem}.txt")
+
+
+def check_contents() -> None:
+    """入れてはいけないものが混ざっていれば RuntimeError。"""
+    own = {path.name for path in (APP / "_internal" / "dondafolio").rglob("*") if path.is_file()}
+    if own != OWN_DATA:
+        raise RuntimeError(f"アプリのデータが決めたものと違います: {sorted(own ^ OWN_DATA)}")
+    if mixed := [name for name in USER_FILES if (APP / name).exists()]:
+        raise RuntimeError(f"利用者のデータが混ざっています: {mixed}")
+    here = str(ROOT).encode()
+    if leaked := [path for path in APP.rglob("*") if path.is_file() and has_path(path.read_bytes(), here)]:
+        raise RuntimeError(f"作った PC のフォルダの場所が入っています: {leaked}")
+    if videos := list(APP.rglob("*videoio_ffmpeg*")):
+        raise RuntimeError(f"入れない部品が混ざっています: {videos}")
+
+
+def has_path(data: bytes, folder: bytes) -> bool:
+    return any(form in data for form in (folder, folder.replace(b"\\", b"/"), folder.replace(b"\\", b"\\\\")))
+
+
+def fail(text: str) -> int:
+    print(text, file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

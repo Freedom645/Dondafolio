@@ -1,0 +1,57 @@
+name: release
+
+# タグ v<版> で、配布する zip を作り、Releases に下書きを置く。公開は人間が押す。手順は docs/release.md
+on:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths: ["release/**", "pyproject.toml", ".github/workflows/release.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with: {persist-credentials: false}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12"}
+      - run: python -m pip install -q -e ".[dev,release]"
+      - if: github.ref_type == 'tag'
+        run: python scripts/check.py
+      - if: github.ref_type == 'tag'
+        run: python release/build.py "$env:GITHUB_REF_NAME"
+      - if: github.ref_type != 'tag'
+        run: python release/build.py
+      - run: python release/smoke.py
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Dondafolio
+          path: |
+            dist/Dondafolio.zip
+            dist/Dondafolio.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with: {name: Dondafolio}
+      - run: sha256sum --check Dondafolio.zip.sha256
+      - run: >-
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease
+          --title "Dondafolio $GITHUB_REF_NAME" --generate-notes Dondafolio.zip Dondafolio.zip.sha256
+        env:
+          GH_TOKEN: ${{ github.token }}

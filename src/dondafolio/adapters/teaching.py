@@ -8,6 +8,7 @@ from pathlib import Path
 import numpy as np
 
 from ..domain.song_match import same_titles
+from .program import app_root, command
 from .recorder import DATABASE, SHOTS
 from .samples import ImageFileError, read_image
 from .settings import InputError, read_songs
@@ -51,7 +52,8 @@ def teach_title(folder: Path, stamp: str, text: str, songs: Path, *, overwrite: 
 def teaching_hint(folder: Path, songs: Path) -> str:
     """曲が分からなかったときのログに足す案内。songs は監視で使っている楽曲リスト。"""
     option = "" if songs == BUNDLED_SONGS else f' --songs "{songs}"'
-    return f'曲名の学習方法: python -m dondafolio teach-title "{folder}" <stamp> "<曲名>"{option}'
+    place = "" if app_root() is None else "アプリのフォルダで "
+    return f'曲名の学習方法: {place}{command()} teach-title "{folder}" <stamp> "<曲名>"{option}'
 
 
 def quoted(titles: list[str]) -> str:

@@ -50,6 +50,9 @@ python -m dondafolio gui
 | 楽曲リスト | 使う楽曲リストのファイル。空なら[標準の楽曲リスト](song-list.md#標準の楽曲リスト) | 空 |
 | 認識用データ | [`learn-images` で作った認識用データ](check-images.md#認識用データのファイル)。空なら[標準の認識用データ](check-images.md#標準の認識用データ) | 空 |
 
+[配布したアプリ](release.md)では、保存先の初期値はアプリのフォルダの `data`、設定は同じフォルダの `settings.json`。
+次は、Python から動かすときの場所。
+
 設定は `%LOCALAPPDATA%\Dondafolio\settings.json` に残る。消すと初期値に戻る。読めないときは、そのことをログに出して初期値で開く。
 
 コマンドの引数で渡した値は、保存した設定より優先する。渡しただけでは設定に残らず、設定の「保存」を押すと残る。
