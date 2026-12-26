@@ -27,6 +27,7 @@ from dondafolio.adapters.monitor import (
 )
 from dondafolio.adapters.settings import WatchSettings
 from dondafolio.adapters.songs import BUNDLED_SONGS
+from dondafolio.adapters.vision.feature_reader import BUNDLED_FEATURES
 from dondafolio.adapters.watch import open_windows_ocr
 from dondafolio.application import watching
 from tests.synthetic import playing_screen, song_list_screen
@@ -179,7 +180,7 @@ def test_a_result_is_logged_in_one_line(tmp_path, monitoring):
     [line] = [line for line in window.log if "スコア " in line]
     [shot] = (tmp_path / "shots").iterdir()
     assert line.startswith(f"{STAMP}{shot.stem}  曲名 不明  スコア 不明  ")
-    assert any("認識用データなし" in line for line in window.log)  # 監視のログ
+    assert any("楽曲名不明" in line for line in window.log)  # 監視のログ
 
 
 @pytest.mark.parametrize(("status", "start", "stop"), [
@@ -243,7 +244,7 @@ def test_settings_that_cannot_be_saved_are_used_until_the_end(tmp_path):
 
 
 @pytest.mark.parametrize(("form", "settings"), [
-    (Form("live"), WatchSettings(Path("live"), GAME_TITLE, True, None, BUNDLED_SONGS, True, False)),
+    (Form("live"), WatchSettings(Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False)),
     (Form("live", f" {TITLE}", False, "a.npz", "a.tsv"),
      WatchSettings(Path("live"), f" {TITLE}", True, Path("a.npz"), Path("a.tsv"), False, False)),
 ])

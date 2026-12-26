@@ -3,7 +3,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .songs import SongList, SongListError, load_songs
-from .vision.result_reader import find_missing
+from .vision.feature_reader import FeatureResultReader, Features, load_features
+from .vision.result_reader import FrameReader, TemplateResultReader, find_missing
 from .vision.templates import Templates, load_templates
 
 
@@ -30,21 +31,27 @@ def check_settings(settings: WatchSettings) -> None:
         raise InputError("--songs は --record と一緒に指定してください")
 
 
-def load_inputs(settings: WatchSettings) -> tuple[Templates | None, SongList | None]:
+def load_inputs(settings: WatchSettings) -> tuple[Templates | Features | None, SongList | None]:
     """組み合わせを確かめ、認識用データと楽曲リストを読む。使えなければ InputError。
 
     認識用データは、記録しないなら None、記録するのにファイルが無い設定なら空。
     """
     check_settings(settings)
-    templates: Templates | None = None
+    templates: Templates | Features | None = None
     if settings.record:
         templates = {} if settings.templates is None else read_templates(settings.templates)
     return templates, None if settings.songs is None else read_songs(settings.songs)
 
 
-def read_templates(path: Path) -> Templates:
-    """使えなければ InputError。"""
+def make_reader(templates: Templates | Features) -> FrameReader:
+    return FeatureResultReader(templates) if isinstance(templates, Features) else TemplateResultReader(templates)
+
+
+def read_templates(path: Path) -> Templates | Features:
+    """`.json` は標準の認識用データの形として読む。使えなければ InputError。"""
     try:
+        if path.suffix.lower() == ".json":
+            return load_features(path)
         templates = load_templates(path)
         find_missing(templates)  # 形の違う認識用データを、画像を読む前に見つける
     except OSError as error:

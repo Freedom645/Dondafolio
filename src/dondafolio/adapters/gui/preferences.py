@@ -7,6 +7,7 @@ from pathlib import Path
 from ..files import write_bytes_atomic
 from ..settings import WatchSettings
 from ..songs import BUNDLED_SONGS
+from ..vision.feature_reader import BUNDLED_FEATURES
 
 GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウタイトル
 APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前
@@ -20,7 +21,7 @@ class Form:
     folder: str
     title: str = GAME_TITLE
     save_images: bool = True
-    templates: str = ""  # 空なら認識用データを使わない
+    templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
 
     def normalized(self) -> "Form":
@@ -41,7 +42,7 @@ class Form:
             Path(self.folder),
             self.title,
             record=True,
-            templates=Path(self.templates) if self.templates else None,
+            templates=Path(self.templates) if self.templates else BUNDLED_FEATURES,
             songs=Path(self.songs) if self.songs else BUNDLED_SONGS,
             save_images=self.save_images,
             ocr_required=False,

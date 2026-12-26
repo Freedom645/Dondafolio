@@ -39,7 +39,7 @@ class SettingsDialog:
             developer, 1, "楽曲リスト（空欄: 標準）", ttk.Entry(developer, textvariable=self._songs),
             ttk.Button(developer, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv")))
         self._place(
-            developer, 2, "認識用データ（空欄: なし）", ttk.Entry(developer, textvariable=self._templates),
+            developer, 2, "認識用データ（空欄: 標準）", ttk.Entry(developer, textvariable=self._templates),
             ttk.Button(
                 developer, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 

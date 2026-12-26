@@ -21,8 +21,8 @@ python -m dondafolio gui
 | ゲームの状態 | `state.txt` と[同じ語](watch.md#4-つの語) |
 
 スコア・自己ベスト・プレイ履歴は、保存先の `dondafolio.sqlite3` などにいつも残る。
-**ただし、認識用データを指定しない間は、スコア・王冠・難易度などは記録できず、自己ベストも残らない。**
-認識用データは今は付いていないので、[自分で作って](watch.md#認識用データが無いところから始める)設定で指定する。
+値は[標準の認識用データ](check-images.md#標準の認識用データ)で読む。「不明」が多いときは、
+[自分で作って](watch.md#認識用データが無いところから始める)設定で指定する。
 
 曲名は [Windows の日本語の OCR](watch.md#曲名も記録する) で読む。入っていなくても監視は始まり、そのことがログに出る。
 このとき曲名は空になる。すでに学習した曲名は、OCR が無くても決まる。
@@ -46,14 +46,14 @@ python -m dondafolio gui
 |---|---|---|
 | ウィンドウタイトル | ゲームのウィンドウタイトル。空白も含めて[完全に一致させる](watch.md#始める)。「更新」を押すと、表示中のウィンドウから選べる。空にすると初期値に戻る | `Taiko no Tatsujin: Rhythm Festival` |
 | 楽曲リスト | 使う楽曲リストのファイル。空なら[標準の楽曲リスト](song-list.md#標準の楽曲リスト) | 空 |
-| 認識用データ | [`learn-images` で作った認識用データ](check-images.md#認識用データのファイル)。空なら使わない | 空 |
+| 認識用データ | [`learn-images` で作った認識用データ](check-images.md#認識用データのファイル)。空なら[標準の認識用データ](check-images.md#標準の認識用データ) | 空 |
 
 設定は `%LOCALAPPDATA%\Dondafolio\settings.json` に残る。消すと初期値に戻る。読めないときは、そのことをログに出して初期値で開く。
 
 コマンドの引数で渡した値は、保存した設定より優先する。渡しただけでは設定に残らず、設定の「保存」を押すと残る。
 
 ```
-python -m dondafolio gui local/live --templates local/templates.npz
+python -m dondafolio gui local/live
 ```
 
 `tkinter`（Python に付いている、ウィンドウを作る部品）が無いとき、ウィンドウを開けないとき、設定の場所が分からないときは、
