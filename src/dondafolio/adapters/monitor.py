@@ -35,6 +35,13 @@ class StateChanged:
 
 
 @dataclass(frozen=True)
+class PlayStarted:
+    """プレイが始まる。この後に `プレイ中` の StateChanged が届く。payload は `playing.json` と同じ形。"""
+
+    payload: dict
+
+
+@dataclass(frozen=True)
 class ResultRecorded:
     """結果を 1 件残した。payload は `result.json` と同じ形。"""
 
@@ -55,7 +62,7 @@ class Failed:
     reason: str
 
 
-MonitorEvent = StatusChanged | StateChanged | ResultRecorded | Logged | Failed
+MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | Logged | Failed
 
 
 class Monitor:
@@ -144,6 +151,9 @@ class Monitor:
             if self._status == MonitorStatus.STARTING:  # 始めの `待機`
                 self._change_status(MonitorStatus.RUNNING)
             self._events.append(StateChanged(state))
+
+    def play_started(self, payload: dict) -> None:
+        self._add(PlayStarted(payload))
 
     def result_recorded(self, payload: dict) -> None:
         self._add(ResultRecorded(payload))

@@ -56,6 +56,12 @@ def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None
     }
 
 
+def playing_payload(at: datetime, song: IdentifiedSong | None) -> dict:
+    """`playing.json` に書く形。`result.json` の始めの部分と同じ。難易度は、始まりの画面に出ないので None。"""
+    payload = result_payload(PlayResult(), at, song)
+    return {name: payload[name] for name in ("stamp", "time", "uid", "music", "course", "course_name")}
+
+
 def database_payload(payload: dict, song: IdentifiedSong | None) -> dict:
     """result_payload の値を、SQLite に渡す形にする。ファイルと違い、曲が決まっていれば `uid` を入れる。"""
     return {**payload, "uid": song.music.uid if song and song.music else None}

@@ -7,6 +7,7 @@ import numpy as np
 from dondafolio.domain.screen import ScreenState
 
 from .frame import normalize
+from .intro import is_intro
 from .layout import COURSE_FRAMES, PLAY_LANE_LINES, PLAY_PANEL, SELECT_TITLE, SONG_FRAME
 from .result_reader import split_result
 
@@ -43,11 +44,14 @@ class LayoutScreenReader:
     """決まった場所の色で判定する。application の ScreenReader の実装。"""
 
     def read(self, image: np.ndarray) -> ScreenState | None:
-        """正規化前の BGR の画像を判定する。使えない画像は ValueError。"""
+        """正規化前の BGR の画像を判定する。使えない画像は ValueError。
+
+        曲の始まりの前に曲名を出す画面も `選曲画面` とする。`プレイ中` のままにすると、やり直しが分からないため。
+        """
         frame = normalize(image)
         matches = {
             ScreenState.RESULT: split_result(frame) is not None,
-            ScreenState.SELECT: _is_course_select(frame) or _is_song_list(frame),
+            ScreenState.SELECT: _is_course_select(frame) or _is_song_list(frame) or is_intro(frame),
             ScreenState.PLAYING: _is_playing(frame),
         }
         states = [state for state, matched in matches.items() if matched]

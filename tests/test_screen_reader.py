@@ -16,6 +16,7 @@ from tests.synthetic import (
     SONG_FRAME_BOX,
     YELLOW,
     course_select_screen,
+    intro_screen,
     playing_screen,
     result_screen,
     song_list_screen,
@@ -27,6 +28,7 @@ SCREENS = {
     **{f"course{i}": (lambda i=i: course_select_screen((i,)), ScreenState.SELECT) for i in range(4)},
     "songs": (song_list_screen, ScreenState.SELECT),
     "faded songs": (lambda: song_list_screen(glow=FADED_YELLOW), ScreenState.SELECT),
+    "intro": (lambda: intro_screen("Drum gji"), ScreenState.SELECT),
     "playing": (playing_screen, ScreenState.PLAYING),
     **{f"{color} lane": (lambda color=color: playing_screen(lane=color, notes=NOTES), ScreenState.PLAYING)
        for color in LANE_COLORS},
