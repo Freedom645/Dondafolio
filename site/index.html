@@ -92,7 +92,7 @@
       <tr><th>プレイ履歴</th><td>記録したプレイ。最新の 500 件。それより古いものもファイルには残っています</td></tr>
     </tbody>
   </table></div>
-  <p>表の空欄は「値が分からない」という意味で、0 とは違います。ログでは「不明」と表示されます。<a href="#title">曲名</a>や<a href="#trouble">スコア</a>が空欄になるときは、それぞれの説明を見てください。副題が無い曲の副題と、標準の楽曲リストに情報が無い★は、いつも空欄です。</p>
+  <p>表の空欄は「値が分からない」という意味で、0 とは違います。ログでは「不明」と表示されます。<a href="#title">曲名</a>や<a href="#trouble">スコア</a>が空欄になるときは、それぞれの説明を見てください。副題が無い曲では、副題は空欄です。標準の楽曲リストを使っている場合、★は常に空欄です。</p>
   <p>自己ベストは、Dondafolio を使い始めてからの記録で決まります。ゲームの中の自己ベストとは違うことがあります。次のプレイは、履歴に残っても自己ベストには入りません。</p>
   <ul>
     <li>サポートやオートを付けたプレイ</li>
@@ -185,14 +185,17 @@
     <li>Dondafolio を閉じます。</li>
     <li>新しい <code>Dondafolio.zip</code> を、今とは別のフォルダに展開します。</li>
     <li>今のフォルダの <code>data</code> と <code>settings.json</code> を、新しいフォルダへコピーします。<code>settings.json</code> は、設定を一度も保存していなければありません。保存先フォルダを変えているときは、<code>settings.json</code> だけをコピーします。</li>
-    <li>新しいほうを開き、記録が表示されることを確認してから、前のフォルダを削除します。</li>
+    <li>新しいフォルダの <code>Dondafolio.exe</code> を開き、記録が表示されることを確認してから、前のフォルダを削除します。</li>
   </ol>
+  <p class="caution">保存先フォルダを、前のフォルダの中の <code>data</code> 以外の場所に変えていたときは、前のフォルダを削除しないでください。新しいアプリもそこにある記録を使っているので、削除すると記録が消えます。</p>
 </section>
 
 <section id="uninstall">
   <h2>アンインストール</h2>
-  <p>Dondafolio を閉じ、フォルダごと削除します。保存先フォルダを変えていたときは、そのフォルダも削除してください。ほかの場所には何も残りません。</p>
-  <p class="caution">フォルダを削除すると、記録と画像も消えます。残したいときは、先に <code>data</code> を別の場所へコピーしてください。</p>
+  <p>Dondafolio を閉じ、アプリのフォルダごと削除します。</p>
+  <p>保存先フォルダを変えていたときは、そのフォルダにも記録が残っています。ほかのファイルが入っていないことを確認してから削除してください。ほかのファイルがあるときは、フォルダごと削除せず、「<a href="#data">データと通信</a>」にある記録のファイルだけを削除します。</p>
+  <p>これ以外の場所には何も残りません。</p>
+  <p class="caution">フォルダを削除すると、記録と画像も消えます。残したいときは、先に <code>data</code>（変えていたときは保存先フォルダ）を別の場所へコピーしてください。</p>
 </section>
 
 <section id="data">
@@ -208,7 +211,7 @@
       <tr><th><code>settings.json</code></th><td>設定</td></tr>
     </tbody>
   </table></div>
-  <p><code>data</code> には、ほかのツールと連携するためのファイルもあります。ファイル形式は<a href="https://github.com/Freedom645/Dondafolio/blob/main/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
+  <p><code>data</code> には、ほかのツールと連携するためのファイル（<code>state.txt</code>、<code>playing.json</code>、<code>result.json</code>）もあります。ファイル形式は<a href="https://github.com/Freedom645/Dondafolio/blob/main/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
   <ul>
     <li>ゲームから取得するのは、ウィンドウの位置と画面の画像だけです。ゲームのプロセスやファイルには触れません。</li>
     <li>記録や画像を外部へ送りません。曲名の認識も PC の中で行います。</li>
@@ -221,7 +224,7 @@
 <footer>
   <div class="wrap">
     <p>Dondafolio は個人が作っている非公式のツールで、ゲームの権利者とは関係ありません。このツールに関する問い合わせを、ゲームの権利者へ送らないでください。</p>
-    <p>無料で使えます。再配布は禁止です。くわしくは<a href="https://github.com/Freedom645/Dondafolio/blob/main/LICENSE">利用条件</a>を見てください。</p>
+    <p>無料で使えます。再配布は禁止です。詳しくは<a href="https://github.com/Freedom645/Dondafolio/blob/main/LICENSE">利用条件</a>を見てください。</p>
   </div>
 </footer>
 </body>
