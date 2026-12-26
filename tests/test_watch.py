@@ -51,6 +51,7 @@ class FakeDesktop:
         self.asked = []
         self.language_settings = 0  # 言語の設定を開いた回数
         self.manuals = 0  # 使い方のページを開いた回数
+        self.releases = []  # ダウンロードページを開いたバージョン
 
     def titles(self):
         return self._titles
@@ -60,6 +61,9 @@ class FakeDesktop:
 
     def open_manual(self):
         self.manuals += 1
+
+    def open_release(self, version):
+        self.releases.append(version)
 
     def finder(self, title):
         self.asked.append(title)

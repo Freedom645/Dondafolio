@@ -1,7 +1,6 @@
 """画面を見続けて `state.txt` を書き、頼まれればリザルトも記録する。使い方は docs/watch.md。"""
 import contextlib
 import copy
-import importlib.metadata
 import sqlite3
 import sys
 import time
@@ -21,6 +20,7 @@ from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .logfile import DailyLog, path_hider
+from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .settings import WatchSettings, load_inputs, make_reader
 from .store import Store
@@ -49,6 +49,10 @@ class Desktop(Protocol):
         """使い方のページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_release(self, version: str) -> None:
+        """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
 
 class WindowsDesktop:
     """Desktop の実物。infra は使うときに読み込む。"""
@@ -72,6 +76,11 @@ class WindowsDesktop:
         from ..infra.shell import open_manual
 
         open_manual()
+
+    def open_release(self, version: str) -> None:
+        from ..infra.shell import open_release
+
+        open_release(version)
 
 
 def open_windows_ocr() -> TextReader:
@@ -150,7 +159,7 @@ class LoggedOutput:
     def started(self) -> None:
         settings = self._settings
         self._write("  ".join([
-            f"監視開始: dondafolio {_version()}",
+            f"監視開始: dondafolio {installed_version() or '（バージョン不明）'}",
             f"記録: {'オン' if settings.record else 'オフ'}",
             f"認識用データ: {_templates_name(settings.templates)}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
@@ -197,13 +206,6 @@ class LoggedOutput:
                 self._output.log(f"ログファイルの書き込みに失敗: {getattr(error, 'strerror', None) or error}")
         else:
             self._failing = False
-
-
-def _version() -> str:
-    try:
-        return importlib.metadata.version("dondafolio")
-    except importlib.metadata.PackageNotFoundError:  # インストールせずに動かしている
-        return "（バージョン不明）"
 
 
 class StateOutput:
