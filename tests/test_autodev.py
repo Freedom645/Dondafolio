@@ -91,6 +91,35 @@ def test_choose_only_the_requested_issue():
     assert flow.choose(issues, 9) is None
 
 
+def test_issues_with_an_open_pull_request_are_skipped():
+    issues = [issue(3, "OWNER", "autodev"), issue(4, flow.BOT, "autodev"), issue(5, flow.BOT, "autodev")]
+    assert flow.choose(issues, reviewing={3})["number"] == 4
+    assert flow.choose(issues, 3, {3}) is None
+    for i in issues[1:]:
+        i["body"] = "b\n\n<!-- plan:10 -->"
+    assert flow.choose(issues, reviewing={3, 4}) is None  # 5 は、同じ計画の 4 を待つ
+
+
+def test_in_review_reads_only_trusted_closing_words(monkeypatch):
+    bodies = [("OWNER", "Closes #3\n\n#4 も見る"), (flow.BOT, "fixes: #5, Resolved #6"), ("stranger", "Closes #7"),
+              ("OWNER", None), ("OWNER", "encloses #8")]
+    pulls = [{"user": {"login": user}, "body": body} for user, body in bodies]
+    monkeypatch.setenv("GITHUB_REPOSITORY_OWNER", "OWNER")
+    monkeypatch.setattr(flow, "api", lambda path: pulls if path.startswith("pulls?state=open") else None)
+    assert flow.in_review() == {3, 5, 6}
+
+
+@pytest.mark.parametrize("requested, number, said", [("", "4", ""), ("3", "", "#3 を閉じる PR がもう開いている")])
+def test_pick_avoids_an_open_pull_request(repo, monkeypatch, requested, number, said):
+    answers = {"issues?": [issue(3, "OWNER", "autodev"), issue(4, "OWNER", "autodev")],
+               "pulls?": [{"user": {"login": "OWNER"}, "body": "Closes #3"}], "issues/": []}
+    monkeypatch.setattr(flow, "api", lambda path: next(v for k, v in answers.items() if path.startswith(k)))
+    monkeypatch.setenv("REQUESTED", requested)
+    flow.pick()
+    assert Path("output").read_text(encoding="utf-8").splitlines()[0] == f"number={number}"
+    assert said in (Path("summary").read_text(encoding="utf-8") if said else "")
+
+
 LIMITS = {"five_hour": 60, "seven_day": 60}
 
 
@@ -286,6 +315,12 @@ def test_third_failure_blocks_the_issue(repo):
     hub = repo(approve=False, comments=[old, old])
     flow.publish()
     assert ("issues/7/labels", {"labels": ["blocked"]}) in hub.writes
+
+
+def test_a_pull_request_opened_meanwhile_is_not_duplicated(repo):
+    hub = repo(comments=[{"user": {"login": "OWNER"}, "body": "Closes #7"}])
+    flow.publish()
+    assert hub.writes == []
 
 
 def test_missing_review_never_merges(repo):
