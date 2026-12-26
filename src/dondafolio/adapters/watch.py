@@ -24,6 +24,7 @@ from .logfile import DailyLog, path_hider
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .settings import WatchSettings, load_inputs
 from .store import Store
+from .teaching import teaching_hint
 from .vision.intro import IntroTitleCutter, is_intro
 from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
@@ -262,10 +263,11 @@ def watch(
                 raise OSError(f"曲リストを SQLite に登録できない: {folder}: {error}") from error
             if songs.untitled_rows:
                 log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
+            hint = f"。{teaching_hint(folder, settings.songs)}"
             song = StartingSong(
                 is_intro,
                 SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}")).identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint).identify,
                 log,
             )
         state_output = StateOutput(files, output)

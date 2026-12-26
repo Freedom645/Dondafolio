@@ -30,6 +30,12 @@ def normalize(text: str) -> str:
     return "".join(unicodedata.normalize("NFKC", text).casefold().split())
 
 
+def same_titles(text: str, musics: Iterable[Music]) -> list[str]:
+    """そろえた形が text と完全に同じ曲名。副題だけが違う曲は 1 つにまとめる。"""
+    read = normalize(text)
+    return [title for title in dict.fromkeys(music.title for music in musics) if read and normalize(title) == read]
+
+
 def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
     """text が表す曲名。確かでなければ None。"""
     read = normalize(text)
