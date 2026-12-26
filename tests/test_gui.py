@@ -14,7 +14,7 @@ import pytest
 from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui import presenter as gui
 from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
-from dondafolio.adapters.gui.presenter import CLOSING, Controls, Presenter
+from dondafolio.adapters.gui.presenter import CLOSING, OCR_MISSING, Controls, Presenter
 from dondafolio.adapters.gui.records import BEST_COLUMNS, PLAY_COLUMNS, Records
 from dondafolio.adapters.monitor import (
     THREAD_NAME,
@@ -51,6 +51,7 @@ class FakeWindow:
         self.states = []
         self.status = self.controls = self.later = self.dialog = None
         self.closed = 0
+        self.notice = ""
         self.reads = 0  # 一覧を出した回数
 
     def connect(self, actions):
@@ -73,6 +74,9 @@ class FakeWindow:
 
     def show_state(self, text):
         self.states.append(text)
+
+    def show_notice(self, text):
+        self.notice = text
 
     def show_titles(self, titles):
         self.titles = titles
@@ -149,9 +153,9 @@ def monitoring(monkeypatch):
     assert not any(thread.is_alive() for thread in threads)
 
 
-def opened(monitor, form, titles=list, save=lambda form: None):
+def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None):
     window = FakeWindow()
-    Presenter(window, monitor, titles, lambda: NOW, save).open(form)
+    Presenter(window, monitor, titles, lambda: NOW, save, open_language_settings).open(form)
     return window
 
 
@@ -255,14 +259,43 @@ def test_values_become_settings(form, settings):
 
 
 def test_monitoring_starts_without_ocr(tmp_path, monitoring):
-    def missing():
-        raise OSError("日本語の OCR がありません")
+    installed = []
 
-    window = opened(monitoring(FakeDesktop(), missing), Form(str(tmp_path), TITLE))
+    def open_ocr():
+        if not installed:
+            raise OSError("日本語の OCR がありません")
+        return FakeOcr()
+
+    window = opened(monitoring(FakeDesktop(), open_ocr), Form(str(tmp_path), TITLE))
     window.actions.start()
     window.wait_for("監視中")
     window.wait_until(lambda: any("楽曲名を認識できません" in line for line in window.log))
     assert any("日本語の OCR がありません" in line for line in window.log)
+    assert window.notice == OCR_MISSING
+    window.actions.stop()
+    window.wait_for("停止中")
+    assert window.notice == OCR_MISSING  # 止めても残る
+    installed.append(True)
+    window.actions.start()
+    window.wait_for("監視中")
+    assert window.notice == ""
+
+
+def test_language_settings_are_opened_only_when_pressed():
+    pressed = []
+    window = opened(FakeMonitor(), Form("live"), open_language_settings=lambda: pressed.append(True))
+    assert pressed == []
+    window.actions.open_language_settings()
+    assert pressed == [True] and window.log == []
+
+
+def test_language_settings_that_cannot_open_are_explained():
+    def fail():
+        raise OSError("わざと")
+
+    window = opened(FakeMonitor(), Form("live"), open_language_settings=fail)
+    window.actions.open_language_settings()
+    assert window.log == [f"{STAMP}Windows の設定を開けません: わざと"]
 
 
 def test_broken_templates_are_explained_and_can_be_fixed(tmp_path, monitoring):
@@ -494,6 +527,11 @@ def test_real_window(tmp_path, preferences):
                 window.show_controls(Controls(True, True, True))
                 seen.append(window._settings.instate(["disabled"]))
 
+                for text in ("知らせ", ""):
+                    window.show_notice(text)
+                    seen.append(bool(window._notice.winfo_manager()))
+                window._open_language.invoke()
+
                 window._settings.invoke()
                 dialog = window._dialog
                 window._settings.invoke()  # 2 つは開かない
@@ -524,6 +562,7 @@ def test_real_window(tmp_path, preferences):
     assert notes == ["自己ベストなし"]
     assert seen[0][-1] == "3" and "1" not in seen[0]
     assert seen[1:] == [
-        True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
+        True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
         form, False]
+    assert desktop.language_settings == 1
     assert preferences.load() == replace(form, save_images=True)

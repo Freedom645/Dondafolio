@@ -49,6 +49,11 @@ class ResultRecorded:
 
 
 @dataclass(frozen=True)
+class OcrMissing:
+    """OCR を使えないまま監視が始まる。曲名が決まるのは、学習済みの曲だけ。"""
+
+
+@dataclass(frozen=True)
 class Logged:
     """ログ 1 行。"""
 
@@ -62,7 +67,7 @@ class Failed:
     reason: str
 
 
-MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | Logged | Failed
+MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | OcrMissing | Logged | Failed
 
 
 class Monitor:
@@ -157,6 +162,9 @@ class Monitor:
 
     def result_recorded(self, payload: dict) -> None:
         self._add(ResultRecorded(payload))
+
+    def ocr_missing(self) -> None:
+        self._add(OcrMissing())
 
     def log(self, text: str) -> None:
         self._add(Logged(text))
