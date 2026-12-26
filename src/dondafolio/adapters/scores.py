@@ -1,4 +1,4 @@
-"""利用者が用意した `scores.tsv` を読み、曲リストの曲に合わせる。形は `docs/import-scores.md`。"""
+"""利用者が用意した `scores.tsv` を読み、楽曲リストの曲に合わせる。形は `docs/import-scores.md`。"""
 from collections.abc import Container
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,9 +47,9 @@ def load_scores(path: Path, score_type: str | None = None) -> ScoreFile:
                      ScoreFileError, allow_blank=True)
     for where, row in rows:
         if "score_type" in row and score_type:
-            raise ScoreFileError(f"{path.name} 1 行目: 列 score_type があるので、--score-type は付けない")
+            raise ScoreFileError(f"{path.name} 1 行目: 列 score_type があるため、--score-type は指定できません")
         if "score_type" not in row and not score_type:
-            raise ScoreFileError(f"{path.name} 1 行目: 列 score_type が無い。--score-type で 通常 か 真打 を指定する")
+            raise ScoreFileError(f"{path.name} 1 行目: 列 score_type がありません。--score-type で 通常 か 真打 を指定してください")
         title, subtitle = row["title"], row.get("subtitle")
         kind = row.get("score_type", score_type)
         if kind and kind not in SCORE_TYPES:

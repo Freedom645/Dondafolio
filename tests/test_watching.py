@@ -1,4 +1,4 @@
-"""監視の流れ。窓・取り込み・判定は偽物で、実際には待たない。"""
+"""監視の流れ。ウィンドウ・取り込み・判定は偽物で、実際には待たない。"""
 import numpy as np
 import pytest
 
@@ -7,7 +7,7 @@ from dondafolio.domain.screen import ScreenState
 
 SELECT, PLAYING, RESULT, IDLE = ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT, ScreenState.IDLE
 NO_IMAGE = "新しい画像なし"
-CLOSED = "窓が閉じた"
+CLOSED = "ウィンドウが閉じた"
 
 
 class Source:
@@ -38,7 +38,7 @@ class Source:
 
 
 class World:
-    """found は窓を探すたびに 1 つずつ返すもの。尽きたら窓は無い。"""
+    """found はウィンドウを探すたびに 1 つずつ返すもの。尽きたらウィンドウは無い。"""
 
     def __init__(self, *found):
         self.found = list(found)

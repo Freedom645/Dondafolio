@@ -95,7 +95,7 @@ class Recording:
 
 
 def one_play(screens, play):
-    """選曲画面から、数字だけの画面、窓が重なった画面、完成した画面の順。"""
+    """選曲画面から、数字だけの画面、ウィンドウが重なった画面、完成した画面の順。"""
     return [
         *[screens["選曲"]] * 2, *[screens["演奏"]] * 2,
         *[result_screen(replace(play, crown=None))] * 4, *[result_screen(UNREAD)] * 2, *[completed(play)] * 4,
@@ -153,8 +153,8 @@ def test_templates_can_be_made_from_the_shots_taken_without_templates(tmp_path, 
     plays = [play for play in KINDS if play.crown != 0]
     run = Recording(out, [image for play in plays for image in one_play(screens, play)]).run()
     printed = capsys.readouterr()
-    assert printed.err.count("見本が無い") == 1 and len(printed.err.splitlines()) == 1
-    assert printed.out.count("スコア 読めない") == printed.out.count("難易度 読めない") == 2
+    assert printed.err.count("認識用データなし") == 1 and len(printed.err.splitlines()) == 1
+    assert printed.out.count("スコア 不明") == printed.out.count("難易度 不明") == 2
     answers = run.answers()
     assert list(answers.values()) == [UNREAD, UNREAD]
     assert run.shots() == list(answers)
@@ -208,7 +208,7 @@ def test_failed_cleanup_does_not_stop_the_rest(out, screens, monkeypatch, capsys
     monkeypatch.setattr(recorder.ResultOutput, step, fail)
     run = Recording(out, checking(screens)).run()
     assert run.code == 0 and run.state() == "待機"
-    assert "片付けの一部に失敗: RuntimeError: わざと" in capsys.readouterr().err
+    assert "終了処理の一部に失敗: RuntimeError: わざと" in capsys.readouterr().err
     assert run.sessions() == ["abandoned" if step == "result_decided" else "done"]
 
 
@@ -239,7 +239,7 @@ def test_watching_goes_on_when_nothing_can_be_saved(out, screens, templates, mon
     assert run.state() == "待機"
     err = capsys.readouterr().err
     for name in (".png", "result.json", "plays.tsv", "dondafolio.sqlite3"):
-        assert f"{name} に書けない" in err
+        assert f"{name} の書き込みに失敗" in err
 
 
 def refused(capsys, out, *options):
@@ -258,7 +258,7 @@ def test_templates_need_record(out, templates, capsys):
 def test_unusable_templates_are_refused(tmp_path, out, capsys):
     path = tmp_path / "templates.npz"
     options = ("--record", "--templates", path)
-    assert "見本のファイルを読めない" in refused(capsys, out, *options)
+    assert "認識用データを読み込めません" in refused(capsys, out, *options)
     path.write_bytes(b"broken")
     assert "壊れている" in refused(capsys, out, *options)
     np.savez(path, format_version=np.array(2))
@@ -274,4 +274,4 @@ def test_unusable_database_is_refused(out, capsys, broken):
         database.mkdir()
     else:
         database.write_bytes(b"broken" * 1000)
-    assert "SQLite を開けない" in refused(capsys, out, "--record")
+    assert "データベースを開けません" in refused(capsys, out, "--record")

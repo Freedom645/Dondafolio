@@ -1,6 +1,6 @@
-"""窓を題名で探し、画面上の位置を調べる。
+"""ウィンドウをタイトルで探し、画面上の位置を調べる。
 
-使うのは窓の題名・状態・位置だけ。窓の持ち主のプロセスは調べない。
+使うのはウィンドウタイトル・状態・位置だけ。ウィンドウの持ち主のプロセスは調べない。
 """
 from __future__ import annotations
 
@@ -28,9 +28,9 @@ class Window(NamedTuple):
 
 
 def content_area(frame: Rect, client: Rect, width: int, height: int) -> Rect | None:
-    """窓全体を取り込んだ width×height の画像の中で、窓の中身がある範囲。
+    """ウィンドウ全体を取り込んだ width×height の画像の中で、ウィンドウの中身がある範囲。
 
-    frame は窓の外枠、client は中身の、画面上の座標。空か、画像に収まらなければ None。
+    frame はウィンドウの外枠、client は中身の、画面上の座標。空か、画像に収まらなければ None。
     """
     area = Rect(client.left - frame.left, client.top - frame.top,
                 client.right - frame.left, client.bottom - frame.top)
@@ -40,10 +40,10 @@ def content_area(frame: Rect, client: Rect, width: int, height: int) -> Rect | N
 
 
 def find_window(api, title: str) -> Window | None:
-    """題名が完全に一致する窓。無ければ None、2 つ以上あれば OSError。"""
+    """タイトルが完全に一致するウィンドウ。無ければ None、2 つ以上あれば OSError。"""
     found = [window for window in api.list_windows() if window.title == title]
     if len(found) > 1:
-        raise OSError(f"題名が「{title}」の窓が {len(found)} 個あり、どれを取り込むか決められない")
+        raise OSError(f"タイトルが「{title}」のウィンドウが {len(found)} 個あるため、対象を特定できません")
     return found[0] if found else None
 
 
@@ -52,7 +52,7 @@ class WindowsApi:
 
     def __init__(self) -> None:
         if sys.platform != "win32":
-            raise OSError("窓を探せるのは Windows だけ")
+            raise OSError("ウィンドウの検索は Windows でのみ使用できます")
         self._user32 = u = ctypes.WinDLL("user32", use_last_error=True)
         self._dwmapi = d = ctypes.WinDLL("dwmapi")
         self._enum_proc = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -75,7 +75,7 @@ class WindowsApi:
         d.DwmGetWindowAttribute.restype = ctypes.c_long
 
     def list_windows(self) -> list[Window]:
-        """見えていて題名のある窓の一覧。最小化された窓も含む。"""
+        """見えていてタイトルのあるウィンドウの一覧。最小化されたウィンドウも含む。"""
         handles: list[int] = []
 
         def collect(handle, _):
@@ -83,7 +83,7 @@ class WindowsApi:
             return True
 
         if not self._user32.EnumWindows(self._enum_proc(collect), 0):
-            raise OSError(f"窓の一覧を取れない（コード {ctypes.get_last_error()}）")
+            raise OSError(f"ウィンドウの一覧を取得できません（コード {ctypes.get_last_error()}）")
         windows = [Window(h, self._title(h)) for h in handles
                    if self._user32.IsWindowVisible(h) and not self._is_cloaked(h)]
         return [window for window in windows if window.title]
@@ -95,16 +95,16 @@ class WindowsApi:
         return bool(self._user32.IsIconic(handle))
 
     def bounds(self, handle: int) -> tuple[Rect, Rect]:
-        """窓の外枠と中身の、画面上の座標。外枠は影を含まず、取り込んだ画像の範囲と一致する。"""
+        """ウィンドウの外枠と中身の、画面上の座標。外枠は影を含まず、取り込んだ画像の範囲と一致する。"""
         outer, inner, origin = wintypes.RECT(), wintypes.RECT(), wintypes.POINT()
         with self._real_pixels():
             result = self._dwmapi.DwmGetWindowAttribute(
                 handle, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(outer), ctypes.sizeof(outer))
             if result < 0:
-                raise OSError(f"窓の外枠の位置を取れない（コード {result & 0xFFFFFFFF:#010x}）")
+                raise OSError(f"ウィンドウの枠の位置を取得できません（コード {result & 0xFFFFFFFF:#010x}）")
             if not (self._user32.GetClientRect(handle, ctypes.byref(inner))
                     and self._user32.ClientToScreen(handle, ctypes.byref(origin))):
-                raise OSError(f"窓の中身の位置を取れない（コード {ctypes.get_last_error()}）")
+                raise OSError(f"ウィンドウの表示領域の位置を取得できません（コード {ctypes.get_last_error()}）")
         return (Rect(outer.left, outer.top, outer.right, outer.bottom),
                 Rect(origin.x, origin.y, origin.x + inner.right, origin.y + inner.bottom))
 
@@ -114,7 +114,7 @@ class WindowsApi:
         return buffer.value
 
     def _is_cloaked(self, handle: int) -> bool:
-        """見える設定でも、OS が画面に出していない窓（休止中のストアアプリなど）か。"""
+        """見える設定でも、OS が画面に出していないウィンドウ（休止中のストアアプリなど）か。"""
         cloaked = wintypes.DWORD()
         result = self._dwmapi.DwmGetWindowAttribute(
             handle, DWMWA_CLOAKED, ctypes.byref(cloaked), ctypes.sizeof(cloaked))
@@ -125,7 +125,7 @@ class WindowsApi:
         """このスレッドだけ、座標を実際の画素で受け取る。GUI の拡大の設定は変えない。"""
         previous = self._user32.SetThreadDpiAwarenessContext(DPI_PER_MONITOR_AWARE_V2)
         if not previous:
-            raise OSError("画面の座標を実際の画素で扱う設定にできない")
+            raise OSError("画面の DPI 設定に失敗")
         try:
             yield
         finally:

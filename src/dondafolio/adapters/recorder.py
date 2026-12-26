@@ -57,7 +57,7 @@ def result_payload(result: PlayResult, at: datetime, song: IdentifiedSong | None
 
 
 def playing_payload(at: datetime, song: IdentifiedSong | None) -> dict:
-    """`playing.json` に書く形。`result.json` の始めの部分と同じ。難易度は、始まりの画面に出ないので None。"""
+    """`playing.json` に書く形。`result.json` の始めの部分と同じ。難易度は、プレイ開始画面に出ないので None。"""
     payload = result_payload(PlayResult(), at, song)
     return {name: payload[name] for name in ("stamp", "time", "uid", "music", "course", "course_name")}
 
@@ -92,14 +92,14 @@ def check_database(folder: Path) -> None:
 def save_shot(path: Path, image: np.ndarray) -> None:
     """PNG で保存する。同じ名前があれば上書きせず FileExistsError。"""
     if path.exists():
-        raise FileExistsError("同じ名前の画像がすでにある")
+        raise FileExistsError("同名の画像が存在します")
     # cv2.imwrite は、Windows で日本語のパスに書けないことがある
     try:
         ok, data = cv2.imencode(".png", image)
     except cv2.error as error:
-        raise OSError(f"PNG にできない: {error}") from error
+        raise OSError(f"PNG への変換に失敗: {error}") from error
     if not ok:
-        raise OSError("PNG にできない")
+        raise OSError("PNG への変換に失敗")
     write_bytes_atomic(path, data.tobytes())
 
 
@@ -148,7 +148,7 @@ class ResultOutput:
         try:
             return self._identify(image)
         except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._log(f"曲を決められない: {type(error).__name__}: {error}")
+            self._log(f"楽曲名の判定でエラー: {type(error).__name__}: {error}")
             return None
 
     def _save(self, payload: dict, song: IdentifiedSong | None, at: datetime, image: np.ndarray) -> None:
@@ -175,7 +175,7 @@ class ResultOutput:
         self._write_plays()
         if self._unwritten:
             stamps = ", ".join(payload["stamp"] for payload in self._unwritten)
-            self._log(f"plays.tsv に書けないまま終わる: {stamps}")
+            self._log(f"plays.tsv に未保存の記録あり: {stamps}")
             self._unwritten.clear()
         store, self._store = self._store, None
         if store:
@@ -221,5 +221,5 @@ class ResultOutput:
         try:
             return write()
         except (OSError, sqlite3.Error) as error:
-            self._log(f"{name} に書けない: {getattr(error, 'strerror', None) or error}")
+            self._log(f"{name} の書き込みに失敗: {getattr(error, 'strerror', None) or error}")
             return None

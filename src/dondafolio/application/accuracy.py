@@ -1,6 +1,6 @@
 """正解の分かっている画像で、読み取りの正答率を数える。
 
-見本を作った画像そのもので確かめると正答率が高く出すぎるので、その場で覚えるときは、覚える画像と確かめる画像を分ける。
+認識用データを作った画像そのもので確かめると正答率が高く出すぎるので、その場で覚えるときは、覚える画像と確かめる画像を分ける。
 """
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field, fields
@@ -45,7 +45,7 @@ class NotEnoughStampsError(ValueError):
     """使える stamp が 2 つ未満で、覚える画像と確かめる画像に分けられない。"""
 
     def __init__(self, stamps: int, unusable: list[UnusableImage]) -> None:
-        super().__init__(f"使える画像のある stamp が {stamps} 個しかない。覚える画像と確かめる画像に分けるには 2 個以上要る")
+        super().__init__(f"使用できる画像のある stamp が {stamps} 個しかない。学習用と確認用に分けるには 2 個以上必要です")
         self.unusable = unusable
 
 

@@ -1,4 +1,4 @@
-"""曲リストの読み込み（docs/song-list.md の約束）。曲名は架空のもの。"""
+"""楽曲リストの読み込み（docs/song-list.md の約束）。曲名は架空のもの。"""
 import pytest
 
 from dondafolio.adapters.files import write_scores
@@ -60,18 +60,18 @@ def test_untitled_rows_are_counted_and_not_checked(path):
 
 
 @pytest.mark.parametrize(("text", "message"), [
-    ("", "列 title が無い"),
-    ("subtitle\n副題\n", "列 title が無い"),
+    ("", "列 title がありません"),
+    ("subtitle\n副題\n", "列 title がありません"),
     ("title\ttitle\n曲\t曲\n", "列 title が重複"),
-    ("title\n", "使える曲が 1 つも無い"),
-    ("title\tstar\n\t8\n", "使える曲が 1 つも無い"),
+    ("title\n", "使用できる曲がありません"),
+    ("title\tstar\n\t8\n", "使用できる曲がありません"),
     ("title\n曲\n曲\n", "3 行目: 列 title・subtitle・course "),
     ("title\tsubtitle\tcourse\n曲\t副\t3\n曲\t\t3\n曲\t副\t3\n", "4 行目: 列 title・subtitle・course "),
     ("title\tcourse\tscore_type\n曲\t3\t真打\n曲\t3\t通常\n曲\t3\t真打\n", "4 行目: 列 title・subtitle・course "),
     ("title\tcourse\tstar\tscore_type\n曲\t3\t8\t通常\n曲\t3\t9\t真打\n", "3 行目: 列 star "),
-    ("title\tcourse\n曲\t3\n別\n","3 行目: 列 course の欄が無い"),
-    ("title\n曲\n別\t3\n", "3 行目: 見出しより"),
-    ('title\n曲\n"別\n', "3 行目: タブ区切り"),
+    ("title\tcourse\n曲\t3\n別\n","3 行目: 列 course の値がありません"),
+    ("title\n曲\n別\t3\n", "3 行目: 列数がヘッダーより"),
+    ('title\n曲\n"別\n', "3 行目: TSV"),
 ])
 def test_broken_list(path, text, message):
     with pytest.raises(SongListError, match=message):

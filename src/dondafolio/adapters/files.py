@@ -50,7 +50,7 @@ def write_bytes_atomic(path, data):
 
 # **Windows では、読み手が開いている間ファイルを置き換えられない**
 # （`os.replace` が PermissionError）。`state.txt` / `result.json` は外部ツールが
-# ファイル監視で読む前提なので普通に起きる。窓は短いので少し待って試し直す。
+# ファイル監視で読む前提なので普通に起きる。重なる時間は短いので少し待って試し直す。
 REPLACE_RETRIES = 50
 REPLACE_WAIT = 0.02
 
@@ -149,7 +149,7 @@ def append_play(path, payload):
         data = text.getvalue().encode("utf-8")
         try:
             if f.write(data) != len(data):
-                raise OSError("途中までしか書けない")
+                raise OSError("書き込みが途中で終了")
         except BaseException:
             with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
                 f.truncate(size)
@@ -165,7 +165,7 @@ def _prepare_columns(path):
                 return PLAYS_COLUMNS  # 空のファイル。見出しから書く
             [columns] = header
             if "stamp" not in columns:
-                raise OSError("見出しに列 stamp が無い")
+                raise OSError("ヘッダーに列 stamp がありません")
             missing = [c for c in PLAYS_COLUMNS if c not in columns]
             if not missing:
                 return columns
@@ -191,7 +191,7 @@ def _parse_rows(data):
         # strict にしないと、閉じていない引用符が後ろの行を黙って飲み込む
         return list(csv.reader(text, delimiter="\t", strict=True))
     except (UnicodeDecodeError, csv.Error) as error:
-        raise OSError(f"UTF-8 のタブ区切りとして読めない: {error}") from error
+        raise OSError(f"UTF-8 の TSV として読み込めません: {error}") from error
 
 
 def write_scores(path, bests):

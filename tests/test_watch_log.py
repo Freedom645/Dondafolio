@@ -56,9 +56,9 @@ def test_everything_is_kept_in_order_with_the_given_clock(out, screens, template
     [reason] = run.output.of("ログ")
     assert "16:9" in reason
     assert texts(out) == [
-        "監視を始める: dondafolio 1.2.3  記録 する  見本 あり  曲リスト 無し",
+        "監視開始: dondafolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
         "状態: 待機", reason, "状態: プレイ中", "状態: プレイ終了",
-        result_line(payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視を終える",
+        result_line(payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視終了",
     ]
     times = [time for time, _ in lines(out)]
     assert times == sorted(times)
@@ -76,9 +76,9 @@ def test_monitor_leaves_the_same_log(out, screens, templates, watched, monkeypat
     kept = texts(out)
     assert "16:9" in kept.pop(2)
     assert kept == [
-        "監視を始める: dondafolio 1.2.3  記録 する  見本 あり  曲リスト 無し",
+        "監視開始: dondafolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
         "状態: 待機", "状態: プレイ中", "状態: プレイ終了",
-        result_line(result.payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視を終える",
+        result_line(result.payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視終了",
     ]
 
 
@@ -90,7 +90,7 @@ def test_titles_are_kept_but_paths_are_not(out, tmp_path, templates):  # noqa: F
     run = Stopping(out, images, templates=templates, songs=songs).run()
     [payload] = run.output.of("結果")
     assert payload["music"]["title"] == DRUM
-    assert "曲リスト あり" in texts(out)[0]
+    assert "楽曲リスト: あり" in texts(out)[0]
     assert result_line(payload, with_title=True) in texts(out)
     text = "\n".join(texts(out))
     assert str(tmp_path) not in text and str(templates) not in text
@@ -106,8 +106,8 @@ def test_it_is_kept_without_recording_and_starting_again_appends(out):
     simple_watch(out)
     first = lines(out)
     assert [text for _, text in first] == [
-        "監視を始める: dondafolio 1.2.3  記録 しない  見本 無し  曲リスト 無し",
-        "状態: 待機", f"題名が「{TITLE}」の窓が無いので、現れるのを待つ", "監視を終える"]
+        "監視開始: dondafolio 1.2.3  記録: オフ  認識用データ: なし  楽曲リスト: なし",
+        "状態: 待機", f"ゲームの起動待ち: ウィンドウ「{TITLE}」が見つかりません", "監視終了"]
     simple_watch(out)
     assert lines(out) == first * 2
 
@@ -125,7 +125,7 @@ def test_a_new_day_makes_a_new_file(out, screens):
     assert sorted(path.name for path in (out / "logs").iterdir()) == ["2026-01-02.log", "2026-01-03.log"]
     assert texts(out)[-1] == "状態: 待機"
     assert lines(out, "2026-01-03") == [
-        ("2026-01-03 00:00:00", text) for text in ("状態: 選曲画面", "状態: 待機", "監視を終える")]
+        ("2026-01-03 00:00:00", text) for text in ("状態: 選曲画面", "状態: 待機", "監視終了")]
 
 
 def test_unwritable_log_does_not_stop_recording_and_is_told_once(out, screens, templates):  # noqa: F811
@@ -144,8 +144,8 @@ def test_unwritable_log_does_not_stop_recording_and_is_told_once(out, screens, t
     assert list(run.answers().values()) == [FULL]
     assert run.output.of("状態") == ["待機", "プレイ中", "プレイ終了", "選曲画面", "待機"]
     [notice] = run.output.of("ログ")
-    assert notice.startswith("ログのファイルに書けない: ") and str(out) not in notice
-    assert texts(out) == ["状態: 選曲画面", "状態: 待機", "監視を終える"]
+    assert notice.startswith("ログファイルの書き込みに失敗: ") and str(out) not in notice
+    assert texts(out) == ["状態: 選曲画面", "状態: 待機", "監視終了"]
 
 
 def test_an_incomplete_line_is_removed(tmp_path, monkeypatch):
@@ -189,9 +189,9 @@ def test_an_error_while_watching_is_kept_in_one_line_and_passed_on(out):
     inner = PermissionError(13, "だめ", str(out / "何か"))
     stopped_by(RuntimeError(f"一行目\r\n二行目 {inner}"), out)
     *_, stopped, ended = texts(out)
-    assert stopped.startswith("例外で止まった: RuntimeError: 一行目 二行目 ")
-    assert str(out) not in stopped and "<出力先>" in stopped
-    assert ended == "監視を終える"
+    assert stopped.startswith("予期しないエラーで停止: RuntimeError: 一行目 二行目 ")
+    assert str(out) not in stopped and "<保存先>" in stopped
+    assert ended == "監視終了"
 
 
 def test_the_error_is_passed_on_even_if_the_log_is_unwritable(out):
@@ -202,11 +202,11 @@ def test_the_error_is_passed_on_even_if_the_log_is_unwritable(out):
 
 def test_interrupt_is_an_ordinary_end(out):
     stopped_by(KeyboardInterrupt(), out)
-    assert texts(out)[-1] == "監視を終える" and "例外" not in "".join(texts(out))
+    assert texts(out)[-1] == "監視終了" and "例外" not in "".join(texts(out))
 
 
 def test_wrong_settings_leave_no_log(out, tmp_path):
-    with pytest.raises(InputError, match="一緒に使う"):
+    with pytest.raises(InputError, match="一緒に指定"):
         simple_watch(out, songs=tmp_path / "songs.tsv")
     assert not out.exists()
 
@@ -217,16 +217,16 @@ def test_paths_in_told_reasons_are_hidden_only_in_the_file(out, screens, monkeyp
 
     monkeypatch.setattr(recorder.ResultOutput, "close", fail)
     run = Stopping(out, [screens["演奏"]] * 2).run()
-    assert "x.tmp" in run.output.of("ログ")[-1] and "<出力先>" not in run.output.of("ログ")[-1]
-    [failed] = [text for text in texts(out) if text.startswith("片付けの一部に失敗")]
-    assert str(out) not in failed and "<出力先>" in failed
+    assert "x.tmp" in run.output.of("ログ")[-1] and "<保存先>" not in run.output.of("ログ")[-1]
+    [failed] = [text for text in texts(out) if text.startswith("終了処理の一部に失敗")]
+    assert str(out) not in failed and "<保存先>" in failed
 
 
 def test_short_relative_paths_are_hidden_only_where_they_are_paths():
-    hide = path_hider({"出力先": Path("live"), "見本": Path("live/見本.npz"), "曲リスト": None})
-    assert hide("登録できない: live: だめ") == "登録できない: <出力先>: だめ"
-    assert hide("だめ: 'live/state.txt'") == "だめ: '<出力先>/state.txt'"
-    assert hide(f"だめ: {Path('live').absolute()}") == "だめ: <出力先>"
-    assert hide(f"だめ: {Path('live/見本.npz')}") == "だめ: <見本>"
-    unknown = "曲が分からない: 候補が無い（OCR の読み: live）"
+    hide = path_hider({"保存先": Path("live"), "認識用データ": Path("live/認識用データ.npz"), "楽曲リスト": None})
+    assert hide("登録できない: live: だめ") == "登録できない: <保存先>: だめ"
+    assert hide("だめ: 'live/state.txt'") == "だめ: '<保存先>/state.txt'"
+    assert hide(f"だめ: {Path('live').absolute()}") == "だめ: <保存先>"
+    assert hide(f"だめ: {Path('live/認識用データ.npz')}") == "だめ: <認識用データ>"
+    unknown = "楽曲名不明: 候補が無い（OCR の読み: live）"
     assert hide(unknown) == unknown

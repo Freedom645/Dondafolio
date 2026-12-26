@@ -99,4 +99,4 @@ def test_watching_goes_on_when_the_file_cannot_be_written(out, songs, templates,
     monkeypatch.setattr(watch.FileOutputs, "write_playing_json", fail)
     run = SongRecording(out, show(screens, "始まり", "演奏", "完成"), songs, FakeOcr(), "--templates", templates).run()
     assert run.written()["music"]["title"] == DRUM
-    assert "playing.json に書けない: 書けない" in capsys.readouterr().err
+    assert "playing.json の書き込みに失敗: 書けない" in capsys.readouterr().err

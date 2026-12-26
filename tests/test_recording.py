@@ -1,4 +1,4 @@
-"""記録の流れ。窓・取り込み・判定・時計は偽物で、実際には待たない。"""
+"""記録の流れ。ウィンドウ・取り込み・判定・時計は偽物で、実際には待たない。"""
 from dataclasses import replace
 from datetime import datetime, timedelta
 
@@ -16,7 +16,7 @@ FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, cro
                   support=False, auto=False)
 NO_CROWN = replace(FULL, crown=None)
 INCOMPLETE = "未完成"  # プレイ終了と判定されるが、完成していない
-CLOSED = "窓が閉じた"
+CLOSED = "ウィンドウが閉じた"
 STOP = "止める"
 START = datetime(2026, 1, 1)
 
@@ -55,7 +55,7 @@ class World:
         self.calls.append(int(image[0, 0]))
         self.recorder.observe_result(image)
 
-    # 窓を探す側と取り込み元
+    # ウィンドウを探す側と取り込み元
     def find(self):
         return self
 
@@ -176,7 +176,7 @@ def test_leaving_while_checking_reports_what_is_known(leave, completed, expected
 def test_result_without_seeing_the_play_is_not_reported_and_logged_once(before):
     world = World(*before, *[FULL] * 50, *twice(SELECT), *[FULL] * 50, STOP).run()
     assert world.events == [] and world.read_frames == []
-    assert len(world.logs) == 1 and "記録しない" in world.logs[0]
+    assert len(world.logs) == 1 and "記録をスキップ" in world.logs[0]
 
 
 def test_play_after_an_unseen_play_is_reported():

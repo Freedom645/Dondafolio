@@ -67,9 +67,15 @@ def logs():
 
 
 @pytest.fixture
-def identify(store, logs):
+def readings():
+    """ログファイルだけに残す、OCR の認識結果。"""
+    return []
+
+
+@pytest.fixture
+def identify(store, logs, readings):
     def run(ocr, songs, width=500, memory=store):
-        return SongIdentifier(FakeCutter(width), memory, ocr, songs, logs.append).identify(IMAGE)
+        return SongIdentifier(FakeCutter(width), memory, ocr, songs, logs.append, detail=readings.append).identify(IMAGE)
 
     return run
 
@@ -80,7 +86,7 @@ def remembered(store, width=500):
 
 @pytest.mark.parametrize("place", range(4))
 def test_one_readable_image_is_enough(identify, store, logs, place):
-    songs = musics("まったく別の題名", LONG)
+    songs = musics("まったく別のタイトル", LONG)
     answers = ["", "読めない", "Title: is OK.", ""]
     answers[place] = LONG if place < 2 else f"TitIe: {LONG} is 0"
     assert identify(FakeOcr(*answers), songs) == IdentifiedSong(LONG, songs[1])
@@ -88,12 +94,12 @@ def test_one_readable_image_is_enough(identify, store, logs, place):
     assert logs == []
 
 
-def test_different_titles_are_not_decided(identify, store, logs):
+def test_different_titles_are_not_decided(identify, store, logs, readings):
     ocr = FakeOcr("架空の歌", "架空の笛", "Title: 架空の歌 is OK.", "")
     assert identify(ocr, musics("架空の歌", "架空の笛"), 200) is None
     assert remembered(store, 200) is None
-    assert len(logs) == 1
-    assert all(repr(text) in logs[0] for text in ocr.answers)
+    assert len(logs) == len(readings) == 1
+    assert all(repr(text) in readings[0] for text in ocr.answers)
 
 
 def test_the_second_time_does_not_need_ocr(store, logs):
@@ -112,7 +118,7 @@ def test_a_dropped_letter_is_noticed_by_the_width(identify, store, logs):
     songs = musics("空", "空海")
     assert identify(FakeOcr("空", "", "Title: 空 is OK.", ""), songs, 110) is None
     assert remembered(store, 110) is None
-    assert "読み落とし" in logs[0]
+    assert "認識漏れ" in logs[0]
     # 読み落とした読みは数えないので、ほかの読みで決まる
     assert identify(FakeOcr("空", "空海", "", ""), songs, 110) == IdentifiedSong("空海", songs[1])
 
@@ -135,11 +141,11 @@ def test_a_near_title_is_not_remembered(identify, store):
     assert remembered(store) == LONG
 
 
-def test_unreadable_titles_are_not_decided(identify, store, logs):
+def test_unreadable_titles_are_not_decided(identify, store, logs, readings):
     # 挟んだ英字が見つからない読みは、曲名と同じでも使わない
     assert identify(FakeOcr("", "読めない", LONG, f"Title: {LONG}"), musics(LONG)) is None
     assert remembered(store) is None
-    assert "読めない" in logs[0]
+    assert "特定失敗" in logs[0] and "読めない" in readings[0] and "読めない" not in logs[0]
 
 
 def test_a_remembered_title_that_left_the_list_is_read_again(identify, store):
@@ -155,20 +161,20 @@ def test_songs_with_the_same_title(identify):
     ocr = FakeOcr(LONG, "", "", "")
     assert identify(ocr, songs) == IdentifiedSong(LONG, None)
     assert identify(ocr, songs) == IdentifiedSong(LONG, None)
-    assert ocr.count == 4  # 2 回目は覚えた画像で決まる
+    assert ocr.count == 4  # 2 回目は学習した画像で決まる
 
 
 def test_an_image_without_a_title(store, logs):
     ocr = FakeOcr()
     assert SongIdentifier(ResultTitleCutter(), store, ocr, musics(LONG), logs.append).identify(IMAGE) is None
     assert ocr.count == 0
-    assert "見つからない" in logs[0]
+    assert "検出に失敗" in logs[0]
 
 
-def test_ocr_failure(identify, store, logs):
+def test_ocr_failure(identify, store, logs, readings):
     assert identify(FakeOcr(LONG, OSError("boom"), "", ""), musics(LONG)) is None
     assert remembered(store) is None
-    assert "boom" in logs[0] and LONG in logs[0]
+    assert "boom" in logs[0] and LONG in readings[0]
 
 
 def test_memory_failure_does_not_lose_the_title(identify, logs):
@@ -186,7 +192,7 @@ def test_database_failure_does_not_lose_the_title(identify, store, logs):
 
 
 def test_a_taught_title_is_learned_on_the_other_screen(store, logs):
-    # 始まりの画面の字は、リザルトの字と少し大きさが違い、同じ形とは判定されない
+    # プレイ開始画面の字は、リザルトの字と少し大きさが違い、同じ形とは判定されない
     songs = musics("架空")
     result = SongIdentifier(FakeCutter(100), store, FakeOcr(), songs, logs.append)
     intro = SongIdentifier(FakeCutter(105), store, FakeOcr(), songs, logs.append)
@@ -195,7 +201,7 @@ def test_a_taught_title_is_learned_on_the_other_screen(store, logs):
     logs.clear()
     intro.learn(IMAGE, result.identify(IMAGE))
     intro.learn(IMAGE, result.identify(IMAGE))
-    assert logs == ["字の形を覚えた: 架空"]
+    assert logs == ["文字を学習: 架空"]
     assert intro.identify(IMAGE) == IdentifiedSong("架空", songs[0])
 
 

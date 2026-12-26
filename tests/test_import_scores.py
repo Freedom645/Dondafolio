@@ -163,8 +163,8 @@ def test_unplayed_rows_are_ignored_and_blanks_stay_unknown(importing):
 
 def test_only_unplayed_rows_are_refused(importing):
     row = f"{FLUTE}\t\t3\t0\t\t\t\t\t\t-1\t通常"
-    assert "1 つも無い" in importing.refused(HEADER, row, options=["--skip-unknown"])
-    assert "1 つも無い" in importing.refused(HEADER)
+    assert "インポートできる行がありません" in importing.refused(HEADER, row, options=["--skip-unknown"])
+    assert "インポートできる行がありません" in importing.refused(HEADER)
     assert not importing.out.exists()
 
 
@@ -237,7 +237,7 @@ def test_wrong_values_are_refused_with_the_place(importing, row, column):
 
 @pytest.mark.parametrize("column", ["title", "course", "score", "crown"])
 def test_required_columns(importing, column):
-    assert f"1 行目: 列 {column} が無い" in importing.refused(HEADER.replace(column, "x", 1), DRUM_ROW)
+    assert f"1 行目: 列 {column} がありません" in importing.refused(HEADER.replace(column, "x", 1), DRUM_ROW)
 
 
 def test_unreadable_files(importing, tmp_path):
@@ -246,17 +246,17 @@ def test_unreadable_files(importing, tmp_path):
     assert main(["import-scores", str(importing.out), str(tmp_path / "missing.tsv")]) == 2
     assert "missing.tsv" in importing.capsys.readouterr().err
     importing.songs.write_text("title\n", encoding="utf-8")
-    assert "曲リストを使えない" in importing.refused(HEADER, DRUM_ROW)
+    assert "使用できない楽曲リストです" in importing.refused(HEADER, DRUM_ROW)
     assert not importing.out.exists()
 
 
 def test_an_unusable_database(importing):
     importing.out.write_text("フォルダではない", encoding="utf-8")
-    assert "SQLite" in importing.refused(HEADER, DRUM_ROW)
+    assert "データベースにインポートできません" in importing.refused(HEADER, DRUM_ROW)
     importing.out.unlink()
     importing.out.mkdir()
     (importing.out / DATABASE).write_text("SQLite ではない" * 100, encoding="utf-8")
-    assert "SQLite" in importing.refused(HEADER, DRUM_ROW)
+    assert "データベースにインポートできません" in importing.refused(HEADER, DRUM_ROW)
 
 
 @pytest.mark.parametrize("when", ["best WHEN NEW.course=2", "best_import WHEN NEW.score_type='真打'"])

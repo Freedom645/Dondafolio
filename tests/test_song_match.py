@@ -32,7 +32,7 @@ def test_different_titles_with_the_same_form():
     "そうとぶ架空のくじう",  # 10 字のうち 2 字。近さはちょうど 0.8
 ])
 def test_small_misreading_of_a_long_title(text):
-    songs = musics("まったく別の題名", "そらとぶ架空のくじら")
+    songs = musics("まったく別のタイトル", "そらとぶ架空のくじら")
     assert match_song(text, songs) == SongMatch("そらとぶ架空のくじら", False, songs[1])
 
 
@@ -52,7 +52,7 @@ def test_lead_of_exactly_the_minimum_is_enough():
     ("そらとぶ架空のくじう", ["そらとぶ架空のくじら", "そらとぶ架空のくじか"]),
     ("ABの歌曲葉", ["ＡＢの歌曲集", "ABの歌曲集"]),  # そろえると同じ曲名が 2 種類
     ("そうとふ架空のくじう", ["そらとぶ架空のくじら"]),  # 3 字違い
-    ("まったく別の題名", ["そらとぶ架空のくじら"]),
+    ("まったく別のタイトル", ["そらとぶ架空のくじら"]),
     ("", ["そらとぶ架空のくじら"]),
     (" \u3000\n", ["そらとぶ架空のくじら"]),
     ("そらとぶ架空のくじら", []),

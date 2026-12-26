@@ -1,4 +1,4 @@
-"""窓に何を出し、いつどのボタンを押せるかを決める。tkinter には触れない。"""
+"""ウィンドウに何を出し、いつどのボタンを押せるかを決める。tkinter には触れない。"""
 from __future__ import annotations
 
 import sqlite3
@@ -29,23 +29,23 @@ from .records import Records, read_records
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
-CLOSING = "停止しています。片付けが終わると窓を閉じます"
+CLOSING = "終了処理中…（完了後に閉じます）"
 
 
 class SongChoice(StrEnum):
-    NONE = "使わない"
-    BUNDLED = "同梱"
-    FILE = "ファイルを選ぶ"
+    NONE = "使用しない"
+    BUNDLED = "標準"
+    FILE = "ファイルを指定"
 
 
 @dataclass(frozen=True)
 class Form:
-    """窓の各欄の値。"""
+    """ウィンドウの各欄の値。"""
 
     folder: str = ""
     title: str = ""
     record: bool = False
-    templates: str = ""  # 空なら見本を使わない
+    templates: str = ""  # 空なら認識用データを使わない
     song_choice: SongChoice = SongChoice.NONE
     songs: str = ""  # song_choice が FILE のときだけ使う
 
@@ -53,15 +53,15 @@ class Form:
         """始めるのに足りないもの。"""
         missing = []
         if not self.folder.strip():
-            missing.append("出力先のフォルダ")
+            missing.append("保存先フォルダ")
         if not self.title.strip():
-            missing.append("窓の題名")
+            missing.append("ウィンドウタイトル")
         if self.record and self.song_choice == SongChoice.FILE and not self.songs.strip():
-            missing.append("曲リストのファイル")
+            missing.append("楽曲リストのファイル")
         return missing
 
     def settings(self) -> WatchSettings:
-        """足りないものが無いときに呼ぶ。記録しないなら、見本と曲リストは欄に残っていても使わない。"""
+        """足りないものが無いときに呼ぶ。記録しないなら、認識用データと楽曲リストは欄に残っていても使わない。"""
         if not self.record:
             return WatchSettings(Path(self.folder), self.title)
         songs = {SongChoice.NONE: None, SongChoice.BUNDLED: BUNDLED_SONGS, SongChoice.FILE: Path(self.songs)}
@@ -75,13 +75,13 @@ class Controls:
 
     start: bool
     stop: bool
-    settings: bool  # 出力先、窓の題名、記録するか
-    record_settings: bool  # 見本と、曲リストの選び方
+    settings: bool  # 保存先、ウィンドウタイトル、記録するか
+    record_settings: bool  # 認識用データと、楽曲リストの選び方
     song_file: bool
 
 
 class Actions(Protocol):
-    """利用者がしたことを、窓から知らせる先。"""
+    """利用者がしたことを、ウィンドウから知らせる先。"""
 
     def start(self) -> None: ...
 
@@ -92,18 +92,18 @@ class Actions(Protocol):
     def refresh_titles(self) -> None: ...
 
     def form_changed(self) -> None:
-        """記録するかか、曲リストの選び方が変わった。"""
+        """記録するかか、楽曲リストの選び方が変わった。"""
         ...
 
     def folder_changed(self) -> None:
-        """出力先のフォルダが変わった。同じ値のままで呼んでもよい。"""
+        """保存先フォルダが変わった。同じ値のままで呼んでもよい。"""
         ...
 
     def reload_records(self) -> None: ...
 
 
 class Window(Protocol):
-    """窓。すべて GUI のスレッドで呼ぶ。"""
+    """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
 
     def connect(self, actions: Actions) -> None: ...
 
@@ -118,7 +118,7 @@ class Window(Protocol):
     def show_state(self, text: str) -> None: ...
 
     def show_titles(self, titles: list[str]) -> None:
-        """選べる題名を入れ替える。入っている題名は変えない。"""
+        """選べるタイトルを入れ替える。入っているタイトルは変えない。"""
         ...
 
     def update_log(self, removed: int, added: list[str]) -> None:
@@ -132,7 +132,7 @@ class Window(Protocol):
     def call_later(self, milliseconds: int, callback: Callable[[], None]) -> None: ...
 
     def run(self) -> None:
-        """窓が閉じるまで戻らない。"""
+        """ウィンドウが閉じるまで戻らない。"""
         ...
 
     def close(self) -> None:
@@ -146,12 +146,12 @@ class Presenter:
     def __init__(
         self, window: Window, monitor: Monitor, titles: Callable[[], list[str]], clock: Callable[[], datetime]
     ) -> None:
-        """titles は見えている窓の題名を返す。取れなければ OSError。"""
+        """titles は見えているウィンドウタイトルを返す。取れなければ OSError。"""
         self._window = window
         self._monitor = monitor
         self._titles = titles
         self._clock = clock
-        self._status = MonitorStatus.STOPPED  # 窓に出している様子。取り出した知らせに合わせて変える
+        self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
         self._with_title = False
         self._log_count = 0
         self._records_folder = ""  # 一覧に出しているフォルダ
@@ -173,13 +173,13 @@ class Presenter:
             return
         form = self._window.form()
         if missing := form.missing():
-            self._log(f"監視を始められない。足りないもの: {'、'.join(missing)}")
+            self._log(f"監視を開始できません。未設定: {'、'.join(missing)}")
             return
         settings = form.settings()
         try:
             started = self._monitor.start(settings)
         except RuntimeError as error:  # スレッドを作れない
-            self._log(f"監視を始められない: {error}")
+            self._log(f"監視を開始できません: {error}")
             return
         if started:
             self._with_title = settings.songs is not None
@@ -201,10 +201,10 @@ class Presenter:
         try:
             titles = list(dict.fromkeys(self._titles()))
         except OSError as error:
-            self._log(f"窓の一覧を取れない: {error}")
+            self._log(f"ウィンドウの一覧を取得できません: {error}")
             return
         self._window.show_titles(titles)
-        self._log(f"窓の一覧を読み直した: {len(titles)} 件")
+        self._log(f"ウィンドウの一覧を更新: {len(titles)} 件")
 
     def form_changed(self) -> None:
         self._window.show_controls(self._controls())
@@ -216,7 +216,7 @@ class Presenter:
     def reload_records(self) -> None:
         self._records_folder = folder = self._window.form().folder
         if not folder.strip():
-            note = "出力先のフォルダを入れると、そこに残っている記録が出る"
+            note = "保存先フォルダを指定すると表示されます"
             self._window.show_records(Records(), note, note)
             return
         try:
@@ -225,23 +225,23 @@ class Presenter:
             failure = (folder, getattr(error, "strerror", None) or str(error))
             if failure != self._records_failure:
                 self._records_failure = failure
-                self._log(f"自己ベストとプレイ履歴を読めない: {failure[1]}")
-            note = "記録を読めない。理由は「ログ」のタブに出る"
+                self._log(f"記録の読み込みに失敗: {failure[1]}")
+            note = "記録の読み込みに失敗（詳細は「ログ」タブ）"
             self._window.show_records(Records(), note, note)
             return
         self._records_failure = None
         bests, plays = len(records.bests), len(records.plays)
-        limit = f"新しい順に {PLAY_LIMIT} 件まで出る"
+        limit = f"新しい順に {PLAY_LIMIT} 件まで表示"
         self._window.show_records(
             records,
-            f"{bests} 件。ゲームの自己ベストとは違うことがある" if bests else "自己ベストの記録が無い",
-            f"{plays} 件。{limit}" if plays else f"プレイ履歴の記録が無い。{limit}",
+            f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
+            f"{plays} 件。{limit}" if plays else f"プレイ履歴なし。{limit}",
         )
 
     def _poll(self) -> None:
         try:
             self._take_events()
-        finally:  # 途中で失敗しても、窓を閉じられなくならないように続ける
+        finally:  # 途中で失敗しても、ウィンドウを閉じられなくならないように続ける
             if not self._closed:
                 self._window.call_later(POLL_MS, self._poll)
 
@@ -272,7 +272,7 @@ class Presenter:
                 self._log(text)
             case Failed(reason):
                 starting = self._status == MonitorStatus.STARTING
-                self._log(f"{'監視を始められない' if starting else '監視が止まった'}: {reason}")
+                self._log(f"{'監視を開始できません' if starting else '監視が停止'}: {reason}")
 
     def _refresh(self) -> None:
         self._window.show_status(CLOSING if self._closing else self._status)

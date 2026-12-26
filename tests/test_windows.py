@@ -1,4 +1,4 @@
-"""窓を題名で探すことと、中身の範囲の計算。"""
+"""ウィンドウをタイトルで探すことと、中身の範囲の計算。"""
 import sys
 
 import pytest
@@ -17,9 +17,9 @@ class FakeWindows:
 @pytest.mark.parametrize(("frame", "client", "size", "expected"), [
     # 枠の無い全画面
     (Rect(0, 0, 1920, 1080), Rect(0, 0, 1920, 1080), (1920, 1080), Rect(0, 0, 1920, 1080)),
-    # 枠と題名の帯
+    # 枠とタイトルの帯
     (Rect(100, 50, 1382, 802), Rect(101, 81, 1381, 801), (1282, 752), Rect(1, 31, 1281, 751)),
-    # 左上にはみ出した窓や、左や上のモニタ
+    # 左上にはみ出したウィンドウや、左や上のモニタ
     (Rect(-500, -40, 782, 712), Rect(-499, -9, 781, 711), (1282, 752), Rect(1, 31, 1281, 751)),
 ])
 def test_content_area(frame, client, size, expected):
@@ -35,13 +35,13 @@ def test_content_area_is_none_when_empty_or_outside(client):
 
 
 def test_find_needs_the_exact_title():
-    assert find_window(FakeWindows("架空の窓 2", "架空の窓", "架空"), "架空の窓") == Window(2, "架空の窓")
-    assert find_window(FakeWindows("架空の窓 2", " 架空の窓", "架空"), "架空の窓") is None
+    assert find_window(FakeWindows("架空のウィンドウ 2", "架空のウィンドウ", "架空"), "架空のウィンドウ") == Window(2, "架空のウィンドウ")
+    assert find_window(FakeWindows("架空のウィンドウ 2", " 架空のウィンドウ", "架空"), "架空のウィンドウ") is None
 
 
 def test_find_does_not_choose_from_many():
     with pytest.raises(OSError, match="2 個"):
-        find_window(FakeWindows("架空の窓", "別の窓", "架空の窓"), "架空の窓")
+        find_window(FakeWindows("架空のウィンドウ", "別のウィンドウ", "架空のウィンドウ"), "架空のウィンドウ")
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")

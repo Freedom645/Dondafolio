@@ -67,26 +67,26 @@ class PlayListener(Protocol):
 
 
 class CaptureSource(Protocol):
-    """見つけた窓 1 つの取り込み元。取り込めなくなったら、どのメソッドも OSError を出してよい。"""
+    """見つけたウィンドウ 1 つの取り込み元。取り込めなくなったら、どのメソッドも OSError を出してよい。"""
 
     def latest(self) -> np.ndarray | None:
         """取り込んだままの BGR の最新の画像。前回から新しい画像が無ければ None。"""
         ...
 
     def is_closed(self) -> bool:
-        """窓が閉じたか。"""
+        """ウィンドウが閉じたか。"""
         ...
 
     def close(self) -> None:
-        """取り込みをやめて後始末する。窓が閉じた後や、OSError の後にも呼ばれる。"""
+        """取り込みをやめて後始末する。ウィンドウが閉じた後や、OSError の後にも呼ばれる。"""
         ...
 
 
 class WindowFinder(Protocol):
-    """ゲームの窓を探す。"""
+    """ゲームのウィンドウを探す。"""
 
     def find(self) -> CaptureSource | None:
-        """見つかれば取り込みを始めて返す。窓が無ければ None。取り込みを始められなければ OSError。"""
+        """見つかれば取り込みを始めて返す。ウィンドウが無ければ None。取り込みを始められなければ OSError。"""
         ...
 
 

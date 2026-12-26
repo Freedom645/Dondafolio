@@ -1,4 +1,4 @@
-"""画面の状態。語は docs/file-output.md の `state.txt` のとおり。"""
+"""ゲームの状態。語は docs/file-output.md の `state.txt` のとおり。"""
 from enum import StrEnum
 
 # 切り替わりの途中で一瞬だけ見える別の画面を拾わないために、続けて同じ判定になるのを待つ回数
@@ -9,11 +9,11 @@ class ScreenState(StrEnum):
     SELECT = "選曲画面"
     PLAYING = "プレイ中"
     RESULT = "プレイ終了"
-    IDLE = "待機"  # ゲームの窓が無い。画像からは判定しない
+    IDLE = "待機"  # ゲームのウィンドウが無い。画像からは判定しない
 
 
 class ScreenStateTracker:
-    """1 枚ごとの判定から、画面の状態を確定する。
+    """1 枚ごとの判定から、ゲームの状態を確定する。
 
     observe と window_missing は、確定した状態が変わったときだけ新しい状態を返し、ほかは None を返す。
     """
@@ -41,7 +41,7 @@ class ScreenStateTracker:
         return self._change_to(judged) if self._count >= self._confirm_count else None
 
     def window_missing(self) -> ScreenState | None:
-        """窓が無い、または閉じた。続くのを待たずに待機にする。"""
+        """ウィンドウが無い、または閉じた。続くのを待たずに待機にする。"""
         self.restart_count()
         return self._change_to(ScreenState.IDLE)
 

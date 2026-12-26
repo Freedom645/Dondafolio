@@ -1,4 +1,4 @@
-"""始まりの画面で曲を決めておく流れ。画像の代わりに文字列を渡す。"""
+"""プレイ開始画面で曲を決めておく流れ。画像の代わりに文字列を渡す。"""
 import pytest
 
 from dondafolio.application.play_start import ATTEMPTS, StartingSong
@@ -53,7 +53,7 @@ def test_trying_stops_after_the_last_attempt():
 def test_the_song_does_not_carry_over():
     world = World(DRUM, FLUTE).see(*[INTRO] * 5)
     assert world.song.start() == DRUM
-    assert world.song.start() is None  # 始まりの画面を見ていない
+    assert world.song.start() is None  # プレイ開始画面を見ていない
     assert world.see(*[INTRO] * 5, OTHER).song.start() is None  # 選曲に戻った
 
 
@@ -92,7 +92,7 @@ def test_nothing_is_learned_from_a_read_intro_or_an_unread_result(intro, result)
 def test_an_abandoned_intro_is_not_learned_as_the_next_song(between):
     world = World(None, None, result=FLUTE).see(*[INTRO] * 10)
     world.song.start()
-    world.see(*between).song.start()  # 次のプレイの始まりの画面は見ていない
+    world.see(*between).song.start()  # 次のプレイのプレイ開始画面は見ていない
     world.song.identify("リザルト")
     world = World(None, None, result=FLUTE).see(*[INTRO] * 10, OTHER)  # 始まる前に選曲へ戻った
     world.song.start()

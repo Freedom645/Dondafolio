@@ -148,7 +148,7 @@ class Store:
         """existing なら、すでにあるファイルを開くだけで、表を作りも直しもしない。無ければ OSError。"""
         self.path = path
         if existing and not os.path.isfile(path):
-            raise FileNotFoundError("ファイルが無い")
+            raise FileNotFoundError("ファイルがありません")
         parent = os.path.dirname(os.path.abspath(path))
         os.makedirs(parent, exist_ok=True)
         self.lock = threading.Lock()
@@ -158,7 +158,7 @@ class Store:
             if not existing:
                 self._prepare_tables()
             elif not self._columns("title_image"):
-                raise OSError("曲名を覚える表が無い。監視を --record で一度始めると作られる")
+                raise OSError("学習用のテーブルがありません。--record を付けて監視を一度開始してください")
         except BaseException:
             self.db.close()
             raise
@@ -230,7 +230,7 @@ class Store:
         return _best(row) if row else None
 
     def import_bests(self, songs, bests, score_types):
-        """曲リストの曲を登録し、取り込む自己ベストと、すでにあるものの良いほうを残す。
+        """楽曲リストの曲を登録し、取り込む自己ベストと、すでにあるものの良いほうを残す。
 
         `bests` は、`songs` の曲と `Best` の組の列。`Best.uid` は見ず、登録した曲の番号にする。
         `score_types` は済んだ印を付ける種類。1 つでも済んでいれば `AlreadyImportedError`。
@@ -242,7 +242,7 @@ class Store:
                     for row in self.db.execute("SELECT * FROM best_import ORDER BY score_type")
                     if row["score_type"] in score_types]
             if done:
-                raise AlreadyImportedError(f"もう取り込んだスコアの種類: {'、'.join(done)}")
+                raise AlreadyImportedError(f"インポート済みのスコアの種類: {'、'.join(done)}")
             uids = {(music.title, music.subtitle): music.uid for music in self._register_songs(songs)}
             merged = []
             for music, best in bests:
@@ -263,7 +263,7 @@ class Store:
             [(m.uid, m.id, m.title, m.subtitle, m.genre, *m.stars[:5]) for m in musics])
 
     def register_songs(self, songs):
-        """曲リストの曲を登録し、`uid` の付いた `Music` の列を、渡した順に返す。
+        """楽曲リストの曲を登録し、`uid` の付いた `Music` の列を、渡した順に返す。
 
         `songs` の `uid` は見ない。曲名と副題が同じ曲がすでにあれば、その `uid` を使う。
         リストで分からない値（★の 0、空の `id`、-1 の `genre`）では、既存の値を消さない。
@@ -323,7 +323,7 @@ class Store:
 
     # ---- 曲名の画像 ----
 
-    @_as_os_error("曲名の画像を覚えられない")
+    @_as_os_error("曲名を学習できません")
     def remember_title(self, title, mask):
         """曲名と `extract_title` のマスクの組を覚える。同じ形をその曲名で覚えていれば、足さずに False を返す。"""
         if not title:
@@ -335,7 +335,7 @@ class Store:
             self._put_title(title, mask)
             return True
 
-    @_as_os_error("曲名の画像を覚えられない")
+    @_as_os_error("曲名を学習できません")
     def teach_title(self, title, mask, *, overwrite=False):
         """利用者が決めた曲名でマスクを覚える。`(足したか, 同じ形で覚えていた別の曲名の列)` を返す。
 
@@ -359,7 +359,7 @@ class Store:
         self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
                         (title, width, height, np.packbits(mask > 0).tobytes()))
 
-    @_as_os_error("覚えた曲名の画像を読めない")
+    @_as_os_error("学習済みの曲名を読み込めません")
     def find_title(self, mask):
         """マスクと同じ形で覚えた曲名。無いか、違う曲名が 2 つ以上当てはまれば None。"""
         with self.lock:

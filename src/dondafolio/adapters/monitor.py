@@ -17,7 +17,7 @@ class MonitorStatus(StrEnum):
     STOPPED = "停止中"
     STARTING = "開始中"
     RUNNING = "監視中"
-    STOPPING = "停止しています"
+    STOPPING = "停止処理中"
 
 
 @dataclass(frozen=True)
@@ -29,7 +29,7 @@ class StatusChanged:
 
 @dataclass(frozen=True)
 class StateChanged:
-    """画面の状態が変わった。監視が始まったときの `待機` も届く。"""
+    """ゲームの状態が変わった。監視が始まったときの `待機` も届く。"""
 
     state: ScreenState
 
@@ -69,7 +69,7 @@ class Monitor:
     """監視の開始と停止を受け持つ。start・stop・take_events は GUI のスレッドから呼んでよく、どれも監視を待たない。
 
     終わりを知るには、take_events で `停止中` を受け取る。GUI のスレッドで監視のスレッドを join しない。
-    監視のスレッドが窓の題名を調べる間、Windows が GUI の窓へ問い合わせることがあり、
+    監視のスレッドがウィンドウタイトルを調べる間、Windows が GUI のウィンドウへ問い合わせることがあり、
     GUI が join で待っていると答えられず、互いに待って止まるおそれがある。
 
     監視のスレッドは daemon ではないので、stop を呼ばないとアプリが終わらない。
@@ -130,12 +130,12 @@ class Monitor:
 
     def _run(self, settings: WatchSettings, stop: threading.Event) -> None:
         try:
-            # 窓を探すもの、取り込み元、OCR、SQLite は、すべて watch の中で作られて片付けられる
+            # ウィンドウを探すもの、取り込み元、OCR、SQLite は、すべて watch の中で作られて片付けられる
             watch(settings, self._desktop, stop.wait, self._clock, self, self._open_ocr, stop.is_set)
         except (InputError, OSError) as error:
             self._add(Failed(str(error) or type(error).__name__))
         except BaseException as error:  # 何が起きても、黙って消えずに理由を届ける
-            self._add(Failed(f"予期しない失敗で監視が止まった: {type(error).__name__}: {error}"))
+            self._add(Failed(f"予期しないエラーで停止: {type(error).__name__}: {error}"))
         finally:
             with self._lock:
                 self._change_status(MonitorStatus.STOPPED)

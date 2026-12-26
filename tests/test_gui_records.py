@@ -1,4 +1,4 @@
-"""自己ベストとプレイ履歴の一覧を、偽の窓と本物の SQLite で確かめる。"""
+"""自己ベストとプレイ履歴の一覧を、偽のウィンドウと本物の SQLite で確かめる。"""
 import sqlite3
 from contextlib import closing
 from dataclasses import replace
@@ -54,7 +54,7 @@ def test_columns_and_order(tmp_path):
     judge = ("208", "59", "13", "1467", "63")
     assert BEST_COLUMNS == (
         "曲名", "副題", "難易度", "★", "スコアの種類", "スコア", "王冠", "良", "可", "不可", "最大コンボ", "連打",
-        "記録した回数")
+        "記録回数")
     assert window.records.bests == [
         ("架空の曲", "架空の副題", *chart, "真打", "876540", "フルコンボ", *judge, "2"),
         ("架空の曲", "架空の副題", *chart, "通常", "1000", "未クリア", *judge, "1"),
@@ -115,8 +115,8 @@ def test_looking_creates_nothing(tmp_path):
     for folder in (empty, tmp_path / "none" / "deep"):
         window = show(folder)
         assert window.records == Records()
-        assert window.notes[0] == "自己ベストの記録が無い"
-        assert window.notes[1].startswith("プレイ履歴の記録が無い")
+        assert window.notes[0] == "自己ベストなし"
+        assert window.notes[1].startswith("プレイ履歴なし")
         assert window.log == []
     assert list(tmp_path.rglob("*")) == [empty]
 
@@ -129,8 +129,8 @@ def test_a_broken_database_is_explained_once(tmp_path):
     window.actions.reload_records()
     window.actions.reload_records()
     [line] = window.log
-    assert line.startswith(f"{STAMP}自己ベストとプレイ履歴を読めない: ")
-    assert window.records == Records() and "読めない" in window.notes[0]
+    assert line.startswith(f"{STAMP}記録の読み込みに失敗: ")
+    assert window.records == Records() and "読み込みに失敗" in window.notes[0]
     monitor.events = [Logged("続き")]
     window.tick()
     assert window.log == [line, f"{STAMP}続き"]
@@ -152,7 +152,7 @@ def test_a_recorded_result_appears_by_itself(tmp_path, monitoring, templates):  
     window.actions.start()
     window.wait_until(lambda: window.records.plays)
     assert plays(window, "スコア", "自己ベスト更新") == [("876540", "○")]
-    assert bests(window, "スコア", "記録した回数") == [("876540", "1")]
+    assert bests(window, "スコア", "記録回数") == [("876540", "1")]
     window.actions.stop()
     window.wait_for("停止中")
     assert window.reads == 2  # 開いたときと、結果が残ったとき

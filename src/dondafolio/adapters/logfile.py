@@ -12,7 +12,7 @@ class DailyLog:
     """1 行 1 件で足す。前の行もファイルも消さない。"""
 
     def __init__(self, folder: Path, clock: Callable[[], datetime]) -> None:
-        """folder は出力先。clock はローカル時刻。"""
+        """folder は保存先。clock はローカル時刻。"""
         self._folder = folder / LOGS
         self._clock = clock
 
@@ -26,7 +26,7 @@ class DailyLog:
             size = file.tell()
             try:
                 if file.write(data) != len(data):
-                    raise OSError("途中までしか書けない")
+                    raise OSError("書き込みが途中で終了")
             except BaseException:
                 with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える
                     file.truncate(size)
@@ -47,7 +47,7 @@ def path_hider(names: Mapping[str, Path | None]) -> Callable[[str], str]:
                     # `live` のような短い名前は曲名や OCR の読みにもあるので、パスとして書かれた所だけにする
                     pattern = rf"(?<![\w/\\.-]){pattern}(?=[/\\])|(?<=: ){pattern}(?=: )|(?<='){pattern}(?=')"
                 found.setdefault(text, (re.compile(pattern), f"<{name}>"))
-    # 長いものから。見本が出力先の中にあるときなどに、途中までで置き換えないため
+    # 長いものから。認識用データが保存先の中にあるときなどに、途中までで置き換えないため
     ordered = [found[text] for text in sorted(found, key=len, reverse=True)]
 
     def hide(text: str) -> str:

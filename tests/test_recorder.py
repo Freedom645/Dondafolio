@@ -69,7 +69,7 @@ class Output:
 
 @pytest.fixture
 def output(tmp_path):
-    output = Output(tmp_path / "出力先")
+    output = Output(tmp_path / "保存先")
     yield output
     output.listener.close()
 
@@ -304,7 +304,7 @@ def test_the_others_are_written_when_one_fails(output, monkeypatch, broken):
     written = {name: (output.folder / name).exists() for name in OUTPUTS[:3]}
     written["dondafolio.sqlite3"] = bool(output.plays())
     assert written == {name: name != broken for name in OUTPUTS}
-    assert output.logs == [f"{broken} に書けない: わざと"]
+    assert output.logs == [f"{broken} の書き込みに失敗: わざと"]
     assert [s["status"] for s in output.sessions()] == ["done"]
 
 
@@ -314,7 +314,7 @@ def test_database_that_cannot_be_opened_is_tried_again(tmp_path):
     output = Output(tmp_path)
     output.play()
     assert output.stamps() == [STAMP] and (tmp_path / SHOT).exists()
-    assert output.logs and all("dondafolio.sqlite3 に書けない" in line for line in output.logs)
+    assert output.logs and all("dondafolio.sqlite3 の書き込みに失敗" in line for line in output.logs)
     database.rmdir()
     output.play(at=AT + timedelta(minutes=5))
     assert [play["stamp"] for play in output.plays()] == ["20260102-030905"]
@@ -394,7 +394,7 @@ def test_partly_written_row_is_undone(tmp_path, monkeypatch):
     def fail_halfway():
         with monkeypatch.context() as patch:
             patch.setattr(files_module, "open", HalfWriter, raising=False)
-            with pytest.raises(OSError, match="途中まで"):
+            with pytest.raises(OSError, match="書き込みが途中で終了"):
                 append_play(path, payload)
 
     fail_halfway()

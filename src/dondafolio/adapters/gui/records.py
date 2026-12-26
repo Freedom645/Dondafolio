@@ -1,4 +1,4 @@
-"""出力先のフォルダに残っている自己ベストとプレイ履歴を読み、表に出す文字にする。tkinter には触れない。"""
+"""保存先フォルダに残っている自己ベストとプレイ履歴を読み、表に出す文字にする。tkinter には触れない。"""
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
@@ -17,7 +17,7 @@ Row = tuple[str, ...]
 _JUDGE = (("良", "good"), ("可", "ok"), ("不可", "bad"), ("最大コンボ", "combo"), ("連打", "renda"))
 _CHART = (("難易度", "course_name"), ("★", "star"), ("スコアの種類", "score_type"))
 _SCORE = (("スコア", "score"), ("王冠", "crown_name"), *_JUDGE)
-_BEST = (("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE, ("記録した回数", "play_count"))
+_BEST = (("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE, ("記録回数", "play_count"))
 _PLAY = (
     ("日時", "played_at"), ("曲名", "title"), *_CHART, *_SCORE,
     ("自己ベスト更新", "new_best"), ("王冠更新", "new_crown"), ("サポート", "support"), ("オート", "auto"),
