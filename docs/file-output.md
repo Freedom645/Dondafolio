@@ -92,6 +92,15 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 曲を見分けるため、ゲームの画面から切り出した曲名の画像の形（白黒）も入る。**このファイルは公開しない。**
 
+## logs/
+
+`<YYYY-MM-DD>.log`。監視の間に起きたことを、1 行 1 件で足していく。行の頭は `YYYY-MM-DD HH:MM:SS`。
+うまくいかなかったときに人が読むためのもので、**形は変わることがある。** 外部ツールはほかのファイルを読む。
+
+日付が変わると新しいファイルになる。古いファイルは消さない。
+渡したファイルとフォルダのパスは書かず、`<出力先>` などに置き換える。曲名と窓の題名は入る。
+ログに書けない間に起きたことは残らない。
+
 ## scores.tsv
 
 `uid title subtitle course course_name star score good ok bad combo renda crown crown_name play_count
