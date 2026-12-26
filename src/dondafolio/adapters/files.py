@@ -1,4 +1,4 @@
-"""ファイル出力（`state.txt` / `result.json` / `plays.tsv` / `scores.tsv`）。
+"""ファイル出力（`state.txt` / `playing.json` / `result.json` / `plays.tsv` / `scores.tsv`）。
 
 仕様は `docs/file-output.md`。外部ツールがファイル監視で読む前提なので、
 **キー名・列名は変えない。** 足すときは末尾に足す。
@@ -75,6 +75,7 @@ class FileOutputs:
         self.state_txt = os.path.join(out_dir, "state.txt")
         self.result_json = os.path.join(out_dir, "result.json")
         self.plays_tsv = os.path.join(out_dir, "plays.tsv")
+        self.playing_json = os.path.join(out_dir, "playing.json")
         self.state_text = None
         self.write_state(STATE_IDLE)
 
@@ -94,6 +95,10 @@ class FileOutputs:
 
     def write_result_json(self, payload):
         write_atomic(self.result_json, json.dumps(payload, ensure_ascii=False, indent=2))
+
+    def write_playing_json(self, payload):
+        """外部ツールが `プレイ中` を見てすぐ読むので、`state.txt` より先に書く。"""
+        write_atomic(self.playing_json, json.dumps(payload, ensure_ascii=False, indent=2))
 
     def append_play(self, payload):
         append_play(self.plays_tsv, payload)

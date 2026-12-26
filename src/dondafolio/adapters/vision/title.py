@@ -46,8 +46,13 @@ def find_title_area(image: np.ndarray) -> TitleArea | None:
     リザルト画面かどうかは確かめない。字の穴や、字に挟まれた狭い所に背景の白が入ると、
     縁に囲まれているので字と区別できない。そのマスクは、白の入らない画面のマスクとは「違う」と判定される。
     """
-    x0, y0, x1, y1 = RESULT_TITLE
-    region = normalize(image)[y0 : y1 + 1, x0 : x1 + 1]
+    return find_letters(normalize(image), RESULT_TITLE)
+
+
+def find_letters(screen: np.ndarray, box: tuple[int, int, int, int]) -> TitleArea | None:
+    """screen の box（両端を含む）にある、黒い縁の付いた白い字。無ければ None。box の端につながる白は除く。"""
+    x0, y0, x1, y1 = box
+    region = screen[y0 : y1 + 1, x0 : x1 + 1]
     height, width = region.shape[:2]
     white = (region.min(axis=2) >= WHITE_MIN).astype(np.uint8)
     black = (region.max(axis=2) <= BLACK_MAX).astype(np.uint8)

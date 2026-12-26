@@ -34,9 +34,13 @@ class FakeOutput:
 
     def __init__(self):
         self.events = []
+        self.started = []
 
     def state_changed(self, state):
         self.events.append(("状態", str(state)))
+
+    def play_started(self, payload):
+        self.started.append(payload)
 
     def result_recorded(self, payload):
         self.events.append(("結果", json.loads(json.dumps(payload))))

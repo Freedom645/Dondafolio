@@ -1,0 +1,69 @@
+"""始まりの画面で曲を決めておく流れ。画像の代わりに文字列を渡す。"""
+import pytest
+
+from dondafolio.application.play_start import ATTEMPTS, StartingSong
+from dondafolio.application.song_identifying import IdentifiedSong
+from dondafolio.domain.records import Music
+
+DRUM = IdentifiedSong("架空の太鼓", Music(1, "", "架空の太鼓"))
+FLUTE = IdentifiedSong("架空の笛", Music(2, "", "架空の笛"))
+INTRO, OTHER = "始まり", "選曲"
+
+
+class World:
+    def __init__(self, *intro, result=None):
+        self.intro, self.result = list(intro), result
+        self.logs, self.tried = [], 0
+        self.song = StartingSong(lambda image: image == INTRO, self._identify, lambda image: self.result, self.logs.append)
+
+    def _identify(self, image):
+        self.tried += 1
+        answer = self.intro.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def see(self, *images):
+        for image in images:
+            self.song.observe(image)
+        return self
+
+
+def test_the_song_is_decided_once_before_the_play_starts():
+    world = World(DRUM).see(OTHER, *[INTRO] * 20)
+    assert world.song.start() == DRUM
+    assert world.tried == 1
+
+
+@pytest.mark.parametrize("first", [None, RuntimeError("壊れた")])
+def test_a_later_image_is_tried_when_the_first_fails(first):
+    world = World(first, DRUM).see(*[INTRO] * ATTEMPTS[1])
+    assert world.song.start() == DRUM
+    assert len(world.logs) == (first is not None)
+
+
+def test_trying_stops_after_the_last_attempt():
+    world = World(None, None).see(*[INTRO] * 50)
+    assert world.song.start() is None
+    assert world.tried == len(ATTEMPTS)
+
+
+def test_the_song_does_not_carry_over():
+    world = World(DRUM, FLUTE).see(*[INTRO] * 5)
+    assert world.song.start() == DRUM
+    assert world.song.start() is None  # 始まりの画面を見ていない
+    assert world.see(*[INTRO] * 5, OTHER).song.start() is None  # 選曲に戻った
+
+
+@pytest.mark.parametrize(("intro", "result", "expected", "logs"), [
+    (DRUM, DRUM, DRUM, 0),
+    (None, DRUM, DRUM, 0),
+    (DRUM, None, DRUM, 1),
+    (DRUM, FLUTE, None, 1),  # どちらかが誤り。推測で選ばない
+    (None, None, None, 0),
+])
+def test_the_result_is_combined_with_the_intro(intro, result, expected, logs):
+    world = World(intro, intro, result=result).see(*[INTRO] * 10)
+    world.song.start()
+    assert world.song.identify("リザルト") == expected
+    assert len(world.logs) == logs

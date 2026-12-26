@@ -24,9 +24,13 @@ class ScreenWatcher:
         notify: Callable[[ScreenState], object],
         log: Callable[[str], object],
         observe_result: Callable[[np.ndarray], object] | None = None,
+        observe_select: Callable[[np.ndarray], object] | None = None,
     ) -> None:
-        """observe_result には、確定した状態もその 1 枚の判定も `プレイ終了` の画像を、notify の後に渡す。"""
-        self._observe_result = observe_result
+        """observe_result には、確定した状態もその 1 枚の判定も `プレイ終了` の画像を、notify の後に渡す。
+
+        observe_select には、同じように `選曲画面` の画像を渡す。
+        """
+        self._observers = {ScreenState.RESULT: observe_result, ScreenState.SELECT: observe_select}
         self._finder = finder
         self._reader = reader
         self._notify = notify
@@ -72,8 +76,9 @@ class ScreenWatcher:
             else:
                 self._logged.clear()
             self._notify_change(self._tracker.observe(judged))
-            if self._observe_result is not None and judged == self._tracker.state == ScreenState.RESULT:
-                self._observe_result(image)
+            observe = self._observers.get(judged) if judged == self._tracker.state else None
+            if observe is not None:
+                observe(image)
         return CAPTURE_INTERVAL
 
     def close(self) -> None:

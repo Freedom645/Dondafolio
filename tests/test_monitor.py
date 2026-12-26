@@ -11,6 +11,7 @@ from dondafolio.adapters.monitor import (
     Logged,
     Monitor,
     MonitorStatus,
+    PlayStarted,
     ResultRecorded,
     StateChanged,
     StatusChanged,
@@ -124,6 +125,16 @@ def test_one_play_sends_one_result(out, watched, screens, templates):  # noqa: F
     [result] = run.of(ResultRecorded)
     assert result.payload["score"] == FULL.score
     assert result.payload == json.loads((out / "result.json").read_text(encoding="utf-8"))
+
+
+def test_the_start_of_a_play_arrives_just_before_the_state(out, watched, screens):
+    run = watched(FakeDesktop(Source(*[screens["選曲"]] * 2, *[screens["演奏"]] * 2)))
+    run.monitor.start(WatchSettings(out, TITLE, record=True))
+    run.wait_for(StateChanged(ScreenState.PLAYING))
+    run.stop()
+    [started] = run.of(PlayStarted)
+    assert run.events[run.events.index(started) + 1] == StateChanged(ScreenState.PLAYING)
+    assert started.payload == json.loads((out / "playing.json").read_text(encoding="utf-8"))
 
 
 def test_a_result_saved_while_stopping_arrives_before_the_end(out, watched, screens):

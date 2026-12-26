@@ -46,9 +46,9 @@ _TAIL = re.compile(r"is[o0]k?[^\w]*$")
 
 @dataclass(frozen=True)
 class ResultTitle:
-    """リザルト画像の曲名。application の CutTitle を満たす。"""
+    """画面から切り出した曲名。application の CutTitle を満たす。"""
 
-    screen: np.ndarray  # 1920×1080
+    screen: np.ndarray  # 字の大きさが、1920×1080 のリザルト画面と同じ画像
     area: TitleArea
 
     @property

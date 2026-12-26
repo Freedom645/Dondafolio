@@ -232,6 +232,7 @@ LANE_COLORS = {"gray": (40, 40, 40), "red": (37, 23, 97), "purple": (58, 41, 67)
 SELECT_TITLE_BOX = (77, 56, 503, 102)
 COURSE_FRAME_BOXES = [(115, 406, 362, 885), (368, 406, 615, 885), (621, 406, 868, 885), (873, 406, 1120, 885)]
 SONG_FRAME_BOX = (420, 408, 1499, 711)  # 白いふちの外側
+INTRO_HINT_BOX = (844, 795, 1075, 826)
 PLAY_PANEL_BOX = (0, 290, 490, 530)
 PLAY_LINE_ROWS = {"top": (276, 287), "bottom": (528, 539)}
 SIDES = ("top", "bottom", "left", "right")
@@ -263,6 +264,35 @@ def song_list_screen(sides: tuple[str, ...] = SIDES, glow: tuple[int, int, int] 
     cv2.rectangle(image, (x0, y0), (x1, y1), (24, 78, 240), -1)
     cv2.rectangle(image, (x0 + 68, y0 + 14), (x1 - 70, y1 - 14), (222, 239, 248), -1)
     _draw_frame(image, SONG_FRAME_BOX, sides, (255, 255, 255))
+    return image
+
+
+def intro_screen(title: str, *, hint: bool = True, characters: bool = True) -> np.ndarray:
+    """曲の始まりの前に曲名を出す画面。曲名の字は、リザルト画面の 1.25 倍。
+
+    hint は、いつも同じ場所に出る「ゲームのヒント」の代わりの字。characters は、曲名の横に来る縁のある白い絵。
+    """
+    color = (60, 110, 235)
+    image = np.zeros((1080, 1920, 3), np.uint8)
+    cv2.rectangle(image, (0, 0), (1919, 1079), color, -1)
+    source = image.copy()
+    draw_title(source, title)
+    band = cv2.resize(source[36:110], None, fx=1.25, fy=1.25, interpolation=cv2.INTER_LINEAR)
+    filled = np.flatnonzero((band.min(axis=2) > 200).any(axis=0))
+    left = 960 - int(filled[0] + filled[-1]) // 2
+    visible = slice(max(0, -left), min(band.shape[1], 1920 - left))
+    image[396 : 396 + band.shape[0], left + visible.start : left + visible.stop] = band[:, visible]
+    if characters:
+        for x, y in ((1540, 430), (1590, 455), (345, 440)):
+            cv2.circle(image, (x, y), 14, (0, 0, 0), -1)
+            cv2.circle(image, (x, y), 9, (255, 255, 255), -1)
+    if hint:
+        x0, y0, x1, y1 = INTRO_HINT_BOX
+        letters = np.zeros(image.shape[:2], np.uint8)
+        for x in np.linspace(x0, x1 - 25, 7).astype(int):
+            letters[y0 : y1 + 1, x : x + 26] = glyph("C", 26, y1 - y0 + 1)
+        image[cv2.dilate(letters, np.ones((9, 9), np.uint8)) > 0] = (0, 0, 0)
+        image[letters > 0] = (255, 255, 255)
     return image
 
 

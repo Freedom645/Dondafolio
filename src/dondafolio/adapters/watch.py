@@ -11,6 +11,7 @@ from typing import Protocol
 
 import numpy as np
 
+from ..application.play_start import StartingSong
 from ..application.ports import TextReader, WindowFinder
 from ..application.recording import PlayRecorder
 from ..application.song_identifying import IdentifiedSong, SongIdentifier
@@ -18,9 +19,10 @@ from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
-from .recorder import DATABASE, ResultOutput, check_database
+from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .settings import WatchSettings, load_inputs
 from .store import Store
+from .vision.intro import IntroTitleCutter, is_intro
 from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
 from .vision.title_ocr import ResultTitleCutter
@@ -65,6 +67,10 @@ class WatchOutput(Protocol):
         """始めの `待機` と、その後に状態が変わるたびに呼ばれる。"""
         ...
 
+    def play_started(self, payload: dict) -> None:
+        """記録しているとき、`プレイ中` に変わる直前に呼ばれる。payload は `playing.json` と同じ形。"""
+        ...
+
     def result_recorded(self, payload: dict) -> None:
         """結果を 1 件残した後に呼ばれる。payload は `result.json` と同じ形の写しで、書き換えてもよい。"""
         ...
@@ -83,6 +89,10 @@ class ConsoleOutput:
 
     def state_changed(self, state: ScreenState) -> None:
         print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {state}", flush=True)
+
+    def play_started(self, payload: dict) -> None:
+        if payload["music"]["title"] is not None:
+            print(f"{payload['time']} 曲名 {payload['music']['title']}", flush=True)
 
     def result_recorded(self, payload: dict) -> None:
         print(result_line(payload, with_title=self._with_title), flush=True)
@@ -173,7 +183,7 @@ def watch(
 
     # 登録と逆の順に、どれかが失敗しても全部を行う
     with contextlib.ExitStack() as cleanup:
-        identify = None
+        song = None
         if songs is not None:
             try:
                 store = Store(folder / DATABASE)
@@ -183,21 +193,36 @@ def watch(
                 raise OSError(f"曲リストを SQLite に登録できない: {folder}: {error}") from error
             if songs.untitled_rows:
                 log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
-            identify = SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify
+            song = StartingSong(
+                is_intro,
+                SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}")).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify,
+                log,
+            )
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
         if templates is not None:
             if not templates:
                 log("見本が無いので、画像を撮り、スコアの種類・オート・サポートのほかは空のまま残す。見本の作り方は docs/watch.md")
-            results = NotifyingResultOutput(folder, files, output, identify)
+            results = NotifyingResultOutput(folder, files, output, song.identify if song else None)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))
             recorder = PlayRecorder(TemplateResultReader(templates), results, clock, log)
             cleanup.callback(clean_up, recorder.close)
 
+        def start_play() -> None:
+            payload = playing_payload(clock(), song.start() if song else None)
+            try:
+                files.write_playing_json(payload)
+            except OSError as error:
+                log(f"playing.json に書けない: {error.strerror or error}")
+            output.play_started(payload)
+
         def notify(state: ScreenState) -> None:
+            if recorder and state == ScreenState.PLAYING:
+                start_play()  # 外部ツールは `プレイ中` を見てから曲を読むので、state.txt より先に書く
             state_output.change(state)
             if state == ScreenState.IDLE:
                 log(f"題名が「{title}」の窓が無いので、現れるのを待つ")
@@ -209,7 +234,7 @@ def watch(
             state_output.retry()
 
         observe = recorder.observe_result if recorder else None
-        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe).run(should_stop, wait_and_retry)
+        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, song.observe if song else None).run(should_stop, wait_and_retry)
 
 
 def result_line(payload: dict, *, with_title: bool) -> str:
