@@ -9,6 +9,7 @@ from dondafolio.adapters.cli import main
 from dondafolio.adapters.files import write_scores
 from dondafolio.adapters.protocol import record_object
 from dondafolio.adapters.recorder import DATABASE
+from dondafolio.adapters.songs import load_songs
 from dondafolio.adapters.store import Store
 from dondafolio.domain.records import Best
 from tests.synthetic import playing_screen, result_screen, song_list_screen
@@ -87,7 +88,7 @@ def test_the_option_is_refused_when_the_file_has_score_type(importing):
 
 def test_the_output_of_write_scores(importing, tmp_path):
     with closing(Store(tmp_path / "other.sqlite3")) as other:
-        drum = other.register_songs(cli.load_songs(importing.songs).songs)[1]
+        drum = other.register_songs(load_songs(importing.songs).songs)[1]
         for kind in ("通常", "真打"):
             other.record(eligible(kind, uid=drum.uid))
         write_scores(importing.scores, other.bests())
@@ -127,7 +128,7 @@ def test_watch_compares_with_the_imported_best(importing, templates, score, expe
 ])
 def test_the_better_score_and_crown_are_kept_separately(importing, score, crown, expected):
     with importing.store() as store:
-        store.register_songs(cli.load_songs(importing.songs).songs)
+        store.register_songs(load_songs(importing.songs).songs)
         store.record(eligible(uid=2))
     row = f"{DRUM}\t架空の副題\t3\t{score}\t1\t\t3\t4\t5\t{crown}\t通常"
     assert importing.run(HEADER, row)[0] == 0
