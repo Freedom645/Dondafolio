@@ -1,6 +1,7 @@
 """コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/import-scores.md。"""
 import argparse
 import contextlib
+import re
 import sqlite3
 import sys
 import time
@@ -22,15 +23,17 @@ from ..application.accuracy import (
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
-from .recorder import DATABASE
+from ..domain.song_match import same_titles
+from .recorder import DATABASE, SHOTS
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
 from .settings import InputError, WatchSettings, check_settings, read_songs, read_templates
 from .songs import BUNDLED_SONGS
-from .store import AlreadyImportedError, Store
+from .store import AlreadyImportedError, Store, TitleTakenError
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, save_templates
+from .vision.title_ocr import ResultTitleCutter
 from .watch import ConsoleOutput, Desktop, WindowsDesktop, open_windows_ocr, watch
 
 
@@ -97,6 +100,16 @@ def _parser() -> argparse.ArgumentParser:
     scores.add_argument("--score-type", choices=SCORE_TYPES, help="ファイルに score_type の列が無いときの、スコアの種類")
     scores.add_argument("--skip-unknown", action="store_true", help="曲リストの曲に決まらない行を除いて取り込む")
     scores.set_defaults(run=_import_scores)
+    teach = commands.add_parser("teach-title", help="読めなかった曲名を、撮った画像から教える。次のプレイから効く")
+    teach.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    teach.add_argument("stamp", metavar="<stamp>", help="shots の画像の名前から .png を除いたもの")
+    teach.add_argument("title", metavar="<曲名>", help="曲リストにある曲名")
+    teach.add_argument(
+        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
+        help="watch で使う曲リスト。省くと同梱のものを使う",
+    )
+    teach.add_argument("--overwrite", action="store_true", help="同じ形を別の曲名で覚えていれば、置き換える")
+    teach.set_defaults(run=_teach_title)
     return parser
 
 
@@ -187,6 +200,41 @@ def _import_scores(args: argparse.Namespace) -> int:
         print(f"  {score_type}: {sum(best.score_type == score_type for _, best in matching.found)} 譜面")
     if unknown:
         print("\n".join(["次の行は除いた。", *unknown]))
+    return 0
+
+
+def _teach_title(args: argparse.Namespace) -> int:
+    # 決まった形だけを通すので、shots の外は指せない
+    if not re.fullmatch(r"[0-9]{8}-[0-9]{6}", args.stamp):
+        return _fail(f"stamp が 20260102-030405 の形ではない: {args.stamp}")
+    titles = same_titles(args.title, read_songs(args.songs).songs)
+    if not titles:
+        return _fail(f"曲リストに無い曲名: {args.title}")
+    if len(titles) > 1:
+        return _fail("書き方だけが違う曲名が 2 つ以上ある。曲リストのとおりに書く:", *(f"  {title}" for title in titles))
+    [title] = titles
+    shot = args.folder / SHOTS / f"{args.stamp}.png"
+    try:
+        cut = ResultTitleCutter().cut(read_image(shot))
+    except OSError as error:
+        return _fail(f"画像を読めない: {shot}: {error.strerror}")
+    except ValueError as error:
+        return _fail(f"画像を使えない: {shot}: {error}")
+    if cut is None:
+        return _fail(f"画像に曲名の字が見つからない: {shot}")
+    database = args.folder / DATABASE
+    try:
+        with contextlib.closing(Store(database, create=False)) as store:
+            changed = store.teach_title(title, cut.mask, overwrite=args.overwrite)
+    except TitleTakenError as error:
+        return _fail(f"この形は、もう別の曲名で覚えている: {error}", "置き換えるなら --overwrite を付ける")
+    except (OSError, sqlite3.Error) as error:
+        return _fail(f"SQLite に覚えられない: {database}: {error}")
+    if not changed:
+        print(f"もう覚えているので、何も変えない: {title}")
+        return 0
+    print(f"曲名を覚えた: {title}")
+    print("次のプレイから効く。過去の記録（plays.tsv・履歴・自己ベスト）は書き換えない")
     return 0
 
 

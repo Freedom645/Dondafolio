@@ -50,6 +50,15 @@ def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
     return SongMatch(title, bool(same), found[0] if len(found) == 1 else None)
 
 
+def same_titles(text: str, musics: Iterable[Music]) -> list[str]:
+    """利用者が書いた text と同じ曲名。書き方まで同じものがあればそれだけ、無ければ、そろえた形が同じものすべて。"""
+    titles = list(dict.fromkeys(music.title for music in musics))
+    if text in titles:
+        return [text]
+    form = normalize(text)
+    return [title for title in titles if form and normalize(title) == form]
+
+
 def match_names(
     names: Iterable[tuple[str, str | None]], musics: Iterable[Music]
 ) -> dict[tuple[str, str | None], Music]:

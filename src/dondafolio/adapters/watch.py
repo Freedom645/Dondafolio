@@ -29,6 +29,8 @@ from .vision.result_reader import TemplateResultReader
 from .vision.screen_reader import LayoutScreenReader
 from .vision.title_ocr import ResultTitleCutter
 
+TEACH_HINT = "。曲リストにある曲なら、撮った画像から teach-title で教えられる（docs/watch.md）"
+
 
 class Desktop(Protocol):
     """窓のある画面。使えなければ、どのメソッドも OSError。"""
@@ -265,7 +267,7 @@ def watch(
             song = StartingSong(
                 is_intro,
                 SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}")).identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, TEACH_HINT).identify,
                 log,
             )
         state_output = StateOutput(files, output)

@@ -25,12 +25,14 @@ class SongIdentifier:
     """覚えた曲名の画像で引き、引けなければ OCR で読む。musics は今の曲リスト。"""
 
     def __init__(self, cutter: TitleCutter, memory: TitleMemory, ocr: TextReader,
-                 musics: Iterable[Music], log: Callable[[str], object]) -> None:
+                 musics: Iterable[Music], log: Callable[[str], object], hint: str = "") -> None:
+        """hint は、曲名の字はあるのに曲が分からないとき、理由の後ろに付ける案内。"""
         self._cutter = cutter
         self._memory = memory
         self._ocr = ocr
         self._musics = list(musics)
         self._log = log
+        self._hint = hint
 
     def identify(self, image: np.ndarray) -> IdentifiedSong | None:
         """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
@@ -39,7 +41,8 @@ class SongIdentifier:
         """
         cut = self._cutter.cut(image)
         if cut is None:
-            return self._give_up("画面に曲名の字が見つからない", [])
+            self._log("曲が分からない: 画面に曲名の字が見つからない")
+            return None
         return self._recall(cut.mask) or self._read(cut)
 
     def _recall(self, mask: np.ndarray) -> IdentifiedSong | None:
@@ -90,7 +93,7 @@ class SongIdentifier:
             self._log(f"曲名は決まったが、画像を覚えられない: {error}")
 
     def _give_up(self, reason: str, texts: list[str]) -> None:
-        self._log(f"曲が分からない: {reason}（OCR の読み: {texts}）")
+        self._log(f"曲が分からない: {reason}（OCR の読み: {texts}）{self._hint}")
 
 
 def _letter_count(title: str) -> float:
