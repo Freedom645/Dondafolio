@@ -1,26 +1,26 @@
-"""切り出した桁を、利用者の PC で作った見本と比べて数字を読む。"""
+"""切り出した桁を、利用者の PC で作った認識用データと比べて数字を読む。"""
 import cv2
 import numpy as np
 
 from .layout import RESULT_DIGITS
 from .templates import Templates
 
-SIZE = 32  # 見本の一辺
+SIZE = 32  # 認識用データの一辺
 
 # しきい値は合成画像で決めた。実画像では未確認
-SIMILARITY_MIN = 0.87 # 一番近い見本との近さがこれ未満なら読めない
-MARGIN_MIN = 0.05  # 別の数字の見本との近さの差がこれ未満なら読めない
-DUPLICATE_MIN = 0.99  # 同じ数字の見本とこれ以上近ければ、見本に加えない
+SIMILARITY_MIN = 0.87 # 一番近い認識用データとの近さがこれ未満なら読めない
+MARGIN_MIN = 0.05  # 別の数字の認識用データとの近さの差がこれ未満なら読めない
+DUPLICATE_MIN = 0.99  # 同じ数字の認識用データとこれ以上近ければ、認識用データに加えない
 BLUR = 1.0  # 1px ほどの線のずれや太さの違いを許すためのぼかし
 
-# 字の大きさが違う項目は、見本を分ける
+# 字の大きさが違う項目は、認識用データを分ける
 _SETS = {name: "score" if name == "score" else "small" for name in RESULT_DIGITS}
 
 
 def learn_digits(templates: Templates, name: str, masks: list[np.ndarray] | None, value: int) -> bool:
-    """name の項目から split_digits で切り出した桁を、value の各桁の見本として templates に加える。
+    """name の項目から split_digits で切り出した桁を、value の各桁の認識用データとして templates に加える。
 
-    桁の数が value と合わなければ何も覚えず False を返す。すでに似た見本があって増えなくても True。
+    桁の数が value と合わなければ何も覚えず False を返す。すでに似た認識用データがあって増えなくても True。
     """
     if value < 0:
         raise ValueError(f"負の値は画面に出ない: {value}")
@@ -39,7 +39,7 @@ def learn_digits(templates: Templates, name: str, masks: list[np.ndarray] | None
 def read_digits(templates: Templates, name: str, masks: list[np.ndarray] | None) -> int | None:
     """name の項目から split_digits で切り出した桁の値。確かに読めたとき以外は None。"""
     samples = _samples(templates, name)
-    # 見本の無い数字は、別の数字に読み違えるおそれがある
+    # 認識用データの無い数字は、別の数字に読み違えるおそれがある
     if not masks or any(len(images) == 0 for images in samples):
         return None
     digits = [_read_digit(mask, samples) for mask in masks]
@@ -49,7 +49,7 @@ def read_digits(templates: Templates, name: str, masks: list[np.ndarray] | None)
 
 
 def missing_digits(templates: Templates, name: str) -> tuple[int, ...]:
-    """name の項目を読むのに足りない数字。見本の形が違えば ValueError。"""
+    """name の項目を読むのに足りない数字。認識用データの形が違えば ValueError。"""
     return tuple(digit for digit, images in enumerate(_samples(templates, name)) if len(images) == 0)
 
 
@@ -58,13 +58,13 @@ def _key(name: str, digit: int) -> str:
 
 
 def _samples(templates: Templates, name: str) -> list[np.ndarray]:
-    """0〜9 の順に並べた見本。無い数字は 0 枚の配列。"""
+    """0〜9 の順に並べた認識用データ。無い数字は 0 枚の配列。"""
     samples = []
     for digit in range(10):
         key = _key(name, digit)
         images = templates.get(key, np.empty((0, SIZE, SIZE), np.uint8))
         if images.dtype != np.uint8 or images.ndim != 3 or images.shape[1:] != (SIZE, SIZE):
-            raise ValueError(f"数字の見本の形が違う: {key} {images.dtype} {images.shape}")
+            raise ValueError(f"数字の認識用データの形が違う: {key} {images.dtype} {images.shape}")
         samples.append(images)
     return samples
 
@@ -90,7 +90,7 @@ def _fit(mask: np.ndarray) -> np.ndarray:
 
 
 def _similarity(image: np.ndarray, samples: np.ndarray) -> float:
-    """samples のうち一番近いものとの相関。同じ形なら 1、見本が無ければ -1。"""
+    """samples のうち一番近いものとの相関。同じ形なら 1、認識用データが無ければ -1。"""
     target = _feature(image)
     return max((float((target * _feature(sample)).sum()) for sample in samples), default=-1.0)
 

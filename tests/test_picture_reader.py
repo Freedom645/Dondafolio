@@ -217,7 +217,7 @@ def test_screen_without_course_text_is_not_learned():
     blank = screen()
     assert not learn_course(templates, blank, 2)
     assert templates == {}
-    # 黒い画素の無い見本がすでにあっても、どの画面とも一致しない
+    # 黒い画素の無い認識用データがすでにあっても、どの画面とも一致しない
     x0, y0, x1, y1 = COURSE_TEXT_BOX
     templates["course_text_2"] = blank[np.newaxis, y0 : y1 + 1, x0 : x1 + 1]
     assert read_course(templates, blank) is None
@@ -228,7 +228,7 @@ def test_old_samples_with_icons_give_the_same_results(templates, tmp_path):
     x0, y0, x1, y1 = COURSE_ICON_BOX
     old = dict(templates)
     for course in COURSES:
-        # 絵の見本は使わないので、番号と合わない絵でも結果は変わらない
+        # 絵の認識用データは使わないので、番号と合わない絵でも結果は変わらない
         old[f"course_icon_{course}"] = screen(course=4 - course)[np.newaxis, y0 : y1 + 1, x0 : x1 + 1]
     old["course_icon_0"] = np.zeros((1, 8, 8, 3), np.uint8)
     path = tmp_path / "templates.npz"

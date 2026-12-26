@@ -25,7 +25,7 @@ class World:
         self.samples = samples
         self.results = results or {}
         self.broken = broken or {}
-        self.rounds = []  # (覚えた画像の名前, 確かめた画像の名前)
+        self.rounds = []  # (学習した画像の名前, 確かめた画像の名前)
 
     def load(self, path):
         if path.name in self.broken:

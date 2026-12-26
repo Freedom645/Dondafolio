@@ -23,7 +23,7 @@ GAP_MAX = 80  # 縮めた後の、曲名の中で字の無い幅の上限。全�
 
 
 class IntroTitleCutter:
-    """application の TitleCutter を満たす。曲の始まりの画面でなければ None。"""
+    """application の TitleCutter を満たす。プレイ開始画面でなければ None。"""
 
     def cut(self, image: np.ndarray) -> ResultTitle | None:
         screen = normalize(image)

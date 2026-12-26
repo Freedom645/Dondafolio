@@ -1,4 +1,4 @@
-"""曲リスト。利用者が用意したものと、同梱のもの。形と出どころは `docs/song-list.md`。"""
+"""楽曲リスト。利用者が用意したものと、同梱のもの。形と出どころは `docs/song-list.md`。"""
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,7 +10,7 @@ BUNDLED_SONGS = Path(__file__).resolve().parents[1] / "data" / "songs.tsv"
 
 
 class SongListError(ValueError):
-    """曲リストの中身に誤りがある。"""
+    """楽曲リストの中身に誤りがある。"""
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class SongList:
 
 
 def load_songs(path: Path) -> SongList:
-    """曲リストを読む。曲の順番は、ファイルに初めて出た順。中身に誤りがあれば SongListError。"""
+    """楽曲リストを読む。曲の順番は、ファイルに初めて出た順。中身に誤りがあれば SongListError。"""
     stars: dict[tuple[str, str], list[int]] = {}
     seen = set()
     untitled = 0
@@ -45,7 +45,7 @@ def load_songs(path: Path) -> SongList:
                 raise SongListError(f"{where}: 列 star が、同じ譜面の前の行と食い違っている: {title}")
             song_stars[course] = star
     if not stars:
-        raise SongListError(f"{path.name}: 使える曲が 1 つも無い")
+        raise SongListError(f"{path.name}: 使用できる曲がありません")
     songs = [Music(UID_UNASSIGNED, "", title, subtitle, stars=tuple(s)) for (title, subtitle), s in stars.items()]
     return SongList(songs, untitled)
 

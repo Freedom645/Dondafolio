@@ -32,10 +32,10 @@ from .vision.title_ocr import ResultTitleCutter
 
 
 class Desktop(Protocol):
-    """窓のある画面。使えなければ、どのメソッドも OSError。"""
+    """ウィンドウのある画面。使えなければ、どのメソッドも OSError。"""
 
     def titles(self) -> list[str]:
-        """見えている窓の題名。"""
+        """見えているウィンドウタイトル。"""
         ...
 
     def finder(self, title: str) -> WindowFinder:
@@ -105,30 +105,30 @@ class ConsoleOutput:
 
 
 class LoggedOutput:
-    """output に知らせる前に、同じことを出力先の `logs/` にも残す。書けなくても監視を止めない。"""
+    """output に知らせる前に、同じことを保存先の `logs/` にも残す。書けなくても監視を止めない。"""
 
     def __init__(self, output: WatchOutput, settings: WatchSettings, clock: Callable[[], datetime]) -> None:
         self._output = output
         self._settings = settings
         self._file = DailyLog(settings.folder, clock)
         self._hide_paths = path_hider(
-            {"出力先": settings.folder, "見本": settings.templates, "曲リスト": settings.songs})
+            {"保存先": settings.folder, "認識用データ": settings.templates, "楽曲リスト": settings.songs})
         self._failing = False
 
     def started(self) -> None:
         settings = self._settings
         self._write("  ".join([
-            f"監視を始める: dondafolio {_version()}",
-            f"記録 {'する' if settings.record else 'しない'}",
-            f"見本 {'無し' if settings.templates is None else 'あり'}",
-            f"曲リスト {'無し' if settings.songs is None else 'あり'}",
+            f"監視開始: dondafolio {_version()}",
+            f"記録: {'オン' if settings.record else 'オフ'}",
+            f"認識用データ: {'なし' if settings.templates is None else 'あり'}",
+            f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
         ]))
 
     def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
         """ExitStack.push に渡す。例外は止めない。"""
         if error is not None and not isinstance(error, KeyboardInterrupt):  # KeyboardInterrupt は利用者が止めた
-            self._write(self._hide_paths(f"例外で止まった: {type(error).__name__}: {error}"))
-        self._write("監視を終える")
+            self._write(self._hide_paths(f"予期しないエラーで停止: {type(error).__name__}: {error}"))
+        self._write("監視終了")
 
     def state_changed(self, state: ScreenState) -> None:
         self._write(f"状態: {state}")
@@ -147,6 +147,10 @@ class LoggedOutput:
         self._write(self._hide_paths(text))
         self._output.log(text)
 
+    def detail(self, text: str) -> None:
+        """不具合を調べるときだけ要ること。ログファイルにだけ残す。"""
+        self._write(self._hide_paths(text))
+
     def _write(self, text: str) -> None:
         """書けない理由は、また書けるようになるまで 1 回だけ output に知らせる。書けなかった行は残らない。"""
         try:
@@ -154,7 +158,7 @@ class LoggedOutput:
         except Exception as error:  # 何が起きても、記録と監視は続ける
             if not self._failing:
                 self._failing = True
-                self._output.log(f"ログのファイルに書けない: {getattr(error, 'strerror', None) or error}")
+                self._output.log(f"ログファイルの書き込みに失敗: {getattr(error, 'strerror', None) or error}")
         else:
             self._failing = False
 
@@ -163,7 +167,7 @@ def _version() -> str:
     try:
         return importlib.metadata.version("dondafolio")
     except importlib.metadata.PackageNotFoundError:  # インストールせずに動かしている
-        return "（版は不明）"
+        return "（バージョン不明）"
 
 
 class StateOutput:
@@ -188,7 +192,7 @@ class StateOutput:
         try:
             self._files.write_state(self._state)
         except OSError as error:
-            failure = f"state.txt に書けない: {error.strerror or error}"
+            failure = f"state.txt の書き込みに失敗: {error.strerror or error}"
             if failure != self._failure:
                 self._output.log(failure)
             self._failure = failure
@@ -223,7 +227,7 @@ def watch(
     """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
     should_stop は、画面を 1 回見て wait を呼ぶたびに確かめる。
-    設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は曲リストがあるときだけ呼ぶ。
+    設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は楽曲リストがあるときだけ呼ぶ。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
@@ -232,12 +236,12 @@ def watch(
     try:
         files = FileOutputs(folder)
     except OSError as error:
-        raise OSError(f"出力先に書けない: {folder}: {error.strerror or error}") from error
+        raise OSError(f"保存先に書き込めません: {folder}: {error.strerror or error}") from error
     if templates is not None:
         try:
             check_database(folder)
         except (OSError, sqlite3.Error) as error:
-            raise OSError(f"SQLite を開けない: {folder}: {error}") from error
+            raise OSError(f"データベースを開けません: {folder}: {error}") from error
 
     output = logged = LoggedOutput(output, settings, clock)
     log = output.log
@@ -247,7 +251,7 @@ def watch(
         try:
             step()
         except Exception as error:
-            log(f"片付けの一部に失敗: {type(error).__name__}: {error}")
+            log(f"終了処理の一部に失敗: {type(error).__name__}: {error}")
 
     # 登録と逆の順に、どれかが失敗しても全部を行う
     with contextlib.ExitStack() as cleanup:
@@ -260,15 +264,16 @@ def watch(
                 cleanup.callback(clean_up, store.close)
                 musics = store.register_songs(songs.songs)
             except (OSError, sqlite3.Error) as error:
-                raise OSError(f"曲リストを SQLite に登録できない: {folder}: {error}") from error
+                raise OSError(f"楽曲リストをデータベースに登録できません: {folder}: {error}") from error
             if songs.untitled_rows:
-                log(f"曲リストに title が空の行があり、使わなかった: {songs.untitled_rows} 行")
+                log(f"楽曲リストの title が空の行をスキップ: {songs.untitled_rows} 行")
             hint = f"。{teaching_hint(folder, settings.songs)}"
-            intro = SongIdentifier(IntroTitleCutter(), store, ocr, musics, lambda text: log(f"曲の始まりの画面: {text}"))
+            intro = SongIdentifier(
+                IntroTitleCutter(), store, ocr, musics, lambda text: log(f"プレイ開始画面: {text}"), detail=logged.detail)
             song = StartingSong(
                 is_intro,
                 intro.identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail).identify,
                 intro.learn,
                 log,
             )
@@ -277,7 +282,7 @@ def watch(
         recorder = None
         if templates is not None:
             if not templates:
-                log("見本が無いので、画像を撮り、スコアの種類・オート・サポートのほかは空のまま残す。見本の作り方は docs/watch.md")
+                log("認識用データなし: 画像とスコアの種類・オート・サポートだけを記録（作成方法は docs/watch.md）")
             results = NotifyingResultOutput(folder, files, output, song.identify if song else None)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
@@ -290,7 +295,7 @@ def watch(
             try:
                 files.write_playing_json(payload)
             except OSError as error:
-                log(f"playing.json に書けない: {error.strerror or error}")
+                log(f"playing.json の書き込みに失敗: {error.strerror or error}")
             output.play_started(payload)
 
         def notify(state: ScreenState) -> None:
@@ -298,7 +303,7 @@ def watch(
                 start_play()  # 外部ツールは `プレイ中` を見てから曲を読むので、state.txt より先に書く
             state_output.change(state)
             if state == ScreenState.IDLE:
-                log(f"題名が「{title}」の窓が無いので、現れるのを待つ")
+                log(f"ゲームの起動待ち: ウィンドウ「{title}」が見つかりません")
             if recorder:
                 recorder.change_state(state)
 
@@ -325,7 +330,7 @@ def result_line(payload: dict, *, with_title: bool) -> str:
         "難易度": payload["course_name"],
         "スコアの種類": payload["score_type"],
     }
-    cells = [f"{name} {'読めない' if value is None else value}" for name, value in values.items()]
+    cells = [f"{name} {'不明' if value is None else value}" for name, value in values.items()]
     # 偽のときと、分からないか判定していないときは出さない
     marks = {"オート": "auto", "サポート": "support", "自己ベスト更新": "new_best", "王冠更新": "new_crown"}
     cells += [name for name, key in marks.items() if payload[key]]

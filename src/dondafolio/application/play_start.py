@@ -25,10 +25,10 @@ class StartingSong:
         self._identify_result = identify_result
         self._learn_intro = learn_intro
         self._log = log
-        self._seen = 0  # 曲の始まりの画面を続けて見た枚数
+        self._seen = 0  # プレイ開始画面を続けて見た枚数
         self._next: IdentifiedSong | None = None
         self._playing: IdentifiedSong | None = None
-        # 曲を決められなかった始まりの画面。リザルトで決まったら、字の形を覚えるのに使う
+        # 曲を決められなかったプレイ開始画面。リザルトで決まったら、字の形を覚えるのに使う
         self._unread: np.ndarray | None = None
         self._playing_unread: np.ndarray | None = None
 
@@ -42,27 +42,27 @@ class StartingSong:
             try:
                 self._next = self._identify_intro(image)
             except Exception as error:  # 何が起きても、記録と監視は続ける
-                self._log(f"曲を決められない: {type(error).__name__}: {error}")
+                self._log(f"楽曲名の判定でエラー: {type(error).__name__}: {error}")
             else:
                 self._unread = image if self._next is None else None
 
     def start(self) -> IdentifiedSong | None:
-        """プレイが始まった。始まりの画面で決まった曲を返す。前のプレイの曲は忘れる。"""
+        """プレイが始まった。プレイ開始画面で決まった曲を返す。前のプレイの曲は忘れる。"""
         self._playing, self._next, self._seen = self._next, None, 0
         self._playing_unread, self._unread = self._unread, None
         return self._playing
 
     def identify(self, image: np.ndarray) -> IdentifiedSong | None:
-        """リザルト画像から曲を決める。読めなければ始まりの画面の曲を使い、曲名が食い違えば決めない。"""
+        """リザルト画像から曲を決める。読めなければプレイ開始画面の曲を使い、曲名が食い違えば決めない。"""
         result, playing = self._identify_result(image), self._playing
         if result is not None and self._playing_unread is not None:
             self._learn_intro(self._playing_unread, result)
             self._playing_unread = None
         if result is None or playing is None:
             if playing is not None:
-                self._log(f"曲の始まりの画面で決まった曲名を使う: {playing.title}")
+                self._log(f"プレイ開始画面の楽曲名を使用: {playing.title}")
             return result or playing
         if result.title != playing.title:
-            self._log(f"曲が分からない: 始まりの画面では「{playing.title}」、リザルトでは「{result.title}」")
+            self._log(f"楽曲名不明: プレイ開始画面「{playing.title}」とリザルト「{result.title}」が不一致")
             return None
         return result

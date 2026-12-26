@@ -41,6 +41,6 @@ def wait_for(operation, started, timeout: float):
     while operation.status == started:
         if time.monotonic() > deadline:
             operation.cancel()
-            raise OSError("Windows の処理が時間内に終わらない")
+            raise OSError("Windows の処理がタイムアウト")
         time.sleep(0.001)
     return operation.get_results()

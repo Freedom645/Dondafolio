@@ -134,7 +134,7 @@ def test_songs_with_the_same_title_leave_only_the_title(out, songs, templates, p
     assert run.songs() == [(None, DRUM, None)]
 
 
-@pytest.mark.parametrize("answer", ["リストに無い曲の題名", OSError("わざと"), RuntimeError("わざと")])
+@pytest.mark.parametrize("answer", ["リストに無い曲のタイトル", OSError("わざと"), RuntimeError("わざと")])
 def test_only_the_title_is_empty_when_the_song_is_unknown(out, songs, templates, play, result, capsys, answer):
     run = SongRecording(out, [*play, *play], songs, FakeOcr(answer), "--templates", templates).run()
     assert run.code == 0
@@ -145,9 +145,16 @@ def test_only_the_title_is_empty_when_the_song_is_unknown(out, songs, templates,
     assert run.shots() == list(run.answers())
     assert np.array_equal(read_image(out / "shots" / f"{run.shots()[0]}.png"), result)
     lines, err = spoken(capsys)
-    assert len(lines) == 2 and all("  曲名 読めない  スコア 876540" in line for line in lines)
+    assert len(lines) == 2 and all("  曲名 不明  スコア 876540" in line for line in lines)
     reason = answer if isinstance(answer, str) else "わざと"
-    assert len(err.splitlines()) == 2 and all(reason in line for line in err.splitlines())
+    assert len(err.splitlines()) == 2
+    if isinstance(answer, str):  # OCR の認識結果は、画面には出さずログファイルにだけ残す
+        assert all("楽曲名不明" in line and reason not in line for line in err.splitlines())
+        [log] = (out / "logs").iterdir()
+        lines = log.read_text(encoding="utf-8").splitlines()
+        assert len([line for line in lines if "OCR の認識結果" in line and reason in line]) == 2
+    else:
+        assert all(reason in line for line in err.splitlines())
 
 
 def test_interrupt_while_reading_the_title_keeps_the_other_values(out, songs, templates, play):
@@ -190,7 +197,7 @@ def test_songs_need_record(out, songs, capsys):
 
 
 def test_unusable_song_lists_are_refused(tmp_path, out, songs, capsys):
-    assert "曲リストを読めない" in refused(capsys, out, "--record", "--songs", tmp_path / "missing.tsv")
+    assert "楽曲リストを読み込めません" in refused(capsys, out, "--record", "--songs", tmp_path / "missing.tsv")
     songs.write_text(f"title\tcourse\tstar\n{DRUM}\t3\t99\n", encoding="utf-8")
     assert "songs.tsv 2 行目: 列 star" in refused(capsys, out, "--record", "--songs", songs)
     assert not out.exists()
@@ -198,7 +205,7 @@ def test_unusable_song_lists_are_refused(tmp_path, out, songs, capsys):
 
 def test_missing_japanese_ocr_is_refused(out, songs, capsys):
     err = refused(capsys, out, "--record", "--songs", songs, open_ocr=lambda: JapaneseOcr(FakeApi(languages=("en",))))
-    assert "日本語の OCR が Windows に入っていない" in err
+    assert "日本語の OCR が Windows にインストールされていません" in err
     assert not out.exists()
 
 
@@ -207,7 +214,7 @@ def test_songs_that_cannot_be_registered_are_refused(out, songs, capsys, monkeyp
         raise OSError("わざと")
 
     monkeypatch.setattr(Store, "register_songs", fail)
-    assert "登録できない" in refused(capsys, out, "--record", "--songs", songs)
+    assert "登録できません" in refused(capsys, out, "--record", "--songs", songs)
 
 
 def test_the_ocr_module_is_loaded_only_with_songs(out, songs, play, monkeypatch):

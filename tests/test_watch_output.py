@@ -1,4 +1,4 @@
-"""コマンドを通さずに watch() を呼び、出力先・止める合図・設定の確認を確かめる。実際には待たない。"""
+"""コマンドを通さずに watch() を呼び、保存先・止める合図・設定の確認を確かめる。実際には待たない。"""
 import json
 from dataclasses import FrozenInstanceError, replace
 
@@ -148,12 +148,12 @@ def test_a_failed_cleanup_is_told_to_the_output(out, screens, monkeypatch, capfd
 
     monkeypatch.setattr(recorder.ResultOutput, "close", fail)
     run = Stopping(out, [screens["演奏"]] * 2).run()
-    assert run.output.of("ログ")[-1] == "片付けの一部に失敗: RuntimeError: わざと"
+    assert run.output.of("ログ")[-1] == "終了処理の一部に失敗: RuntimeError: わざと"
     assert tuple(capfd.readouterr()) == ("", "")
 
 
 def refused(settings):
-    """watch() と load_inputs() が同じ文で断る。何も作らず、窓も探さない。"""
+    """watch() と load_inputs() が同じ文で断る。何も作らず、ウィンドウも探さない。"""
     desktop, output = FakeDesktop(), FakeOutput()
     with pytest.raises(InputError) as from_watch:
         watch(settings, desktop, None, None, output)
@@ -167,12 +167,12 @@ def refused(settings):
 
 def test_unusable_settings_are_explained_without_the_command(out, tmp_path):
     path = tmp_path / "file"
-    assert refused(WatchSettings(out, TITLE, templates=path)) == "--templates は --record と一緒に使う"
-    assert refused(WatchSettings(out, TITLE, songs=path)) == "--songs は --record と一緒に使う"
+    assert refused(WatchSettings(out, TITLE, templates=path)) == "--templates は --record と一緒に指定してください"
+    assert refused(WatchSettings(out, TITLE, songs=path)) == "--songs は --record と一緒に指定してください"
     with_templates = WatchSettings(out, TITLE, record=True, templates=path)
     with_songs = WatchSettings(out, TITLE, record=True, songs=path)
-    assert f"見本のファイルを読めない: {path}" in refused(with_templates)
-    assert f"曲リストを読めない: {path}" in refused(with_songs)
+    assert f"認識用データを読み込めません: {path}" in refused(with_templates)
+    assert f"楽曲リストを読み込めません: {path}" in refused(with_songs)
     path.write_bytes(b"broken")
     assert "壊れている" in refused(with_templates)
     path.write_text(f"title\tcourse\tstar\n{DRUM}\t3\t99\n", encoding="utf-8")

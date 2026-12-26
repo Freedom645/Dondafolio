@@ -42,7 +42,7 @@ def songs(tmp_path):
 
 @pytest.fixture
 def out(tmp_path):
-    """画像 1 枚と、空のデータベースがある出力先。"""
+    """画像 1 枚と、空のデータベースがある保存先。"""
     folder = tmp_path / "out"
     (folder / "shots").mkdir(parents=True)
     save_shot(folder / "shots" / f"{STAMP}.png", screen("Drum gji"))
@@ -93,7 +93,7 @@ def test_a_taught_title_is_used_while_ocr_still_cannot_read_it(tmp_path, songs, 
 
     plays, tables = (out / "plays.tsv").read_bytes(), [rows(out, table) for table in KEPT]
     assert teach(out, songs, DRUM, run.shots()[0]) == 0
-    assert "過去の記録は変わらない" in capsys.readouterr().out
+    assert "過去の記録は変わりません" in capsys.readouterr().out
     assert (out / "plays.tsv").read_bytes() == plays
     assert [rows(out, table) for table in KEPT] == tables
 
@@ -134,7 +134,7 @@ def test_the_title_is_stored_as_written_in_the_list(out, songs, capsys):
 
 @pytest.mark.parametrize("title", ["架空の太皷", "架空の太", "", " ", "Kakuu Song 3"])
 def test_titles_not_in_the_list_are_refused(out, songs, capsys, title):
-    assert "同じ曲名が無い" in refused(capsys, out, songs, title)
+    assert "楽曲リストにない曲名です" in refused(capsys, out, songs, title)
 
 
 def test_several_candidates_are_shown_and_one_can_be_chosen(out, songs, capsys):
@@ -150,21 +150,21 @@ def test_several_candidates_are_shown_and_one_can_be_chosen(out, songs, capsys):
     f"{STAMP}.png", f"{STAMP}\n", "２０２６０１０２-030405",
 ])
 def test_stamps_of_another_form_are_refused(out, songs, capsys, stamp):
-    assert "stamp の形が違う" in refused(capsys, out, songs, DRUM, stamp)
+    assert "stamp の形式が正しくありません" in refused(capsys, out, songs, DRUM, stamp)
 
 
 def test_unusable_images_are_refused(out, songs, capsys):
-    assert "画像を読めない" in refused(capsys, out, songs, DRUM, OTHER_STAMP)
+    assert "画像を読み込めません" in refused(capsys, out, songs, DRUM, OTHER_STAMP)
     for data, reason in [
-        (b"", "空"), (b"broken", "開けない"), (png(screen()), "曲名の字が見つからない"),
-        (png(np.zeros((50, 50, 3), np.uint8)), "画像を使えない"),
+        (b"", "空"), (b"broken", "開けません"), (png(screen()), "曲名を検出できません"),
+        (png(np.zeros((50, 50, 3), np.uint8)), "使用できない画像です"),
     ]:
         (out / "shots" / f"{OTHER_STAMP}.png").write_bytes(data)
         assert reason in refused(capsys, out, songs, DRUM, OTHER_STAMP)
 
 
 def test_unusable_song_lists_are_refused(out, songs, capsys):
-    assert "曲リストを読めない" in refused(capsys, out, songs.with_name("missing.tsv"))
+    assert "楽曲リストを読み込めません" in refused(capsys, out, songs.with_name("missing.tsv"))
 
 
 def test_missing_or_broken_databases_are_refused(out, songs, capsys):
@@ -173,14 +173,14 @@ def test_missing_or_broken_databases_are_refused(out, songs, capsys):
         database.write_bytes(data)
         assert "dondafolio.sqlite3" in refused(capsys, out, songs)
     database.unlink()
-    assert "ファイルが無い" in refused(capsys, out, songs)
-    assert "画像を読めない" in refused(capsys, out.with_name("missing"), songs)
+    assert "ファイルがありません" in refused(capsys, out, songs)
+    assert "画像を読み込めません" in refused(capsys, out.with_name("missing"), songs)
 
 
 def test_a_database_without_the_table_is_not_changed(out, songs, capsys):
     with closing(sqlite3.connect(out / "dondafolio.sqlite3")) as db:
         db.execute("DROP TABLE title_image")
-    assert "表が無い" in refused(capsys, out, songs)
+    assert "テーブルがありません" in refused(capsys, out, songs)
 
 
 def test_another_title_is_replaced_only_with_overwrite(out, songs, capsys):
@@ -205,7 +205,7 @@ def test_the_same_title_changes_nothing(out, songs, capsys, options):
     before = contents(out)
     capsys.readouterr()
     assert teach(out, songs, DRUM, STAMP, *options) == 0
-    assert "すでにこの曲名で覚えている" in capsys.readouterr().out
+    assert "この曲名は学習済み" in capsys.readouterr().out
     assert contents(out) == before
 
 
@@ -220,7 +220,7 @@ def test_overwrite_settles_an_ambiguous_image(out, songs, capsys):
 
 def test_the_bundled_list_is_the_default(out, capsys):
     assert main(["teach-title", str(out), STAMP, DRUM]) == 2
-    assert "曲リストに同じ曲名が無い" in capsys.readouterr().err
+    assert "楽曲リストにない曲名です" in capsys.readouterr().err
 
 
 def test_songs_with_the_same_title_are_one_candidate():

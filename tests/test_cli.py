@@ -119,8 +119,8 @@ def test_other_images_do_not_stop_the_check(small, capsys):
     start = lines.index("リザルト画面と判定されなかった画像: 2 枚")
     assert lines[start + 1 : start + 3] == ["  a.png", "  b.png"]
     start = lines.index("使えなかった画像: 2 枚")
-    assert lines[start + 1].startswith("  c.png  画像を開けない")
-    assert lines[start + 2].startswith("  d.png  16:9 ではない")
+    assert lines[start + 1].startswith("  c.png  画像を開けません")
+    assert lines[start + 2].startswith("  d.png  アスペクト比が 16:9 ではありません")
     assert "正解の行が無い画像: 1 枚" in lines
     assert "画像が無い正解の行: 1 行" in lines
 
@@ -144,12 +144,12 @@ def test_errors_are_explained_on_stderr(small, tmp_path, capsys):
         return err
 
     answers = small / "plays.tsv"
-    fails(tmp_path / "missing", answers, "画像のフォルダを読めない")
-    fails(answers, answers, "画像のフォルダを読めない")
-    fails(small, small / "missing.tsv", "正解のファイルを読めない")
+    fails(tmp_path / "missing", answers, "画像のフォルダを読み込めません")
+    fails(answers, answers, "画像のフォルダを読み込めません")
+    fails(small, small / "missing.tsv", "正解のファイルを読み込めません")
     bad = tmp_path / "bad.tsv"
     bad.write_text("stamp\tscore\n", encoding="utf-8")
-    fails(small, bad, "列 good が無い")
+    fails(small, bad, "列 good がありません")
     (small / "b.png").write_bytes(b"")
     assert "b.png" in fails(small, answers, "stamp が 1 個しかない")
 

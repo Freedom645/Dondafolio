@@ -1,4 +1,4 @@
-"""見本のファイルを作るコマンドと、そのファイルで確かめるコマンド。"""
+"""認識用データのファイルを作るコマンドと、そのファイルで確かめるコマンド。"""
 from dataclasses import replace
 
 import numpy as np
@@ -57,14 +57,14 @@ def test_saved_templates_read_unseen_values(tmp_path, output, capsys):
     assert check(make(tmp_path / "check", UNSEEN), output) == 0
     out, err = capsys.readouterr()
     assert rows(out) == {name: ["100.0%", "2", "0", "0", "0"] for name in NAMES}
-    assert "正答率は実際より高く出る" in out
+    assert "正答率は実際より高くなります" in out
     assert err == ""
     assert (output.read_bytes(), output.stat().st_mtime_ns) == before
 
 
 def test_one_stamp_is_enough_and_nothing_new_is_learned(tmp_path, output, capsys):
     assert learn(make(tmp_path / "learn", KINDS), output) == 0
-    # かんたんとドンダフルは見本に無い
+    # かんたんとドンダフルは認識用データに無い
     folder = make(tmp_path / "check", [REST[0]])
     capsys.readouterr()
     assert check(folder, output) == 0
@@ -76,7 +76,7 @@ def test_one_stamp_is_enough_and_nothing_new_is_learned(tmp_path, output, capsys
 def test_lists_missing_kinds(tmp_path, output, capsys):
     play = PlayResult(123400, 101, 20, 3, 456, 78, crown=0, course=4)
     assert learn(make(tmp_path / "part", [play]), output) == 0
-    assert after(capsys.readouterr().out, "足りない見本:") == [
+    assert after(capsys.readouterr().out, "不足している認識用データ:") == [
         "  スコアの数字: 5, 6, 7, 8, 9",
         "  ほかの項目の数字: 9",
         "  王冠: 2 クリア, 3 フルコンボ, 4 ドンダフル",
@@ -84,7 +84,7 @@ def test_lists_missing_kinds(tmp_path, output, capsys):
         "  難易度: 0 かんたん, 1 ふつう, 2 むずかしい",
     ]
     assert learn(make(tmp_path / "all", [*KINDS, *REST]), output, "--overwrite") == 0
-    assert "足りない見本は無い" in capsys.readouterr().out.splitlines()
+    assert "不足している認識用データなし" in capsys.readouterr().out.splitlines()
 
 
 def test_replaces_only_with_overwrite(tmp_path, output, capsys):
@@ -114,11 +114,11 @@ def test_reports_what_was_skipped_and_uses_the_rest(tmp_path, output, capsys):
     write_answers(folder / "plays.tsv", plays)
     assert learn(folder, output) == 0
     out = capsys.readouterr().out
-    assert "覚えた画像: 5 枚" in out
-    assert after(out, "覚えなかった項目: 1 件") == ["  s4.png  good  正解 12"]
+    assert "学習した画像: 5 枚" in out
+    assert after(out, "学習できなかった項目: 1 件") == ["  s4.png  good  正解 12"]
     assert after(out, "リザルト画面と判定されなかった画像: 1 枚") == ["  other.png"]
     (line,) = after(out, "使えなかった画像: 1 枚")
-    assert line.startswith("  broken.png  画像を開けない")
+    assert line.startswith("  broken.png  画像を開けません")
     assert "正解の行が無い画像: 1 枚" in out
     assert "画像が無い正解の行: 1 行" in out
     assert check(make(tmp_path / "check", UNSEEN), output) == 0
@@ -131,7 +131,7 @@ def test_score_type_is_checked_but_not_learned(tmp_path, output, capsys):
     answers = {f"s{i}": replace(play, score_type="真打") for i, play in enumerate(KINDS)}
     write_answers(folder / "plays.tsv", answers, [*NAMES, "score_type"])
     assert learn(folder, output) == 0
-    assert "覚えなかった項目: 0 件" in capsys.readouterr().out
+    assert "学習できなかった項目: 0 件" in capsys.readouterr().out
     assert check(folder, output) == 0
     lines = capsys.readouterr().out.splitlines()
     assert ["score_type", "50.0%", "2", "2", "0", "0"] in [line.split() for line in lines]
@@ -145,7 +145,7 @@ def test_options_are_checked_but_not_learned(tmp_path, output, capsys):
     lines = [f"{header}\tsupport\tauto", *(f"{line}\t1\t1" for line in lines)]
     answers.write_text("\n".join(lines) + "\n", encoding="utf-8")
     assert learn(folder, output) == 0
-    assert "覚えなかった項目: 0 件" in capsys.readouterr().out
+    assert "学習できなかった項目: 0 件" in capsys.readouterr().out
     assert check(folder, output) == 0
     lines = capsys.readouterr().out.splitlines()
     table = [line.split() for line in lines]
@@ -162,10 +162,10 @@ def test_nothing_learned_makes_no_file(tmp_path, output, capsys):
     assert learn(folder, output) == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "1 つも覚えられなかった" in err
+    assert "認識用データを作成できませんでした" in err
     assert "  a.png" in err.splitlines()
     assert [p.name for p in tmp_path.iterdir()] == ["learn"]
-    # 前の見本も消さない
+    # 前の認識用データも消さない
     save_templates(output, {"old": np.zeros(1)})
     assert learn(folder, output, "--overwrite") == 2
     assert list(load_templates(output)) == ["old"]
@@ -181,7 +181,7 @@ def test_bad_destination(tmp_path, capsys):
     assert ".npz" in capsys.readouterr().err
     assert answers.read_bytes() == before
     assert learn(folder, tmp_path / "missing" / "t.npz") == 2
-    assert "保存先のフォルダが無い" in capsys.readouterr().err
+    assert "保存先のフォルダがありません" in capsys.readouterr().err
 
 
 def test_unusable_template_files(tmp_path, output, capsys):
@@ -196,7 +196,7 @@ def test_unusable_template_files(tmp_path, output, capsys):
         assert out == ""
         assert reason in err
 
-    fails("見本のファイルを読めない")
+    fails("認識用データを読み込めません")
     assert not output.exists()
     output.write_bytes(b"broken")
     fails("壊れている")
@@ -204,7 +204,7 @@ def test_unusable_template_files(tmp_path, output, capsys):
     np.savez(output, format_version=np.array(2))
     fails("版が違う")
     save_templates(output, {"crown_2": np.zeros((1, 8, 8, 3), np.uint8)})
-    fails("見本の形が違う")
+    fails("認識用データの形が違う")
 
 
 def test_no_usable_image_to_check(tmp_path, output, capsys):
@@ -216,5 +216,5 @@ def test_no_usable_image_to_check(tmp_path, output, capsys):
     assert check(folder, output) == 2
     out, err = capsys.readouterr()
     assert out == ""
-    assert "使える画像が 1 枚も無い" in err
+    assert "使用できる画像がありません" in err
     assert "a.png" in err

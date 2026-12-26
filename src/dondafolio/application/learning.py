@@ -1,4 +1,4 @@
-"""正解の分かっている画像から、読み取りに使う見本を覚える。"""
+"""正解の分かっている画像から、読み取りに使う認識用データを覚える。"""
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,7 +39,7 @@ class NotLearned:
 
 @dataclass
 class LearningReport:
-    learned: list[Path] = field(default_factory=list)  # 1 項目でも覚えた画像
+    learned: list[Path] = field(default_factory=list)  # 1 項目でも学習した画像
     not_learned: list[NotLearned] = field(default_factory=list)  # リザルト画面でない画像の項目は入れない
     not_result: list[Path] = field(default_factory=list)
     unusable: list[UnusableImage] = field(default_factory=list)

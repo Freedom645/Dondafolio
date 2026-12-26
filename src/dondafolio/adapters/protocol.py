@@ -174,7 +174,7 @@ def judge_tick(current, daily, business_date, live=None, ts=None):
 
 
 def log_appended(lines, ts=None):
-    """ツールのログ。**スマホや別 PC から様子を見る窓**（`/log/`）。
+    """ツールのログ。**スマホや別 PC から様子を見るウィンドウ**（`/log/`）。
 
     `lines` は `{"ts": ISO8601, "text": "..."}` の並び。接続直後は溜めて
     ある分をまとめて、以後は 1 行ずつ流す（形は同じ）。

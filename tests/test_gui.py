@@ -1,4 +1,4 @@
-"""GUI の動きを、偽の窓と偽の画面で確かめる。監視のスレッドは実際に動かし、待つときは必ず上限を付ける。"""
+"""GUI の動きを、偽のウィンドウと偽の画面で確かめる。監視のスレッドは実際に動かし、待つときは必ず上限を付ける。"""
 import gc
 import os
 import subprocess
@@ -172,12 +172,12 @@ def test_a_result_is_logged_in_one_line(tmp_path, monitoring):
     window.wait_for("停止中")
     [line] = [line for line in window.log if "スコア " in line]
     [shot] = (tmp_path / "shots").iterdir()
-    assert line.startswith(f"{STAMP}{shot.stem}  スコア 読めない  ")
-    assert any("見本が無い" in line for line in window.log)  # 監視のログ
+    assert line.startswith(f"{STAMP}{shot.stem}  スコア 不明  ")
+    assert any("認識用データなし" in line for line in window.log)  # 監視のログ
 
 
 @pytest.mark.parametrize(("status", "start", "stop"), [
-    ("停止中", True, False), ("開始中", False, True), ("監視中", False, True), ("停止しています", False, False)])
+    ("停止中", True, False), ("開始中", False, True), ("監視中", False, True), ("停止処理中", False, False)])
 def test_what_can_be_pressed(status, start, stop):
     monitor = FakeMonitor()
     window = opened(monitor, Form("live", TITLE))
@@ -192,18 +192,18 @@ def test_what_can_be_pressed(status, start, stop):
 
 
 @pytest.mark.parametrize(("form", "missing"), [
-    (Form(), "出力先のフォルダ、窓の題名"),
-    (Form(title=TITLE), "出力先のフォルダ"),
-    (Form("live"), "窓の題名"),
-    (Form("live", " "), "窓の題名"),
-    (Form("live", TITLE, True, song_choice=SongChoice.FILE), "曲リストのファイル"),
+    (Form(), "保存先フォルダ、ウィンドウタイトル"),
+    (Form(title=TITLE), "保存先フォルダ"),
+    (Form("live"), "ウィンドウタイトル"),
+    (Form("live", " "), "ウィンドウタイトル"),
+    (Form("live", TITLE, True, song_choice=SongChoice.FILE), "楽曲リストのファイル"),
 ])
 def test_missing_values_are_told(form, missing):
     monitor = FakeMonitor()
     window = opened(monitor, form)
     window.actions.start()
     assert monitor.started == []
-    assert window.log == [f"{STAMP}監視を始められない。足りないもの: {missing}"]
+    assert window.log == [f"{STAMP}監視を開始できません。未設定: {missing}"]
     assert window.controls.start
 
 
@@ -229,7 +229,7 @@ def test_broken_templates_are_explained_and_can_be_fixed(tmp_path, monitoring):
     window.actions.start()
     window.wait_until(lambda: window.log)
     window.wait_for("停止中")
-    assert window.log[0].startswith(f"{STAMP}監視を始められない: 見本を使えない")
+    assert window.log[0].startswith(f"{STAMP}監視を開始できません: 使用できない認識用データです")
     assert window.controls.start and window.controls.record_settings
     window.values = Form(str(out), TITLE, True)
     window.actions.start()
@@ -258,7 +258,7 @@ def test_closing_waits_for_the_end(tmp_path, monitoring):
         release.set()
     window.wait_until(lambda: window.closed)
     assert (tmp_path / "state.txt").read_text(encoding="utf-8") == "待機"
-    assert window.later is None  # 閉じた窓に、次の呼び出しを頼まない
+    assert window.later is None  # 閉じたウィンドウに、次の呼び出しを頼まない
     window.actions.close()
     assert window.closed == 1
 
@@ -300,14 +300,14 @@ def test_other_events_are_logged():
         StatusChanged(MonitorStatus.RUNNING), Failed("わざと"),
     ]
     window.tick()
-    assert window.log == [f"{STAMP}曲名 架空の曲", f"{STAMP}監視が止まった: わざと"]
+    assert window.log == [f"{STAMP}曲名 架空の曲", f"{STAMP}監視が停止: わざと"]
 
 
 def test_titles_are_listed_but_never_chosen():
-    window = opened(FakeMonitor(), Form(), lambda: ["架空の窓", "別の窓", "架空の窓"])
+    window = opened(FakeMonitor(), Form(), lambda: ["架空のウィンドウ", "別のウィンドウ", "架空のウィンドウ"])
     assert window.titles == []
     window.actions.refresh_titles()
-    assert window.titles == ["架空の窓", "別の窓"]
+    assert window.titles == ["架空のウィンドウ", "別のウィンドウ"]
     assert window.values.title == ""
 
 
@@ -317,7 +317,7 @@ def test_unavailable_titles_are_explained():
 
     window = opened(FakeMonitor(), Form(), fail)
     window.actions.refresh_titles()
-    assert window.log == [f"{STAMP}窓の一覧を取れない: わざと"]
+    assert window.log == [f"{STAMP}ウィンドウの一覧を取得できません: わざと"]
 
 
 @pytest.mark.parametrize(("arguments", "form"), [
@@ -362,7 +362,7 @@ def test_without_tkinter(monkeypatch, capsys):
     monkeypatch.setitem(sys.modules, "tkinter", None)
     assert main(["gui"], FakeDesktop()) == 2
     printed = capsys.readouterr()
-    assert printed.out == "" and "tkinter を使えない" in printed.err
+    assert printed.out == "" and "tkinter が使えない" in printed.err
 
 
 def test_a_window_that_cannot_open_is_explained(monkeypatch, capsys):
@@ -373,7 +373,7 @@ def test_a_window_that_cannot_open_is_explained(monkeypatch, capsys):
 
     monkeypatch.setattr(tkinter, "Tk", fail)
     assert main(["gui"], FakeDesktop()) == 2
-    assert capsys.readouterr().err == "窓を開けない: わざと\n"
+    assert capsys.readouterr().err == "ウィンドウを開けません: わざと\n"
 
 
 def test_tkinter_is_not_loaded_by_other_commands():
@@ -384,7 +384,7 @@ def test_tkinter_is_not_loaded_by_other_commands():
     assert subprocess.run([sys.executable, "-c", code], env=env, capture_output=True).returncode == 0
 
 
-@pytest.mark.skipif(sys.platform != "win32", reason="窓を開ける画面が要る")
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_window(tmp_path):
     from dondafolio.adapters.gui.window import FOLDER_WAIT_MS, TkWindow
 
@@ -410,7 +410,7 @@ def test_real_window(tmp_path):
                 seen.append(window.form())
                 window.show_records(filled, "1", "2")
                 count()
-                window._plays.reload.invoke()  # 出力先に記録は無い
+                window._plays.reload.invoke()  # 保存先に記録は無い
                 count()
                 window.show_records(filled, "1", "2")
                 window._folder.set(str(tmp_path / "other"))  # 少し待つと、自動で読み直す
@@ -423,7 +423,7 @@ def test_real_window(tmp_path):
                 seen.append(window._start.instate(["disabled"]))
                 window.show_controls(Controls(True, True, True, True, True))
                 seen.append(window._start.instate(["disabled"]))
-                window._recording.invoke()  # 記録しないようにすると、見本を選べない
+                window._recording.invoke()  # 記録しないようにすると、認識用データを選べない
                 seen.append(window._record_parts[0].instate(["disabled"]))
             finally:  # tkinter は呼び出しの中の例外を外へ出さないので、必ず閉じ、値は外で確かめる
                 window.call_later(FOLDER_WAIT_MS * 2, finish)
@@ -432,11 +432,11 @@ def test_real_window(tmp_path):
         return window
 
     arguments = ["gui", form.folder, "--window", TITLE, "--record", "--templates", "a.npz", "--songs", "a.tsv"]
-    assert main(arguments, FakeDesktop(titles=["架空の窓", "別の窓 2"]), open_window=open_window) == 0
+    assert main(arguments, FakeDesktop(titles=["架空のウィンドウ", "別のウィンドウ 2"]), open_window=open_window) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける。後のテストの監視のスレッドに任せると落ちることがある
     assert counts == [[1, 2], [0, 0], [0, 0]]
-    assert notes == ["自己ベストの記録が無い"]
+    assert notes == ["自己ベストなし"]
     assert seen[0] == form
-    assert seen[1] == ("架空の窓", "別の窓 2")
+    assert seen[1] == ("架空のウィンドウ", "別のウィンドウ 2")
     assert seen[2][-1] == "3" and "1" not in seen[2]
     assert seen[3:] == [True, False, True]

@@ -115,7 +115,7 @@ def test_files_are_written_without_a_judgement_when_the_database_fails(
     assert run.shots() == list(run.answers()) == [run.written()["stamp"]]
     [line], err = spoken(capsys)
     assert "更新" not in line
-    assert err == "dondafolio.sqlite3 に書けない: わざと\n"
+    assert err == "dondafolio.sqlite3 の書き込みに失敗: わざと\n"
 
 
 def test_rows_written_later_keep_the_judgement_of_each_play(out, songs, templates, monkeypatch):  # noqa: F811

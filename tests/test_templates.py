@@ -13,7 +13,7 @@ def path(tmp_path):
 
 
 def test_round_trip(path):
-    # 数字と形の違う見本も、numpy の引数と同じ名前も入れられる
+    # 数字と形の違う認識用データも、numpy の引数と同じ名前も入れられる
     templates = {
         "digit_small_0": np.arange(18, dtype=np.uint8).reshape(2, 3, 3),
         "crown_2": np.ones((1, 4, 5, 3), np.uint8),

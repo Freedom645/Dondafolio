@@ -92,7 +92,7 @@ def test_the_text_is_returned(text, slept):
 
 
 def test_no_other_language_is_used_instead_of_japanese():
-    with pytest.raises(OSError, match="日本語の OCR が Windows に入っていない.*設定"):
+    with pytest.raises(OSError, match="日本語の OCR が Windows にインストールされていません.*設定"):
         JapaneseOcr(FakeApi(languages=("en",)))
 
 
@@ -110,7 +110,7 @@ def test_a_large_image_is_shrunk(shape, expected):
 
 def test_timeout(slept):
     api = FakeApi(Operation(running=10**9))
-    with pytest.raises(OSError, match="時間内に終わらない"):
+    with pytest.raises(OSError, match="タイムアウト"):
         JapaneseOcr(api).read(IMAGE)
     assert sum(slept) == pytest.approx(OCR_TIMEOUT, abs=0.01)
     assert api.operation.cancelled
@@ -121,20 +121,20 @@ def test_timeout(slept):
 @pytest.mark.parametrize(("fail", "closed"), [("bitmap", 0), ("recognize", 1), ("results", 1)])
 def test_failure_while_reading_is_explained_and_cleaned_up(fail, closed, error):
     api = FakeApi(Operation(error=error if fail == "results" else None), fail=fail, error=error)
-    with pytest.raises(OSError, match="読めない: boom"):
+    with pytest.raises(OSError, match="文字認識に失敗: boom"):
         JapaneseOcr(api).read(IMAGE)
     assert api.closed == closed
 
 
 @pytest.mark.parametrize("fail", ["engine", "max_size"])
 def test_failure_while_starting_is_explained(fail):
-    with pytest.raises(OSError, match="OCR を使えない: boom"):
+    with pytest.raises(OSError, match="OCR を使用できません: boom"):
         JapaneseOcr(FakeApi(fail=fail, error=RuntimeError("boom")))
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
 def test_only_works_on_windows():
-    with pytest.raises(OSError, match="Windows だけ"):
+    with pytest.raises(OSError, match="Windows でのみ"):
         JapaneseOcr()
 
 

@@ -1,4 +1,4 @@
-"""Windows Graphics Capture で、題名で指定した窓 1 つだけを取り込む。
+"""Windows Graphics Capture で、タイトルで指定したウィンドウ 1 つだけを取り込む。
 
 application の WindowFinder と CaptureSource を満たす（import はできないので形だけ合わせる）。
 """
@@ -39,8 +39,8 @@ class GraphicsApi:
 
     def __init__(self) -> None:
         if sys.platform != "win32":
-            raise OSError("画面を取り込めるのは Windows だけ")
-        with explained("画面の取り込みに要る部品を読み込めない"):
+            raise OSError("画面キャプチャは Windows でのみ使用できます")
+        with explained("画面キャプチャに必要なライブラリを読み込めません"):
             prepare_threads()
             from winrt.windows.foundation import AsyncStatus
             from winrt.windows.graphics.capture import Direct3D11CaptureFramePool, GraphicsCaptureSession
@@ -143,7 +143,7 @@ def _size(size) -> tuple[int, int]:
 
 
 class WindowCapture:
-    """窓 1 つの取り込み。作ると始まる。すべて同じスレッドから呼ぶ。"""
+    """ウィンドウ 1 つの取り込み。作ると始まる。すべて同じスレッドから呼ぶ。"""
 
     def __init__(self, handle: int, windows, graphics) -> None:
         self._handle = handle
@@ -152,7 +152,7 @@ class WindowCapture:
         self._opened: list = []  # 後始末するもの。作った順
         self._pool = None
         try:
-            with explained("窓の取り込みを始められない"):
+            with explained("ウィンドウのキャプチャを開始できません"):
                 item = graphics.create_item(handle)
                 self._device = self._keep(graphics.create_device())
                 size = item.size
@@ -167,10 +167,10 @@ class WindowCapture:
             raise
 
     def latest(self) -> np.ndarray | None:
-        """窓の中身の最新の画像。新しい画像が無いか、最小化されているか、閉じていれば None。"""
+        """ウィンドウの中身の最新の画像。新しい画像が無いか、最小化されているか、閉じていれば None。"""
         if self._pool is None:
             return None
-        with explained("窓の画像を取り込めない"):
+        with explained("ウィンドウをキャプチャできません"):
             # 最小化の間も受け取って捨てる。残すと、戻したときに古い画像を返してしまう
             frame = self._newest_frame()
             if frame is None:
@@ -202,7 +202,7 @@ class WindowCapture:
             except (OSError, RuntimeError) as error:
                 failure = failure or error
         if failure is not None:
-            raise OSError(f"取り込みを片付けられない: {failure}") from failure
+            raise OSError(f"キャプチャの終了処理に失敗: {failure}") from failure
 
     def _keep(self, resource):
         self._opened.append(resource)
@@ -223,7 +223,7 @@ class WindowCapture:
 
 
 class TitledWindowFinder:
-    """題名が完全に一致する窓を探して、取り込みを始める。Windows 以外で作ると OSError。"""
+    """タイトルが完全に一致するウィンドウを探して、取り込みを始める。Windows 以外で作ると OSError。"""
 
     def __init__(self, title: str, windows=None, graphics=None) -> None:
         self._title = title
@@ -231,12 +231,12 @@ class TitledWindowFinder:
         self._graphics = GraphicsApi() if graphics is None else graphics
 
     def find(self) -> WindowCapture | None:
-        """窓が無ければ None。同じ題名の窓が複数あるか、始められなければ OSError。"""
+        """ウィンドウが無ければ None。同じタイトルのウィンドウが複数あるか、始められなければ OSError。"""
         window = find_window(self._windows, self._title)
         if window is None:
             return None
-        with explained("画面の取り込みに対応しているか調べられない"):
+        with explained("画面キャプチャの対応状況を確認できません"):
             supported = self._graphics.is_supported()
         if not supported:
-            raise OSError("この Windows は窓の取り込みに対応していない")
+            raise OSError("この Windows はウィンドウのキャプチャに対応していません")
         return WindowCapture(window.handle, self._windows, self._graphics)

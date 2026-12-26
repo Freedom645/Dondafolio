@@ -47,7 +47,7 @@ class PlayRecorder:
                 self._phase = _Phase.CHECKING
             elif self._phase is _Phase.NO_PLAY:
                 self._phase = _Phase.SETTLED
-                self._log("プレイ中の画面を見ていないリザルトなので、二重の記録を避けるため記録しない")
+                self._log("プレイを検出していないリザルトのため、記録をスキップ")
             return
         self.close()
         if state == ScreenState.PLAYING:
@@ -60,7 +60,7 @@ class PlayRecorder:
             return
         result = self._reader.read_completed(image)
         if result is None:
-            return  # ポイントの窓が重なっている間など。いつまでも待つ
+            return  # ポイントのウィンドウが重なっている間など。いつまでも待つ
         if self._check is None:
             self._check = _Check(self._clock())
         self._check.observe(result, image)

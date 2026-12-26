@@ -175,7 +175,7 @@ def test_only_one_runs_at_a_time_and_it_can_be_started_again(out, watched):
         run.monitor.stop()
         run.wait_until_stopped()
         run.monitor.stop()  # 止まった後に呼んでも、次の開始に響かない
-    assert run.statuses() == ["開始中", "監視中", "停止しています", "停止中"] * 2
+    assert run.statuses() == ["開始中", "監視中", "停止処理中", "停止中"] * 2
 
 
 def test_stopping_while_starting(out, watched):
@@ -198,7 +198,7 @@ def test_stopping_while_starting(out, watched):
     finally:
         release.set()
     run.wait_until_stopped()
-    assert run.statuses() == ["開始中", "停止しています", "停止中"]
+    assert run.statuses() == ["開始中", "停止処理中", "停止中"]
     assert (out / "state.txt").read_text(encoding="utf-8") == "待機"
 
 
@@ -213,7 +213,7 @@ def failed(run, settings):
 def test_missing_templates_are_explained(out, tmp_path, watched):
     run = watched(FakeDesktop())
     path = tmp_path / "none.npz"
-    assert f"見本のファイルを読めない: {path}" in failed(run, WatchSettings(out, TITLE, record=True, templates=path))
+    assert f"認識用データを読み込めません: {path}" in failed(run, WatchSettings(out, TITLE, record=True, templates=path))
     assert run.statuses() == ["開始中", "停止中"]
     assert run.monitor.start(WatchSettings(out, TITLE)) is True  # 直して始め直せる
     run.wait_for(StatusChanged(MonitorStatus.RUNNING))
@@ -223,7 +223,7 @@ def test_missing_templates_are_explained(out, tmp_path, watched):
 def test_unwritable_folder_is_explained(out, watched):
     out.write_text("x", encoding="utf-8")
     run = watched(FakeDesktop())
-    assert "出力先に書けない" in failed(run, WatchSettings(out, TITLE))
+    assert "保存先に書き込めません" in failed(run, WatchSettings(out, TITLE))
     assert run.statuses() == ["開始中", "停止中"]
 
 

@@ -1,6 +1,6 @@
 """Window の実物。tkinter の部品を並べ、値を渡すだけ。何を出すかは presenter.py が決める。
 
-tkinter が無い環境があるので、窓を開くときにだけ import する。
+tkinter が無い環境があるので、ウィンドウを開くときにだけ import する。
 """
 import tkinter
 from collections.abc import Callable, Sequence
@@ -11,7 +11,7 @@ from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
 
 TITLE = "Dondafolio"
 PAD = 4
-FOLDER_WAIT_MS = 500  # 出力先を書いている途中のフォルダを読まないよう、書き終わるのを待つ時間
+FOLDER_WAIT_MS = 500  # 保存先を書いている途中のフォルダを読まないよう、書き終わるのを待つ時間
 TEXT_WIDTHS = {"日時": 140, "曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
 
 
@@ -21,12 +21,12 @@ class RecordTable:
     def __init__(self, tabs: ttk.Notebook, name: str, columns: Sequence[str]) -> None:
         page = ttk.Frame(tabs)
         tabs.add(page, text=name)
-        page.grid_propagate(False)  # すべての列が入る幅まで、窓を広げない
+        page.grid_propagate(False)  # すべての列が入る幅まで、ウィンドウを広げない
         page.columnconfigure(0, weight=1)
         page.rowconfigure(1, weight=1)
         self.note = ttk.Label(page)
         self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
-        self.reload = ttk.Button(page, text="読み直す")
+        self.reload = ttk.Button(page, text="更新")
         self.reload.grid(row=0, column=1, columnspan=2, padx=PAD, pady=PAD)
         self.rows = ttk.Treeview(page, columns=columns, show="headings", selectmode="browse")
         for column in columns:
@@ -52,13 +52,13 @@ class RecordTable:
 
 class TkWindow:
     def __init__(self) -> None:
-        """窓を開けなければ OSError。"""
+        """ウィンドウを開けなければ OSError。"""
         try:
             self._root = tkinter.Tk()
         except tkinter.TclError as error:
-            raise OSError(f"窓を開けない: {error}") from error
+            raise OSError(f"ウィンドウを開けません: {error}") from error
         self._open = True
-        self._folder_wait: str | None = None  # 出力先が変わったことを知らせる予約
+        self._folder_wait: str | None = None  # 保存先が変わったことを知らせる予約
         self._root.title(TITLE)
         self._folder = tkinter.StringVar(self._root)
         self._title = tkinter.StringVar(self._root)
@@ -82,20 +82,20 @@ class TkWindow:
 
     def _build_settings(self, page: ttk.Frame) -> None:
         folder = ttk.Entry(page, textvariable=self._folder)
-        choose_folder = ttk.Button(page, text="選ぶ…", command=self._choose_folder)
-        self._place(page, 0, "出力先のフォルダ", folder, choose_folder)
+        choose_folder = ttk.Button(page, text="参照…", command=self._choose_folder)
+        self._place(page, 0, "保存先フォルダ", folder, choose_folder)
 
         self._titles = ttk.Combobox(page, textvariable=self._title)
-        self._refresh_titles = ttk.Button(page, text="一覧を読み直す")
-        self._place(page, 1, "窓の題名", self._titles, self._refresh_titles)
+        self._refresh_titles = ttk.Button(page, text="更新")
+        self._place(page, 1, "ウィンドウタイトル", self._titles, self._refresh_titles)
 
         self._recording = ttk.Checkbutton(page, text="リザルトを記録する", variable=self._record)
         self._place(page, 2, "記録", self._recording)
 
         templates = ttk.Entry(page, textvariable=self._templates)
         choose_templates = ttk.Button(
-            page, text="選ぶ…", command=lambda: self._choose_file(self._templates, "見本のファイル", "*.npz"))
-        self._place(page, 3, "見本のファイル", templates, choose_templates)
+            page, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データのファイル", "*.npz"))
+        self._place(page, 3, "認識用データのファイル", templates, choose_templates)
 
         choices = ttk.Frame(page)
         self._choices = [
@@ -103,11 +103,11 @@ class TkWindow:
             for choice in SongChoice]
         for button in self._choices:
             button.pack(side="left", padx=(0, PAD * 2))
-        self._place(page, 4, "曲リスト", choices)
+        self._place(page, 4, "楽曲リスト", choices)
         songs = ttk.Entry(page, textvariable=self._songs)
         choose_songs = ttk.Button(
-            page, text="選ぶ…", command=lambda: self._choose_file(self._songs, "曲リスト", "*.tsv"))
-        self._place(page, 5, "曲リストのファイル", songs, choose_songs)
+            page, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv"))
+        self._place(page, 5, "楽曲リストのファイル", songs, choose_songs)
 
         self._setting_parts = [folder, choose_folder, self._titles, self._refresh_titles, self._recording]
         self._record_parts = [templates, choose_templates, *self._choices]
@@ -121,7 +121,7 @@ class TkWindow:
         parts = [
             self._start, self._stop,
             ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
-            ttk.Label(row, text="画面の状態:"), ttk.Label(row, textvariable=self._state),
+            ttk.Label(row, text="ゲームの状態:"), ttk.Label(row, textvariable=self._state),
         ]
         for part in parts:
             part.pack(side="left", padx=PAD)
@@ -147,7 +147,7 @@ class TkWindow:
             button.grid(row=row, column=2, sticky="ew", padx=PAD, pady=PAD)
 
     def _choose_folder(self) -> None:
-        if path := filedialog.askdirectory(parent=self._root, title="出力先のフォルダ"):
+        if path := filedialog.askdirectory(parent=self._root, title="保存先フォルダ"):
             self._folder.set(path)
 
     def _choose_file(self, field: tkinter.StringVar, name: str, pattern: str) -> None:

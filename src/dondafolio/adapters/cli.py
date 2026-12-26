@@ -38,11 +38,11 @@ from .watch import ConsoleOutput, Desktop, WindowsDesktop, open_windows_ocr, wat
 
 
 def open_tk_window() -> Window:
-    """tkinter の窓。使えなければ OSError。tkinter は使うときに読み込む。"""
+    """tkinter のウィンドウ。使えなければ OSError。tkinter は使うときに読み込む。"""
     try:
         from .gui.window import TkWindow
     except ImportError as error:
-        raise OSError(f"tkinter を使えないので、窓を開けない: {error}") from error
+        raise OSError(f"tkinter が使えないため、ウィンドウを開けません: {error}") from error
     return TkWindow()
 
 
@@ -58,7 +58,7 @@ def main(
 
     desktop・clock・open_ocr は watch と gui、wait は watch、open_window は gui だけが使う。
     省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
-    open_ocr は曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、窓を開けなければ OSError。
+    open_ocr は楽曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、ウィンドウを開けなければ OSError。
     """
     for stream in (sys.stdout, sys.stderr):
         # Windows でファイルやパイプへ出すと、表せない文字で落ちることがある
@@ -80,57 +80,57 @@ def _parser() -> argparse.ArgumentParser:
     check.add_argument("folder", type=Path, metavar="<画像のフォルダ>")
     check.add_argument("answers", type=Path, metavar="<plays.tsv>")
     check.add_argument(
-        "--templates", type=Path, metavar="<見本.npz>", help="learn-images で作った見本だけで読む。新しく覚えない"
+        "--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データだけを使う。新しい学習はしない"
     )
     check.set_defaults(run=_check_images)
-    learn = commands.add_parser("learn-images", help="手元のスクリーンショットから、読み取りの見本のファイルを作る")
+    learn = commands.add_parser("learn-images", help="手元のスクリーンショットから、読み取りの認識用データのファイルを作る")
     learn.add_argument("folder", type=Path, metavar="<画像のフォルダ>")
     learn.add_argument("answers", type=Path, metavar="<plays.tsv>")
     learn.add_argument("output", type=Path, metavar="<保存先.npz>")
-    learn.add_argument("--overwrite", action="store_true", help="保存先がすでにあれば、新しい見本で置き換える")
+    learn.add_argument("--overwrite", action="store_true", help="保存先がすでにあれば、新しい認識用データで置き換える")
     learn.set_defaults(run=_learn_images)
-    watching = commands.add_parser("watch", help="ゲームの窓を見続けて、画面の状態を state.txt に書く。Ctrl+C で止める")
-    watching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
-    watching.add_argument("--window", metavar="<窓の題名>", help="省くと、見えている窓の題名の一覧を出して終わる")
+    watching = commands.add_parser("watch", help="ゲーム画面を監視し、ゲームの状態を state.txt に出力する。Ctrl+C で終了")
+    watching.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
+    watching.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル。省略すると、表示中のウィンドウの一覧を出力して終了")
     _add_record_options(watching)
     watching.set_defaults(run=_watch)
-    gui = commands.add_parser("gui", help="監視を始めて止める窓を開く。渡した値は、窓の始めの値になる")
-    gui.add_argument("folder", type=Path, nargs="?", metavar="<出力先のフォルダ>")
-    gui.add_argument("--window", metavar="<窓の題名>", help="取り込む窓の題名")
+    gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は設定の初期値になる")
+    gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
+    gui.add_argument("--window", metavar="<ウィンドウタイトル>", help="取り込むウィンドウタイトル")
     _add_record_options(gui)
     gui.set_defaults(run=_gui)
-    scores = commands.add_parser("import-scores", help="前からある自己ベストを、scores.tsv から一度だけ取り込む")
-    scores.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    scores = commands.add_parser("import-scores", help="既存の自己ベストを scores.tsv からインポートする（1 回だけ）")
+    scores.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
     scores.add_argument("scores", type=Path, metavar="<scores.tsv>")
     scores.add_argument(
-        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
-        help="watch で使う曲リスト。省くと同梱のものを使う",
+        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
+        help="watch で使う楽曲リスト。省略すると標準の楽曲リストを使用",
     )
     scores.add_argument("--score-type", choices=SCORE_TYPES, help="ファイルに score_type の列が無いときの、スコアの種類")
-    scores.add_argument("--skip-unknown", action="store_true", help="曲リストの曲に決まらない行を除いて取り込む")
+    scores.add_argument("--skip-unknown", action="store_true", help="楽曲リストから特定できない行をスキップしてインポートする")
     scores.set_defaults(run=_import_scores)
-    teaching = commands.add_parser("teach-title", help="読めなかった曲名を、撮ってあるリザルトの画像から覚える")
-    teaching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    teaching = commands.add_parser("teach-title", help="認識できなかった曲名を、保存済みのリザルト画像から学習する")
+    teaching.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
     teaching.add_argument("stamp", metavar="<stamp>", help="shots の画像の名前から .png を除いたもの")
-    teaching.add_argument("title", metavar="<曲名>", help="曲リストにある曲名")
+    teaching.add_argument("title", metavar="<曲名>", help="楽曲リストにある曲名")
     teaching.add_argument(
-        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
-        help="監視で使うものと同じ曲リスト。省くと同梱の曲リストを使う",
+        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
+        help="監視で使うものと同じ楽曲リスト。省略すると標準の楽曲リストを使用",
     )
-    teaching.add_argument("--overwrite", action="store_true", help="同じ形を別の曲名で覚えていれば、置き換える")
+    teaching.add_argument("--overwrite", action="store_true", help="同じ文字を別の曲名で学習済みの場合に置き換える")
     teaching.set_defaults(run=_teach_title)
     return parser
 
 
 def _add_record_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--record", action="store_true", help="リザルトを撮り、読んだ結果を出力先のフォルダに残す")
+    parser.add_argument("--record", action="store_true", help="リザルト画面の画像と、読み取った結果を保存先フォルダに保存する")
     parser.add_argument(
-        "--templates", type=Path, metavar="<見本.npz>",
-        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類・オート・サポートだけを読む",
+        "--templates", type=Path, metavar="<認識用データ.npz>",
+        help="learn-images で作った認識用データ。省略すると、画像とスコアの種類・オート・サポートだけを記録",
     )
     parser.add_argument(
-        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
-        help="--record で曲名も残す。ファイルを省くと同梱の曲リストを使う。Windows の日本語の OCR が要る",
+        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
+        help="--record で曲名も記録する。ファイルを省略すると標準の楽曲リストを使用。Windows の日本語 OCR が必要",
     )
 
 
@@ -140,15 +140,15 @@ def _check_images(args: argparse.Namespace) -> int:
     if reader is not None:
         report = measure_reader(matching.samples, _load, reader)
         if report.checked == 0:
-            return _fail("使える画像が 1 枚も無い", *_unmatched_lines(matching), *_unusable_lines(report.unusable))
-        print("見本のファイルで確かめた。見本を作った画像が混ざっていると、正答率は実際より高く出る\n")
+            return _fail("使用できる画像がありません", *_unmatched_lines(matching), *_unusable_lines(report.unusable))
+        print("認識用データのファイルを使用。認識用データの作成に使った画像が含まれると、正答率は実際より高くなります\n")
     else:
         try:
             report = measure_accuracy(matching.samples, _load, _learn)
         except NotEnoughStampsError as error:
             return _fail(str(error), *_unmatched_lines(matching), *_unusable_lines(error.unusable))
         except (OSError, ImageFileError) as error:  # 確かめている間に、画像が消えたり変わったりした
-            return _fail(f"途中で画像を開けなくなった: {error}")
+            return _fail(f"画像を開けません: {error}")
     print("\n".join([*_report_lines(report), "", *_unmatched_lines(matching)]))
     return 0
 
@@ -157,32 +157,32 @@ def _learn_images(args: argparse.Namespace) -> int:
     output: Path = args.output
     # 正解や画像のファイルを間違えて指定したときに、--overwrite で消さないため
     if output.suffix.lower() != ".npz":
-        return _fail(f"保存先の名前が .npz で終わっていない: {output}")
+        return _fail(f"保存先のファイル名は .npz で終わる必要があります: {output}")
     if not output.parent.is_dir():
-        return _fail(f"保存先のフォルダが無い: {output.parent}")
+        return _fail(f"保存先のフォルダがありません: {output.parent}")
     if output.exists() and not args.overwrite:
-        return _fail(f"保存先がすでにある。置き換えるなら --overwrite を付ける: {output}")
+        return _fail(f"保存先のファイルが存在します。置き換えるには --overwrite を付けてください: {output}")
     matching = _match(args.folder, args.answers)
     templates: Templates = {}
     report = learn_images(matching.samples, _load, TemplateResultReader(templates))
     details = [*_learning_lines(report), "", *_unmatched_lines(matching)]
     if not templates:
-        return _fail("見本を 1 つも覚えられなかったので、ファイルを作らない", "", *details)
+        return _fail("認識用データを作成できませんでした（学習できた項目なし）", "", *details)
     try:
         save_templates(output, templates)
     except OSError as error:
-        return _fail(f"見本を保存できない: {output}: {error.strerror}")
-    print("\n".join([f"見本を保存した: {output}", "", *details, "", *_missing_lines(find_missing(templates))]))
+        return _fail(f"認識用データを保存できません: {output}: {error.strerror}")
+    print("\n".join([f"認識用データを保存: {output}", "", *details, "", *_missing_lines(find_missing(templates))]))
     return 0
 
 
 def _watch(args: argparse.Namespace) -> int:
     settings = WatchSettings(args.folder, args.window or "", args.record, args.templates, args.songs)
-    check_settings(settings)  # 窓の一覧を出すより先に断る
+    check_settings(settings)  # ウィンドウの一覧を出すより先に断る
     try:
         if not settings.title:
             titles = [f"  「{title}」" for title in args.desktop.titles()]
-            return _fail("--window に窓の題名を付ける。いま見えている窓:", *(titles or ["  （無い）"]))
+            return _fail("--window でウィンドウタイトルを指定してください。表示中のウィンドウ:", *(titles or ["  （無い）"]))
         output = ConsoleOutput(with_title=settings.songs is not None)
         watch(settings, args.desktop, args.wait, args.clock, output, args.open_ocr)
     except OSError as error:
@@ -193,7 +193,7 @@ def _watch(args: argparse.Namespace) -> int:
 
 
 def _gui(args: argparse.Namespace) -> int:
-    # watch と同じ組み合わせを断る。出力先と題名は、窓で入れられるので確かめない
+    # watch と同じ組み合わせを断る。保存先とタイトルは、ウィンドウで入れられるので確かめない
     check_settings(WatchSettings(args.folder or Path(), args.window or "", args.record, args.templates, args.songs))
     if args.songs is None:
         choice, songs = SongChoice.NONE, ""
@@ -213,7 +213,7 @@ def _gui(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass  # 利用者が止めた
     finally:
-        # 窓が思わぬ形で終わっても、監視のスレッドを残さない。応答しない窓も残さない
+        # ウィンドウが思わぬ形で終わっても、監視のスレッドを残さない。応答しないウィンドウも残さない
         monitor.stop()
         window.close()
     return 0
@@ -224,30 +224,30 @@ def _import_scores(args: argparse.Namespace) -> int:
     try:
         matching = match_scores(load_scores(args.scores, args.score_type), songs)
     except OSError as error:
-        return _fail(f"自己ベストのファイルを読めない: {args.scores}: {error.strerror}")
+        return _fail(f"自己ベストのファイルを読み込めません: {args.scores}: {error.strerror}")
     except ScoreFileError as error:
-        return _fail(f"自己ベストのファイルを使えない: {error}")
+        return _fail(f"使用できない自己ベストのファイルです: {error}")
     unknown = _unknown_lines(matching.unknown)
     if not matching.found:
-        return _fail("取り込める行が 1 つも無いので、何も取り込まない", *unknown)
+        return _fail("インポートできる行がありません", *unknown)
     if unknown and not args.skip_unknown:
         return _fail(
-            "曲リストの曲に決まらない行があるので、何も取り込まない", *unknown,
-            "--skip-unknown を付けると、これらの行を除いて取り込む。除いた行は後から足せない",
+            "楽曲リストから特定できない行があるため、インポートを中止しました", *unknown,
+            "--skip-unknown を付けると、これらの行をスキップしてインポートします。スキップした行は後から追加できません",
         )
     database = args.folder / DATABASE
     try:
         with contextlib.closing(Store(database)) as store:
             store.import_bests(songs, matching.found, matching.score_types)
     except AlreadyImportedError as error:
-        return _fail(f"取り込みはスコアの種類ごとに一度だけなので、何も取り込まない。{error}")
+        return _fail(f"インポートはスコアの種類ごとに 1 回だけです。{error}")
     except (OSError, sqlite3.Error) as error:
-        return _fail(f"SQLite に取り込めない: {database}: {error}")
-    print(f"自己ベストを取り込んだ: {database}")
+        return _fail(f"データベースにインポートできません: {database}: {error}")
+    print(f"自己ベストをインポート: {database}")
     for score_type in matching.score_types:
         print(f"  {score_type}: {sum(best.score_type == score_type for _, best in matching.found)} 譜面")
     if unknown:
-        print("\n".join(["次の行は除いた。", *unknown]))
+        print("\n".join(["スキップした行:", *unknown]))
     return 0
 
 
@@ -255,18 +255,18 @@ def _unknown_lines(rows: list[ScoreRow]) -> list[str]:
     if not rows:
         return []
     lines = [f"  {row.where}: {row.title}" + (f"（副題 {row.subtitle}）" if row.subtitle else "") for row in rows]
-    return [f"曲リストの曲に決まらない行: {len(rows)} 行", *lines]
+    return [f"楽曲リストから特定できない行: {len(rows)} 行", *lines]
 
 
 def _teach_title(args: argparse.Namespace) -> int:
     taught = teach_title(args.folder, args.stamp, args.title, args.songs, overwrite=args.overwrite)
     if taught.replaced:
-        print(f"{quoted(taught.replaced)}で覚えていた形を置き換えた: {taught.title}")
+        print(f"{quoted(taught.replaced)}の学習データを置き換え: {taught.title}")
     elif taught.added:
-        print(f"曲名を覚えた: {taught.title}")
+        print(f"曲名を学習: {taught.title}")
     else:
-        print(f"すでにこの曲名で覚えている: {taught.title}")
-    print("過去の記録は変わらない。次のプレイから、この曲名で記録する")
+        print(f"この曲名は学習済み: {taught.title}")
+    print("次のプレイから反映されます（過去の記録は変わりません）")
     return 0
 
 
@@ -276,11 +276,11 @@ def _match(folder: Path, answers_path: Path) -> Matching:
     except AnswerFileError as error:
         raise InputError(str(error)) from error
     except OSError as error:
-        raise InputError(f"正解のファイルを読めない: {answers_path}: {error.strerror}") from error
+        raise InputError(f"正解のファイルを読み込めません: {answers_path}: {error.strerror}") from error
     try:
         return match_images(folder, answers)
     except OSError as error:
-        raise InputError(f"画像のフォルダを読めない: {folder}: {error.strerror}") from error
+        raise InputError(f"画像のフォルダを読み込めません: {folder}: {error.strerror}") from error
 
 
 def _fail(*lines: str) -> int:
@@ -300,7 +300,7 @@ def _learn(samples: Iterable[tuple[np.ndarray, PlayResult]]) -> TemplateResultRe
 
 
 def _report_lines(report: AccuracyReport) -> list[str]:
-    rows = [("項目", "正答率", "正しい", "誤り", "読めない", "正解なし")]
+    rows = [("項目", "正答率", "正しい", "誤り", "読み取り失敗", "正解なし")]
     for name, count in report.counts.items():
         numbers = (count.correct, count.wrong, count.unread, count.no_answer)
         rows.append((name, _rate(count), *map(str, numbers)))
@@ -308,7 +308,7 @@ def _report_lines(report: AccuracyReport) -> list[str]:
     lines += [_pad(row[0], 10) + "".join(_pad(cell, 10, right=True) for cell in row[1:]) for row in rows]
     lines += ["", f"誤り: {len(report.wrong)} 件"]
     lines += [f"  {m.image.name}  {m.name}  正解 {_cell(m.expected)}  読んだ値 {_cell(m.actual)}" for m in report.wrong]
-    lines += ["", f"読めない: {len(report.unread)} 件"]
+    lines += ["", f"読み取り失敗: {len(report.unread)} 件"]
     lines += [f"  {m.image.name}  {m.name}  正解 {_cell(m.expected)}" for m in report.unread]
     return [*lines, "", *_not_result_lines(report.not_result), "", *_unusable_lines(report.unusable)]
 
@@ -319,7 +319,7 @@ def _cell(value: int | str | None) -> int | str | None:
 
 
 def _learning_lines(report: LearningReport) -> list[str]:
-    lines = [f"覚えた画像: {len(report.learned)} 枚", "", f"覚えなかった項目: {len(report.not_learned)} 件"]
+    lines = [f"学習した画像: {len(report.learned)} 枚", "", f"学習できなかった項目: {len(report.not_learned)} 件"]
     lines += [f"  {item.image.name}  {item.name}  正解 {item.expected}" for item in report.not_learned]
     return [*lines, "", *_not_result_lines(report.not_result), "", *_unusable_lines(report.unusable)]
 
@@ -332,7 +332,7 @@ def _missing_lines(missing: MissingTemplates) -> list[str]:
         ("難易度", [f"{number} {COURSE_NAMES[number]}" for number in missing.courses]),
     ]
     lines = [f"  {kind}: {', '.join(names)}" for kind, names in kinds if names]
-    return ["足りない見本:", *lines] if lines else ["足りない見本は無い"]
+    return ["不足している認識用データ:", *lines] if lines else ["不足している認識用データなし"]
 
 
 def _not_result_lines(images: list[Path]) -> list[str]:

@@ -8,11 +8,11 @@ from dondafolio.domain.screen import ScreenState, ScreenStateTracker
 from .ports import CaptureSource, ScreenReader, WindowFinder
 
 CAPTURE_INTERVAL = 0.1  # 取り込んでいる間の間隔（秒）
-SEARCH_INTERVAL = 1.0  # 窓を探し直すまでの間隔（秒）
+SEARCH_INTERVAL = 1.0  # ウィンドウを探し直すまでの間隔（秒）
 
 
 class ScreenWatcher:
-    """窓を探し、取り込み、判定する。画像はためない。
+    """ウィンドウを探し、取り込み、判定する。画像はためない。
 
     step を直接呼ぶときは、終わりに close を呼ぶ。run は自分で後始末する。
     """
@@ -37,7 +37,7 @@ class ScreenWatcher:
         self._log = log
         self._tracker = ScreenStateTracker()
         self._source: CaptureSource | None = None
-        self._logged: set[str] = set()  # ログに渡した理由。判定できるか窓が閉じるまで繰り返さない
+        self._logged: set[str] = set()  # ログに渡した理由。判定できるかウィンドウが閉じるまで繰り返さない
 
     def run(self, should_stop: Callable[[], bool], wait: Callable[[float], object]) -> None:
         """should_stop が真になるまで step を繰り返す。wait には待つ秒数を渡す。"""
@@ -56,7 +56,7 @@ class ScreenWatcher:
             closed = self._source is None or self._source.is_closed()
             image = None if closed else self._source.latest()
         except OSError as error:
-            self._log_once(f"取り込めない: {error}")
+            self._log_once(f"画面キャプチャに失敗: {error}")
             self.close()
             return SEARCH_INTERVAL
 
@@ -71,7 +71,7 @@ class ScreenWatcher:
             try:
                 judged = self._reader.read(image)
             except ValueError as error:
-                self._log_once(f"判定できない: {error}")
+                self._log_once(f"画面の判定に失敗: {error}")
                 judged = None
             else:
                 self._logged.clear()
@@ -90,7 +90,7 @@ class ScreenWatcher:
         try:
             source.close()
         except OSError as error:
-            self._log_once(f"取り込みの後始末に失敗: {error}")
+            self._log_once(f"画面キャプチャの終了処理に失敗: {error}")
 
     def _notify_change(self, changed: ScreenState | None) -> None:
         if changed is not None:

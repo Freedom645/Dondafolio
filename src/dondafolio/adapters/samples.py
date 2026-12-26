@@ -25,7 +25,7 @@ class AnswerFileError(ValueError):
 
 
 class ImageFileError(ValueError):
-    """画像のファイルが空か、壊れている。"""
+    """空の画像ファイルですか、壊れている。"""
 
 
 @dataclass(frozen=True)
@@ -52,7 +52,7 @@ def load_answers(path: Path) -> dict[str, PlayResult]:
     for where, row in read_rows(path, required, optional, AnswerFileError):
         stamp = row.pop("stamp")
         if not stamp.strip():
-            raise AnswerFileError(f"{where}: 列 stamp が空")
+            raise AnswerFileError(f"{where}: 列 stamp が空です")
         if stamp in answers:
             raise AnswerFileError(f"{where}: 列 stamp が前の行と重複している: {stamp}")
         answers[stamp] = PlayResult(**{c: _parse(cell, c, where) for c, cell in row.items()})
@@ -68,7 +68,7 @@ def _parse(cell: str, column: str, where: str) -> int | str | None:
         return cell
     if column in _FLAG_COLUMNS:
         if cell not in ("0", "1"):
-            raise AnswerFileError(f"{where}: 列 {column} が 1 か 0 ではない: {cell!r}")
+            raise AnswerFileError(f"{where}: 列 {column} は 1 か 0 で指定してください: {cell!r}")
         return cell == "1"
     value = parse_int(cell, column, where, AnswerFileError)
     if column in _ALLOWED:
@@ -107,11 +107,11 @@ def read_image(path: Path) -> np.ndarray:
     # cv2.imread は、Windows で日本語のパスを読めないことがある
     data = path.read_bytes()
     if not data:
-        raise ImageFileError(f"画像のファイルが空: {path.name}")
+        raise ImageFileError(f"空の画像ファイルです: {path.name}")
     try:
         image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
     except cv2.error as error:
-        raise ImageFileError(f"画像を開けない: {path.name}") from error
+        raise ImageFileError(f"画像を開けません: {path.name}") from error
     if image is None:
-        raise ImageFileError(f"画像を開けない: {path.name}")
+        raise ImageFileError(f"画像を開けません: {path.name}")
     return image

@@ -50,7 +50,7 @@ OPTION_GRAY_DIFFERENCE_MAX = 12  # オートの灰。BGR の最大と最小の�
 AUTO_GRAY_MIN = 0.80
 NOT_AUTO_GRAY_MAX = 0.70
 
-WITHOUT_TEMPLATES = ("score_type", "support", "auto")  # 見本を使わずに読む項目
+WITHOUT_TEMPLATES = ("score_type", "support", "auto")  # 認識用データを使わずに読む項目
 
 
 class _Option(Enum):
@@ -64,9 +64,9 @@ class _Option(Enum):
 
 @dataclass(frozen=True)
 class LearnReport:
-    """見本を使う項目の名前を、覚えたかどうかで分けたもの。WITHOUT_TEMPLATES の項目は、どちらにも入らない。
+    """認識用データを使う項目の名前を、覚えたかどうかで分けたもの。WITHOUT_TEMPLATES の項目は、どちらにも入らない。
 
-    すでに似た見本があって増えなかった項目も learned に入る。
+    すでに似た認識用データがあって増えなかった項目も learned に入る。
     """
 
     is_result: bool  # リザルト画面でなければ何も覚えない
@@ -76,7 +76,7 @@ class LearnReport:
 
 @dataclass(frozen=True)
 class MissingTemplates:
-    """1 枚も見本の無い数字と番号。"""
+    """1 枚も認識用データの無い数字と番号。"""
 
     score_digits: tuple[int, ...]
     other_digits: tuple[int, ...]  # スコア以外の 5 項目で共通
@@ -85,7 +85,7 @@ class MissingTemplates:
 
 
 def find_missing(templates: Templates) -> MissingTemplates:
-    """templates に足りないもの。読み取りに使えない形の見本があれば ValueError。"""
+    """templates に足りないもの。読み取りに使えない形の認識用データがあれば ValueError。"""
     return MissingTemplates(
         score_digits=missing_digits(templates, "score"),
         other_digits=missing_digits(templates, "good"),
@@ -97,7 +97,7 @@ def find_missing(templates: Templates) -> MissingTemplates:
 def split_result(frame: np.ndarray) -> dict[str, list[np.ndarray]] | None:
     """normalize 済みの frame がリザルト画面なら、項目ごとの桁のマスク。違えば None。
 
-    数字の 6 項目すべてを切り出せたときだけリザルト画面とみなす。見本は要らない。
+    数字の 6 項目すべてを切り出せたときだけリザルト画面とみなす。認識用データは要らない。
     """
     digits = {}
     for name, field in RESULT_DIGITS.items():
@@ -119,7 +119,7 @@ def has_balloon(frame: np.ndarray) -> bool:
 
 
 def read_score_type(frame: np.ndarray) -> str | None:
-    """normalize 済みのリザルト画面の、スコアの種類。どちらとも言えなければ None。見本は要らない。"""
+    """normalize 済みのリザルト画面の、スコアの種類。どちらとも言えなければ None。認識用データは要らない。"""
     x0, y0, x1, y1 = RESULT_SCORE_TYPE
     region = frame[y0 : y1 + 1, x0 : x1 + 1]
     high, low = region.max(axis=2), region.min(axis=2)
@@ -130,7 +130,7 @@ def read_score_type(frame: np.ndarray) -> str | None:
 
 
 def read_options(frame: np.ndarray) -> tuple[bool | None, bool | None]:
-    """normalize 済みのリザルト画面の、（サポート, オート）を付けたか。分からなければ None。見本は要らない。
+    """normalize 済みのリザルト画面の、（サポート, オート）を付けたか。分からなければ None。認識用データは要らない。
 
     印は左詰めで並ぶので、サポートは 0 番目、オートは 0 番目か、サポートがあれば 1 番目にだけ出る。
     """
@@ -169,10 +169,10 @@ def _find_option(frame: np.ndarray, box: tuple[int, int, int, int]) -> _Option |
 
 
 class TemplateResultReader:
-    """WITHOUT_TEMPLATES の項目のほかは、見本と比べて読む。application の ResultReader と CompletedResultReader の実装。"""
+    """WITHOUT_TEMPLATES の項目のほかは、認識用データと比べて読む。application の ResultReader と CompletedResultReader の実装。"""
 
     def __init__(self, templates: Templates) -> None:
-        """templates は複製しない。learn で増えた見本は、渡された辞書に入る。"""
+        """templates は複製しない。learn で増えた認識用データは、渡された辞書に入る。"""
         self._templates = templates
 
     def read(self, image: np.ndarray) -> PlayResult | None:
@@ -199,9 +199,9 @@ class TemplateResultReader:
         )
 
     def learn(self, image: np.ndarray, answer: PlayResult) -> LearnReport:
-        """正規化前の BGR の画像と正解から見本を加える。正解が None の項目は飛ばす。
+        """正規化前の BGR の画像と正解から認識用データを加える。正解が None の項目は飛ばす。
 
-        リザルト画面でなければ何も覚えない。例外を出したときも、見本は増えない。
+        リザルト画面でなければ何も覚えない。例外を出したときも、認識用データは増えない。
         """
         frame = normalize(image)
         digits = split_result(frame)

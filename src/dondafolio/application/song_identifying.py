@@ -14,7 +14,7 @@ from .ports import CutTitle, TextReader, TitleCutter, TitleMemory
 # 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
 MAX_LETTER_WIDTH = 70
 
-# 曲の始まりの画面の字を覚えるときに許す、リザルトの字との幅と高さの差。1 字（41 以上）の欠けには気づける広さ。
+# プレイ開始画面の字を覚えるときに許す、リザルトの字との幅と高さの差。1 字（41 以上）の欠けには気づける広さ。
 # 実測の差は、幅が 440 ほどの曲名で 10、1〜2 字の曲名と高さで 3 まで
 LEARN_DIFFERENCE = 3
 LEARN_DIFFERENCE_RATIO = 0.025
@@ -29,17 +29,22 @@ class IdentifiedSong:
 
 
 class SongIdentifier:
-    """覚えた曲名の画像で引き、引けなければ OCR で読む。musics は今の曲リスト。"""
+    """覚えた曲名の画像で引き、引けなければ OCR で読む。musics は今の楽曲リスト。"""
 
     def __init__(self, cutter: TitleCutter, memory: TitleMemory, ocr: TextReader,
-                 musics: Iterable[Music], log: Callable[[str], object], hint: str = "") -> None:
-        """hint は、画面に曲名の字はあるのに決まらなかったとき、ログの最後に足す案内。"""
+                 musics: Iterable[Music], log: Callable[[str], object], hint: str = "",
+                 detail: Callable[[str], object] = lambda text: None) -> None:
+        """hint は、画面に曲名の字はあるのに決まらなかったとき、ログの最後に足す案内。
+
+        detail には、不具合を調べるときだけ要ること（OCR の読み）を渡す。
+        """
         self._cutter = cutter
         self._memory = memory
         self._ocr = ocr
         self._musics = list(musics)
         self._log = log
         self._hint = hint
+        self._detail = detail
 
     def identify(self, image: np.ndarray) -> IdentifiedSong | None:
         """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
@@ -48,7 +53,7 @@ class SongIdentifier:
         """
         cut = self._cutter.cut(image)
         if cut is None:
-            self._log("曲が分からない: 画面に曲名の字が見つからない")
+            self._log("楽曲名不明: 曲名の検出に失敗")
             return None
         return self._recall(cut.mask) or self._read(cut)
 
@@ -56,7 +61,7 @@ class SongIdentifier:
         try:
             title = self._memory.find_title(mask)
         except OSError as error:
-            self._log(f"覚えた曲名を使わずに続ける: {error}")
+            self._log(f"学習データの読み込みに失敗: {error}")
             return None
         found = [music for music in self._musics if music.title == title]
         if title is None or not found:
@@ -84,10 +89,10 @@ class SongIdentifier:
 
         titles = {match.title for match in matches}
         if len(titles) > 1:
-            return self._give_up(f"読みによって曲名が違う {sorted(titles)}", texts)
+            return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts)
         if not titles:
             return self._give_up(
-                f"字の読み落としがありそう {sorted(too_wide)}" if too_wide else "曲リストの曲名に決まらない", texts)
+                f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts)
         # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため
         exact = any(match.exact for match in matches)
         if exact:
@@ -103,17 +108,18 @@ class SongIdentifier:
         if cut is None or not _is_near_size(cut.mask, song.mask):
             return
         if self._remember(song.title, cut.mask):
-            self._log(f"字の形を覚えた: {song.title}")
+            self._log(f"文字を学習: {song.title}")
 
     def _remember(self, title: str, mask: np.ndarray) -> bool:
         try:
             return self._memory.remember_title(title, mask)
         except OSError as error:
-            self._log(f"曲名は決まったが、画像を覚えられない: {error}")
+            self._log(f"文字の学習に失敗: {error}")
             return False
 
     def _give_up(self, reason: str, texts: list[str]) -> None:
-        self._log(f"曲が分からない: {reason}（OCR の読み: {texts}）{self._hint}")
+        self._log(f"楽曲名不明: {reason}{self._hint}")
+        self._detail(f"OCR の認識結果: {texts}")
 
 
 def _is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:

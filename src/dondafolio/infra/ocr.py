@@ -21,8 +21,8 @@ class OcrApi:
 
     def __init__(self) -> None:
         if sys.platform != "win32":
-            raise OSError("画像の文字を読めるのは Windows だけ")
-        with explained("画像の文字を読むのに要る部品を読み込めない"):
+            raise OSError("画像の文字の認識は Windows でのみ使用できます")
+        with explained("文字認識に必要なライブラリを読み込めません"):
             prepare_threads()
             from winrt.windows.foundation import AsyncStatus
             from winrt.windows.globalization import Language
@@ -64,17 +64,17 @@ class JapaneseOcr:
 
     def __init__(self, api=None) -> None:
         self._api = OcrApi() if api is None else api
-        with explained("Windows の OCR を使えない"):
+        with explained("Windows の OCR を使用できません"):
             self._engine = self._api.create_engine(LANGUAGE)
             self._max_size = self._api.max_size()
         if self._engine is None:
-            raise OSError("日本語の OCR が Windows に入っていない。Windows の設定の「時刻と言語」→「言語と地域」で"
-                          "日本語を追加し、日本語の言語機能（光学式文字認識）を入れてください")
+            raise OSError("日本語の OCR が Windows にインストールされていません。Windows の設定の「時刻と言語」→「言語と地域」で"
+                          "日本語を追加し、日本語の言語機能（光学式文字認識）をインストールしてください")
 
     def read(self, image: np.ndarray) -> str:
         """image は BGR の画像。何も読めなければ空の文字列。失敗したら OSError。"""
         bgra = cv2.cvtColor(_fit(image, self._max_size), cv2.COLOR_BGR2BGRA)
-        with explained("画像の文字を読めない"), closing(self._api.create_bitmap(bgra)) as bitmap:
+        with explained("文字認識に失敗"), closing(self._api.create_bitmap(bgra)) as bitmap:
             operation = self._api.recognize(self._engine, bitmap)
             return wait_for(operation, self._api.started, OCR_TIMEOUT).text
 

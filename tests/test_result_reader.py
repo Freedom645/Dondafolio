@@ -111,7 +111,7 @@ def test_hidden_crown_loses_only_the_crown(reader, values):
 
 
 def test_unreadable_number_loses_only_that_number():
-    # スコアの見本だけが無い状態
+    # スコアの認識用データだけが無い状態
     reader = TemplateResultReader({})
     for values in LEARNED:
         reader.learn(screen(values), replace(values, score=None))
@@ -204,7 +204,7 @@ def test_screen_without_a_balloon_is_not_completed(reader, values):
 
 def test_incomplete_screen_is_not_compared_with_templates(reader, monkeypatch):
     def fail(*args):
-        raise AssertionError("見本と比べた")
+        raise AssertionError("認識用データと比べた")
 
     for name in ("read_digits", "read_crown", "read_course"):
         monkeypatch.setattr(result_reader, name, fail)

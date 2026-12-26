@@ -86,7 +86,7 @@ def test_line_number_counts_newlines_in_titles(tmp_path):
 def test_missing_or_duplicated_column(tmp_path, column):
     path = tmp_path / "plays.tsv"
     write_rows(path, GOOD_ROW, columns=[c for c in GOOD_ROW if c != column])
-    with pytest.raises(AnswerFileError, match=f"列 {column} が無い"):
+    with pytest.raises(AnswerFileError, match=f"列 {column} がありません"):
         load_answers(path)
     write_rows(path, GOOD_ROW, columns=[*GOOD_ROW, column])
     with pytest.raises(AnswerFileError, match=f"列 {column} が重複"):
@@ -96,8 +96,8 @@ def test_missing_or_duplicated_column(tmp_path, column):
 @pytest.mark.parametrize(("tail", "message"), [
     (b"b\t1\n", "3 行目: 列 good "),  # 欄が足りない
     (b"\n", "3 行目: 列 stamp "),
-    (b"b" + b"\t" * 9 + b"\n", "3 行目: 見出しより"),
-    (b'"b\t1\nc\t2\n', "3 行目: タブ区切り"),  # 引用符が閉じていない
+    (b"b" + b"\t" * 9 + b"\n", "3 行目: 列数がヘッダーより"),
+    (b'"b\t1\nc\t2\n', "3 行目: TSV"),  # 引用符が閉じていない
     ("曲".encode("cp932"), "UTF-8"),
 ])
 def test_broken_rows_are_not_skipped(tmp_path, tail, message):
@@ -158,7 +158,7 @@ def test_unknown_option_value_is_an_error(tmp_path, column, value):
 def test_empty_answer_file(tmp_path):
     path = tmp_path / "plays.tsv"
     path.touch()
-    with pytest.raises(AnswerFileError, match="列 stamp が無い"):
+    with pytest.raises(AnswerFileError, match="列 stamp がありません"):
         load_answers(path)
 
 

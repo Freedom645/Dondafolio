@@ -1,4 +1,4 @@
-"""窓の取り込み。Windows の API は偽物に差し替える。"""
+"""ウィンドウの取り込み。Windows の API は偽物に差し替える。"""
 import sys
 import threading
 from types import SimpleNamespace
@@ -102,14 +102,14 @@ class FakeGraphics:
     def read_frame(self, frame):
         self._do("read", None)
         image = np.zeros((frame.content_size.height, frame.content_size.width, 3), np.uint8)
-        image[3:-1, 1:-1] = frame.value  # 枠と題名の帯は 0 のまま
+        image[3:-1, 1:-1] = frame.value  # 枠とタイトルの帯は 0 のまま
         return image
 
 
 class FakeWindows:
-    """幅 1 の枠と高さ 3 の題名の帯がある窓。"""
+    """幅 1 の枠と高さ 3 のタイトルの帯があるウィンドウ。"""
 
-    def __init__(self, titles=("架空の窓",)):
+    def __init__(self, titles=("架空のウィンドウ",)):
         self.titles = titles
         self.open, self.minimized = True, False
         self.width, self.height = 12, 10
@@ -220,7 +220,7 @@ def test_close_twice(capture, graphics):
 
 def test_close_continues_after_a_failure(capture, graphics):
     graphics.session.error = RuntimeError("boom")
-    with pytest.raises(OSError, match="片付けられない"):
+    with pytest.raises(OSError, match="終了処理に失敗"):
         capture.close()
     assert [graphics.pool.closed, graphics.device.closed] == [1, 1]
     capture.close()
@@ -237,7 +237,7 @@ def test_close_continues_after_a_failure(capture, graphics):
 def test_failure_while_starting_cleans_up(windows, fail, made, error):
     graphics = FakeGraphics(fail, error)
     graphics.device.error = OSError("片付けの失敗")  # 始められない理由を隠さない
-    with pytest.raises(OSError, match="始められない: boom"):
+    with pytest.raises(OSError, match="開始できません: boom"):
         WindowCapture(7, windows, graphics)
     assert [n for n in ("device", "pool", "session") if getattr(graphics, n).closed] == made
 
@@ -248,7 +248,7 @@ def test_failure_while_capturing_is_explained(windows, fail):
     capture = WindowCapture(7, windows, graphics)
     frame = Frame(1) if fail == "read" else Frame(1, 22, 20)
     graphics.pool.frames = [frame]
-    with pytest.raises(OSError, match="取り込めない: boom"):
+    with pytest.raises(OSError, match="キャプチャできません: boom"):
         capture.latest()
     assert frame.closed == 1
 
@@ -256,45 +256,45 @@ def test_failure_while_capturing_is_explained(windows, fail):
 def test_failure_while_receiving_frames_closes_the_received_one(capture, graphics):
     frame = Frame(1)
     graphics.pool.frames = [frame, OSError("boom")]
-    with pytest.raises(OSError, match="取り込めない"):
+    with pytest.raises(OSError, match="キャプチャできません"):
         capture.latest()
     assert frame.closed == 1
 
 
 def test_finder_captures_only_the_titled_window(graphics):
-    finder = TitledWindowFinder("架空の窓", FakeWindows(["別の窓", "架空の窓"]), graphics)
+    finder = TitledWindowFinder("架空のウィンドウ", FakeWindows(["別のウィンドウ", "架空のウィンドウ"]), graphics)
     assert isinstance(finder.find(), WindowCapture)
     assert graphics.handles == [8]
     assert graphics.session.started
 
 
-@pytest.mark.parametrize("titles", [[], ["別の窓"]])
+@pytest.mark.parametrize("titles", [[], ["別のウィンドウ"]])
 def test_finder_without_the_window(graphics, titles):
-    assert TitledWindowFinder("架空の窓", FakeWindows(titles), graphics).find() is None
+    assert TitledWindowFinder("架空のウィンドウ", FakeWindows(titles), graphics).find() is None
     assert graphics.handles == []
 
 
 def test_finder_does_not_choose_from_many(graphics):
     with pytest.raises(OSError, match="2 個"):
-        TitledWindowFinder("架空の窓", FakeWindows(["架空の窓"] * 2), graphics).find()
+        TitledWindowFinder("架空のウィンドウ", FakeWindows(["架空のウィンドウ"] * 2), graphics).find()
     assert graphics.handles == []
 
 
 def test_finder_on_an_unsupported_windows(windows, graphics):
     graphics.supported = False
-    with pytest.raises(OSError, match="対応していない"):
-        TitledWindowFinder("架空の窓", windows, graphics).find()
+    with pytest.raises(OSError, match="対応していません"):
+        TitledWindowFinder("架空のウィンドウ", windows, graphics).find()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
 def test_only_works_on_windows():
-    with pytest.raises(OSError, match="Windows だけ"):
+    with pytest.raises(OSError, match="Windows でのみ"):
         GraphicsApi()
-    with pytest.raises(OSError, match="Windows だけ"):
-        TitledWindowFinder("架空の窓")
+    with pytest.raises(OSError, match="Windows でのみ"):
+        TitledWindowFinder("架空のウィンドウ")
 
 
-# ---- ここから下は本物の winrt を使う。GPU も表示中の窓も要らないものだけ ----
+# ---- ここから下は本物の winrt を使う。GPU も表示中のウィンドウも要らないものだけ ----
 
 @on_windows
 def test_winrt_names_exist():
