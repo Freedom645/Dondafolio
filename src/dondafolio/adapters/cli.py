@@ -1,4 +1,4 @@
-"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/import-scores.md。"""
+"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/gui.md・docs/import-scores.md。"""
 import argparse
 import contextlib
 import sqlite3
@@ -22,6 +22,8 @@ from ..application.accuracy import (
 from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
+from .gui.presenter import Form, Presenter, SongChoice, Window
+from .monitor import Monitor
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
@@ -35,23 +37,35 @@ from .vision.templates import Templates, save_templates
 from .watch import ConsoleOutput, Desktop, WindowsDesktop, open_windows_ocr, watch
 
 
+def open_tk_window() -> Window:
+    """tkinter の窓。使えなければ OSError。tkinter は使うときに読み込む。"""
+    try:
+        from .gui.window import TkWindow
+    except ImportError as error:
+        raise OSError(f"tkinter を使えないので、窓を開けない: {error}") from error
+    return TkWindow()
+
+
 def main(
     argv: Sequence[str] | None = None,
     desktop: Desktop | None = None,
     wait: Callable[[float], object] = time.sleep,
     clock: Callable[[], datetime] = datetime.now,
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
+    open_window: Callable[[], Window] = open_tk_window,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop・wait・clock・open_ocr は watch だけが使う。省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
-    open_ocr は --songs を付けたときだけ呼ぶ。OCR を使えなければ OSError。
+    desktop・clock・open_ocr は watch と gui、wait は watch、open_window は gui だけが使う。
+    省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
+    open_ocr は曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、窓を開けなければ OSError。
     """
     for stream in (sys.stdout, sys.stderr):
         # Windows でファイルやパイプへ出すと、表せない文字で落ちることがある
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(errors="backslashreplace")
-    outside = argparse.Namespace(desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr)
+    outside = argparse.Namespace(
+        desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr, open_window=open_window)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -78,16 +92,13 @@ def _parser() -> argparse.ArgumentParser:
     watching = commands.add_parser("watch", help="ゲームの窓を見続けて、画面の状態を state.txt に書く。Ctrl+C で止める")
     watching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
     watching.add_argument("--window", metavar="<窓の題名>", help="省くと、見えている窓の題名の一覧を出して終わる")
-    watching.add_argument("--record", action="store_true", help="リザルトを撮り、読んだ結果を出力先のフォルダに残す")
-    watching.add_argument(
-        "--templates", type=Path, metavar="<見本.npz>",
-        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類・オート・サポートだけを読む",
-    )
-    watching.add_argument(
-        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
-        help="--record で曲名も残す。ファイルを省くと同梱の曲リストを使う。Windows の日本語の OCR が要る",
-    )
+    _add_record_options(watching)
     watching.set_defaults(run=_watch)
+    gui = commands.add_parser("gui", help="監視を始めて止める窓を開く。渡した値は、窓の始めの値になる")
+    gui.add_argument("folder", type=Path, nargs="?", metavar="<出力先のフォルダ>")
+    gui.add_argument("--window", metavar="<窓の題名>", help="取り込む窓の題名")
+    _add_record_options(gui)
+    gui.set_defaults(run=_gui)
     scores = commands.add_parser("import-scores", help="前からある自己ベストを、scores.tsv から一度だけ取り込む")
     scores.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
     scores.add_argument("scores", type=Path, metavar="<scores.tsv>")
@@ -109,6 +120,18 @@ def _parser() -> argparse.ArgumentParser:
     teaching.add_argument("--overwrite", action="store_true", help="同じ形を別の曲名で覚えていれば、置き換える")
     teaching.set_defaults(run=_teach_title)
     return parser
+
+
+def _add_record_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--record", action="store_true", help="リザルトを撮り、読んだ結果を出力先のフォルダに残す")
+    parser.add_argument(
+        "--templates", type=Path, metavar="<見本.npz>",
+        help="--record で値を読むのに使う、learn-images で作った見本。省くと画像を撮り、スコアの種類・オート・サポートだけを読む",
+    )
+    parser.add_argument(
+        "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
+        help="--record で曲名も残す。ファイルを省くと同梱の曲リストを使う。Windows の日本語の OCR が要る",
+    )
 
 
 def _check_images(args: argparse.Namespace) -> int:
@@ -166,6 +189,33 @@ def _watch(args: argparse.Namespace) -> int:
         return _fail(str(error))
     except KeyboardInterrupt:
         pass  # 利用者が止めた
+    return 0
+
+
+def _gui(args: argparse.Namespace) -> int:
+    # watch と同じ組み合わせを断る。出力先と題名は、窓で入れられるので確かめない
+    check_settings(WatchSettings(args.folder or Path(), args.window or "", args.record, args.templates, args.songs))
+    if args.songs is None:
+        choice, songs = SongChoice.NONE, ""
+    elif args.songs == BUNDLED_SONGS:
+        choice, songs = SongChoice.BUNDLED, ""
+    else:
+        choice, songs = SongChoice.FILE, str(args.songs)
+    form = Form(str(args.folder or ""), args.window or "", args.record, str(args.templates or ""), choice, songs)
+    try:
+        window = args.open_window()
+    except OSError as error:
+        return _fail(str(error))
+    monitor = Monitor(args.desktop, args.clock, args.open_ocr)
+    try:
+        Presenter(window, monitor, args.desktop.titles, args.clock).open(form)
+        window.run()
+    except KeyboardInterrupt:
+        pass  # 利用者が止めた
+    finally:
+        # 窓が思わぬ形で終わっても、監視のスレッドを残さない。応答しない窓も残さない
+        monitor.stop()
+        window.close()
     return 0
 
 
