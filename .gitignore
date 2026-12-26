@@ -13,6 +13,8 @@ local/
 *.sqlite3
 *.npz
 *.png
+# 使い方のページに載せる、アプリの画面だけ（scripts/make_screenshots.py が作る）
+!site/images/*.png
 *.jpg
 *.jpeg
 *.bmp

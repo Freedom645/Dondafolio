@@ -226,7 +226,8 @@ def _gui(args: argparse.Namespace) -> int:
     form = replace(form, **{name: str(value) for name, value in given.items() if value is not None}).normalized()
     monitor = Monitor(args.desktop, args.clock, args.open_ocr)
     try:
-        Presenter(window, monitor, args.desktop.titles, args.clock, preferences.save, args.desktop.open_language_settings).open(
+        Presenter(window, monitor, args.desktop.titles, args.clock, preferences.save, args.desktop.open_language_settings,
+                  args.desktop.open_manual).open(
             form, failure)
         window.run()
     except KeyboardInterrupt:

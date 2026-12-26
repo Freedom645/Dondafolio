@@ -1,0 +1,37 @@
+"""使い方のページの、リンク切れと、決まりに反するものが無いか。"""
+import re
+from pathlib import Path
+
+from dondafolio.infra.shell import MANUAL_URL
+
+SITE = Path(__file__).resolve().parents[1] / "site"
+PAGE = (SITE / "index.html").read_text(encoding="utf-8")
+SCREENSHOTS = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
+
+
+def test_links_inside_the_page_lead_somewhere():
+    ids = re.findall(r'\bid="([^"]+)"', PAGE)
+    assert len(ids) == len(set(ids))
+    anchors = set(re.findall(r'href="#([^"]+)"', PAGE))
+    assert anchors == set(ids)  # 目次に載っていない節も見つける
+
+
+def test_nothing_is_loaded_from_outside():
+    loaded = re.findall(r'<(?:img|script|link|iframe)\b[^>]*?\b(?:src|href)="([^"]+)"', PAGE)
+    assert sorted(loaded) == sorted(["data:,", "style.css", *(f"images/{name}" for name in SCREENSHOTS)])
+    assert not re.search(r"url\(|@import", (SITE / "style.css").read_text(encoding="utf-8"))
+
+
+def test_only_screenshots_of_the_app_are_published():
+    files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
+    assert files == {"index.html", "style.css", *(f"images/{name}" for name in SCREENSHOTS)}
+
+
+def test_images_are_described():
+    images = re.findall(r"<img\b[^>]*>", PAGE)
+    assert images and all(re.search(r'alt="[^"]+"', image) for image in images)
+
+
+def test_the_app_opens_this_page():
+    assert MANUAL_URL == "https://freedom645.github.io/Dondafolio/"
+    assert MANUAL_URL in (SITE.parent / "release" / "README.txt").read_text(encoding="utf-8")

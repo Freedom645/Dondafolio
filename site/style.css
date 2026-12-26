@@ -1,0 +1,120 @@
+/* 外部のフォントや画像は読み込まない。フォントは Windows などに入っているものを使う */
+:root {
+  --ink: #1f2747;
+  --lane: #2c3a78;
+  --lane-edge: #45559c;
+  --don: #e4573d;
+  --ka: #58b6d6;
+  --mist: #eef1f9;
+  --link: #2a4bb5;
+}
+
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+
+body {
+  margin: 0;
+  color: var(--ink);
+  background: #fff;
+  font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif;
+  font-size: 1rem;
+  line-height: 1.9;
+}
+
+a { color: var(--link); text-underline-offset: 0.2em; }
+:focus-visible { outline: 3px solid var(--don); outline-offset: 3px; }
+
+.wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
+
+/* 始めの帯。3 つの手順を、レーンを流れる音符として並べる */
+.intro { background: var(--ink); color: #fff; padding-top: 3.5rem; }
+.intro h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.35; }
+.intro p { max-width: 38em; margin: 1rem 0 2.5rem; }
+
+.lane { background: var(--lane); border-block: 6px solid var(--lane-edge); }
+.lane ol {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.5rem;
+  list-style: none;
+  margin-block: 0;
+  padding-block: 1.75rem;
+}
+.lane li { display: flex; align-items: center; gap: 1rem; line-height: 1.5; }
+.lane strong { display: block; font-size: 1.15rem; }
+.note {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border: 5px solid #fff;
+  border-radius: 50%;
+  background: var(--don);
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+.lane li:nth-child(2) .note { background: var(--ka); color: var(--ink); }
+.lane li:nth-child(3) .note { width: 5.25rem; height: 5.25rem; font-size: 1.9rem; }
+
+.get { padding-block: 2rem 2.5rem; }
+.button {
+  display: inline-block;
+  padding: 0.7rem 1.6rem;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.button:hover { background: var(--mist); }
+.get small { display: block; margin-top: 0.75rem; font-size: 0.9rem; }
+
+/* 本文 */
+.page { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; padding-block: 3rem 4rem; }
+nav { position: sticky; top: 1.5rem; align-self: start; font-size: 0.95rem; }
+nav ul { list-style: none; margin: 0; padding: 0; }
+nav a { display: block; padding: 0.3rem 0; color: var(--ink); text-decoration: none; }
+nav a:hover { color: var(--link); text-decoration: underline; }
+
+main > section + section { margin-top: 4rem; }
+main p, main li, main dd { max-width: 42em; }
+h2 { margin: 0 0 1rem; font-size: 1.7rem; line-height: 1.4; }
+h3 { margin: 2.25rem 0 0.5rem; font-size: 1.15rem; line-height: 1.5; }
+main ol, main ul { padding-left: 1.5rem; }
+main li + li { margin-top: 0.4rem; }
+
+figure { margin: 1.75rem 0; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid #b9c1da; }
+figcaption { margin-top: 0.5rem; font-size: 0.9rem; }
+
+.scroll { overflow-x: auto; margin: 1.25rem 0; }
+table { border-collapse: collapse; width: 100%; line-height: 1.7; }
+th, td { padding: 0.6rem 1rem 0.6rem 0; border-bottom: 1px solid #d5dbec; text-align: left; vertical-align: top; }
+tbody th { min-width: 9em; font-weight: 700; }
+
+code { font-family: Consolas, "BIZ UDGothic", monospace; font-size: 0.95em; background: var(--mist); padding: 0.1em 0.35em; }
+pre { overflow-x: auto; margin: 1rem 0; padding: 1rem 1.25rem; background: var(--mist); line-height: 1.6; }
+pre code { padding: 0; background: none; }
+
+.caution { margin: 1.5rem 0; padding: 1rem 1.25rem; background: #fdeeea; max-width: 44em; }
+
+details { border-bottom: 1px solid #d5dbec; }
+summary { padding: 0.9rem 0; font-weight: 700; cursor: pointer; }
+details > :last-child { margin-bottom: 1.25rem; }
+
+footer { background: var(--mist); font-size: 0.9rem; padding-block: 2rem; }
+footer p { max-width: 52em; margin: 0.25rem 0; }
+
+@media (max-width: 52rem) {
+  .lane ol { grid-template-columns: 1fr; }
+  .lane .note, .lane li:nth-child(3) .note { width: 3.5rem; height: 3.5rem; font-size: 1.3rem; }
+  .page { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
+  nav { position: static; }
+  nav ul { columns: 2; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+}

@@ -1,0 +1,98 @@
+"""使い方のページ（site/）に載せる、アプリの画面を撮り直す。Windows で動かす。Pillow が要る。
+
+python scripts/make_screenshots.py
+
+曲名と値は架空のもの。撮っている間、アプリのウィンドウの前にほかのものを出さない。
+"""
+import ctypes
+from datetime import datetime
+from pathlib import Path
+
+ctypes.windll.shcore.SetProcessDpiAwareness(1)  # 画面を読み込む前に呼ぶ
+
+from PIL import ImageGrab  # noqa: E402
+
+from dondafolio.adapters.gui.preferences import Form  # noqa: E402
+from dondafolio.adapters.gui.presenter import OCR_MISSING, Presenter  # noqa: E402
+from dondafolio.adapters.gui.records import BEST_COLUMNS, Records  # noqa: E402
+from dondafolio.adapters.gui.window import TkWindow  # noqa: E402
+from dondafolio.adapters.monitor import MonitorStatus, StateChanged, StatusChanged  # noqa: E402
+from dondafolio.domain.screen import ScreenState  # noqa: E402
+
+IMAGES = Path(__file__).resolve().parents[1] / "site" / "images"
+# 曲名、難易度、スコア、王冠、良、可、不可、最大コンボ、連打、記録回数
+BESTS = [
+    ("架空のまつり", "おに", 876540, "フルコンボ", 512, 38, 0, 550, 41, 3),
+    ("架空のまつり", "おに(裏)", 698120, "未クリア", 471, 96, 52, 118, 33, 1),
+    ("そらとぶくじら", "おに", 1002300, "ドンダフルコンボ", 640, 0, 0, 640, 27, 5),
+    ("夕ぐれマーチ", "むずかしい", 765430, "クリア", 288, 41, 7, 163, 19, 2),
+]
+NAMES = ("曲名", "難易度", "スコア", "王冠", "良", "可", "不可", "最大コンボ", "連打", "記録回数")
+
+
+class ShownMonitor:
+    def __init__(self) -> None:
+        self.events = [StatusChanged(MonitorStatus.RUNNING), StateChanged(ScreenState.SELECT)]
+
+    def start(self, settings: object) -> bool:
+        return True
+
+    def stop(self) -> None:
+        self.events.append(StatusChanged(MonitorStatus.STOPPED))
+
+    def take_events(self) -> list:
+        events, self.events = self.events, []
+        return events
+
+
+def main() -> None:
+    window = TkWindow()
+    root = window._root
+    root.geometry("860x360+80+80")
+    root.attributes("-topmost", True)
+    monitor = ShownMonitor()
+    presenter = Presenter(window, monitor, list, lambda: datetime(2026, 1, 2, 20, 12, 5), lambda form: None,
+                          lambda: None, lambda: None)
+    presenter.open(Form(r"C:\Games\Dondafolio\data"))
+
+    def grab(widget, name: str) -> None:
+        widget.update()
+        x, y = widget.winfo_rootx(), widget.winfo_rooty()
+        ImageGrab.grab((x, y, x + widget.winfo_width(), y + widget.winfo_height())).save(IMAGES / name, optimize=True)
+
+    def tabs():
+        return root.nametowidget(window._log.master.winfo_parent())
+
+    def shoot_log() -> None:
+        window.update_log(0, [
+            "2026-01-02 20:12:31 状態: プレイ中", "2026-01-02 20:12:31 曲名 架空のまつり",
+            "2026-01-02 20:14:52 状態: プレイ終了",
+            "2026-01-02 20:14:55 20260102-201452  曲名 架空のまつり  スコア 876540  良 512  可 38  不可 0  "
+            "最大コンボ 550  連打 41  王冠 フルコンボ  難易度 おに  スコアの種類 真打  自己ベスト更新",
+        ])
+        grab(root, "main.png")
+        window.show_notice(OCR_MISSING)
+        grab(root, "ocr.png")
+        window.show_notice("")
+        rows = []
+        for best in BESTS:
+            row = {"スコアの種類": "真打", **dict(zip(NAMES, best, strict=True))}
+            rows.append(tuple(str(row.get(column, "")) for column in BEST_COLUMNS))
+        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "")
+        tabs().select(1)
+        grab(root, "bests.png")
+        presenter.stop()
+        presenter.open_settings()
+        window._dialog._window.attributes("-topmost", True)
+        root.after(500, finish)
+
+    def finish() -> None:
+        grab(window._dialog._window, "settings.png")
+        root.destroy()
+
+    root.after(800, shoot_log)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()
