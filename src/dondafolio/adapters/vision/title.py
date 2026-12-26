@@ -18,6 +18,9 @@ OUTLINE_REACH = 2  # 字の隣の画素から、この距離までに黒があ�
 # 字の隣の画素のうち、縁とみなせるものの割合の下限。上げすぎると、きらきらなどで縁の一部が隠れた字が落ち、
 # 別の曲名と同じ形になりうる。背景の白が混ざるほうは「違う」になるだけなので、上げない
 OUTLINE_RATIO_MIN = 0.8
+# 画数の多い字は、線の間が狭くて縁の黒が灰色ににじみ、線ごとに見ると縁が無い。すき間がこの幅までの白は
+# ひとまとまりとみなし、その外側の縁でも確かめる。実画像 353 枚を 4 通りの大きさにして、2 では字が落ち、4 と 6 では落ちなかった
+STROKE_GAP_MAX = 4
 
 # 比べるときのしきい値。これも実画像では未確認
 SIZE_DIFFERENCE_MAX = 2  # 許す幅と高さの違い
@@ -25,6 +28,7 @@ SHIFT = 2  # 許す位置のずれ
 RESIDUE_MAX = 3  # 1px 太らせても覆えない画素のかたまりの、許す画素数。2×2 の点の有無も見分ける
 
 _AROUND = np.ones((3, 3), np.uint8)
+_GAP = np.ones((STROKE_GAP_MAX + 1, STROKE_GAP_MAX + 1), np.uint8)
 _REACH = np.ones((OUTLINE_REACH * 2 + 1, OUTLINE_REACH * 2 + 1), np.uint8)
 
 
@@ -58,8 +62,21 @@ def find_letters(screen: np.ndarray, box: tuple[int, int, int, int]) -> TitleAre
     black = (region.max(axis=2) <= BLACK_MAX).astype(np.uint8)
     near_black = cv2.dilate(black, _REACH) > 0
 
-    letters = np.zeros((height, width), np.uint8)
-    count, labels, stats, _ = cv2.connectedComponentsWithStats(white, connectivity=8)
+    # 縁のあるまとまりの中の白と、それだけで縁のある白
+    letters = _outlined(cv2.morphologyEx(white, cv2.MORPH_CLOSE, _GAP), near_black) & white
+    letters = (letters | _outlined(white, near_black)) * 255
+
+    if not letters.any():
+        return None
+    x, y, w, h = cv2.boundingRect(letters)
+    return TitleArea(letters[y : y + h, x : x + w].copy(), x0 + x, y0 + y)
+
+
+def _outlined(shapes: np.ndarray, near_black: np.ndarray) -> np.ndarray:
+    """shapes のかたまりのうち、縁に囲まれ、端につながらないもの。0 か 1。"""
+    height, width = shapes.shape
+    outlined = np.zeros((height, width), np.uint8)
+    count, labels, stats, _ = cv2.connectedComponentsWithStats(shapes, connectivity=8)
     for label in range(1, count):
         x, y, w, h = (int(v) for v in stats[label, :4])
         if x == 0 or y == 0 or x + w == width or y + h == height:
@@ -69,12 +86,8 @@ def find_letters(screen: np.ndarray, box: tuple[int, int, int, int]) -> TitleAre
         blob = (labels[area] == label).astype(np.uint8)
         ring = (cv2.dilate(blob, _AROUND) > 0) & (blob == 0)
         if near_black[area][ring].mean() >= OUTLINE_RATIO_MIN:
-            letters[area][blob > 0] = 255
-
-    if not letters.any():
-        return None
-    x, y, w, h = cv2.boundingRect(letters)
-    return TitleArea(letters[y : y + h, x : x + w].copy(), x0 + x, y0 + y)
+            outlined[area][blob > 0] = 1
+    return outlined
 
 
 def is_same_title(a: np.ndarray, b: np.ndarray) -> bool:

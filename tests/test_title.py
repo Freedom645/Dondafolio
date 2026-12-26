@@ -3,7 +3,7 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.title import extract_title, is_same_title
+from dondafolio.adapters.vision.title import extract_title, find_title_area, is_same_title
 from dondafolio.domain.play import PlayResult
 from tests.synthetic import draw_title, result_screen
 
@@ -61,6 +61,36 @@ def test_white_patterns_without_an_outline_are_ignored():
     cv2.rectangle(image, (1500, 60), (1650, 80), (255, 255, 255), -1)
     expected = draw_title(image, "TILL")
     np.testing.assert_array_equal(extract_title(image), expected)
+
+
+def draw_strokes(image, x, y, outlined=True):
+    """横線の詰まった、画数の多い字。線の間は狭く、縁の黒が灰色ににじんでいる。描いた字のマスクを返す。"""
+    letter = np.zeros((45, 40), np.uint8)
+    for top in range(0, 45, 8):
+        letter[top : top + 5] = 255
+    if outlined:
+        cv2.rectangle(image, (x - 6, y - 6), (x + 45, y + 50), (0, 0, 0), -1)
+        image[y : y + 45, x : x + 40] = 130
+    image[y : y + 45, x : x + 40][letter > 0] = 255
+    return letter
+
+
+def test_letters_with_dense_strokes_are_kept():
+    # 頭の字が落ちると、残りが同じ別の曲名と同じ形になる
+    image = screen("DRUM")
+    rest = extract_title(image)
+    letter = draw_strokes(image, find_title_area(image).x - 60, 50)
+    mask = extract_title(image)
+    assert mask.shape[1] > rest.shape[1] + 40
+    rows = np.flatnonzero(mask[:, :40].any(axis=1))
+    np.testing.assert_array_equal(mask[rows[0] : rows[-1] + 1, :40], letter)
+    assert not same(mask, rest)
+
+
+def test_dense_white_patterns_without_an_outline_are_ignored():
+    image = screen("DRUM")
+    draw_strokes(image, 1300, 50, outlined=False)
+    np.testing.assert_array_equal(extract_title(image), mask_of("DRUM"))
 
 
 def test_a_pattern_enclosed_by_letters_makes_the_title_different():
