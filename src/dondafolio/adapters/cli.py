@@ -28,6 +28,7 @@ from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
 from .settings import InputError, WatchSettings, check_settings, read_songs, read_templates
 from .songs import BUNDLED_SONGS
 from .store import AlreadyImportedError, Store
+from .teaching import quoted, teach_title
 from .vision.frame import normalize
 from .vision.result_reader import MissingTemplates, TemplateResultReader, find_missing
 from .vision.templates import Templates, save_templates
@@ -97,6 +98,16 @@ def _parser() -> argparse.ArgumentParser:
     scores.add_argument("--score-type", choices=SCORE_TYPES, help="ファイルに score_type の列が無いときの、スコアの種類")
     scores.add_argument("--skip-unknown", action="store_true", help="曲リストの曲に決まらない行を除いて取り込む")
     scores.set_defaults(run=_import_scores)
+    teaching = commands.add_parser("teach-title", help="読めなかった曲名を、撮ってあるリザルトの画像から覚える")
+    teaching.add_argument("folder", type=Path, metavar="<出力先のフォルダ>")
+    teaching.add_argument("stamp", metavar="<stamp>", help="shots の画像の名前から .png を除いたもの")
+    teaching.add_argument("title", metavar="<曲名>", help="曲リストにある曲名")
+    teaching.add_argument(
+        "--songs", type=Path, default=BUNDLED_SONGS, metavar="<曲リスト.tsv>",
+        help="監視で使うものと同じ曲リスト。省くと同梱の曲リストを使う",
+    )
+    teaching.add_argument("--overwrite", action="store_true", help="同じ形を別の曲名で覚えていれば、置き換える")
+    teaching.set_defaults(run=_teach_title)
     return parser
 
 
@@ -195,6 +206,18 @@ def _unknown_lines(rows: list[ScoreRow]) -> list[str]:
         return []
     lines = [f"  {row.where}: {row.title}" + (f"（副題 {row.subtitle}）" if row.subtitle else "") for row in rows]
     return [f"曲リストの曲に決まらない行: {len(rows)} 行", *lines]
+
+
+def _teach_title(args: argparse.Namespace) -> int:
+    taught = teach_title(args.folder, args.stamp, args.title, args.songs, overwrite=args.overwrite)
+    if taught.replaced:
+        print(f"{quoted(taught.replaced)}で覚えていた形を置き換えた: {taught.title}")
+    elif taught.added:
+        print(f"曲名を覚えた: {taught.title}")
+    else:
+        print(f"すでにこの曲名で覚えている: {taught.title}")
+    print("過去の記録は変わらない。次のプレイから、この曲名で記録する")
+    return 0
 
 
 def _match(folder: Path, answers_path: Path) -> Matching:

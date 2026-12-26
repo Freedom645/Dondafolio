@@ -144,15 +144,21 @@ class Recorded:
 
 class Store:
 
-    def __init__(self, path):
+    def __init__(self, path, *, existing=False):
+        """existing なら、すでにあるファイルを開くだけで、表を作りも直しもしない。無ければ OSError。"""
         self.path = path
+        if existing and not os.path.isfile(path):
+            raise FileNotFoundError("ファイルが無い")
         parent = os.path.dirname(os.path.abspath(path))
         os.makedirs(parent, exist_ok=True)
         self.lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         try:
-            self._prepare_tables()
+            if not existing:
+                self._prepare_tables()
+            elif not self._columns("title_image"):
+                raise OSError("曲名を覚える表が無い。監視を --record で一度始めると作られる")
         except BaseException:
             self.db.close()
             raise
@@ -322,14 +328,36 @@ class Store:
         """曲名と `extract_title` のマスクの組を覚える。同じ形をその曲名で覚えていれば、足さずに False を返す。"""
         if not title:
             raise ValueError("曲名が空")
-        height, width = mask.shape
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
             if title in self._titles_like(mask):
                 return False
-            self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
-                            (title, width, height, np.packbits(mask > 0).tobytes()))
+            self._put_title(title, mask)
             return True
+
+    @_as_os_error("曲名の画像を覚えられない")
+    def teach_title(self, title, mask, *, overwrite=False):
+        """利用者が決めた曲名でマスクを覚える。`(足したか, 同じ形で覚えていた別の曲名の列)` を返す。
+
+        別の曲名があれば、overwrite のときだけ、その形を消して置き換える。そうでなければ何も変えない。
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
+            known = self._title_rows_like(mask)
+            others = sorted({row["title"] for row in known} - {title})
+            if others and not overwrite:
+                return False, others
+            self.db.executemany("DELETE FROM title_image WHERE id=?",
+                                [(row["id"],) for row in known if row["title"] != title])
+            added = all(row["title"] != title for row in known)
+            if added:
+                self._put_title(title, mask)
+            return added, others
+
+    def _put_title(self, title, mask):
+        height, width = mask.shape
+        self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
+                        (title, width, height, np.packbits(mask > 0).tobytes()))
 
     @_as_os_error("覚えた曲名の画像を読めない")
     def find_title(self, mask):
@@ -340,20 +368,18 @@ class Store:
 
     def _titles_like(self, mask):
         """マスクと同じと判定された曲名の集合。"""
+        return {row["title"] for row in self._title_rows_like(mask)}
+
+    def _title_rows_like(self, mask):
+        """マスクと同じと判定された、title_image 表の行。"""
         height, width = mask.shape
         rows = self.db.execute(
-            "SELECT title, width, height, bits FROM title_image"
+            "SELECT id, title, width, height, bits FROM title_image"
             " WHERE width BETWEEN ? AND ? AND height BETWEEN ? AND ?",
             (width - SIZE_DIFFERENCE_MAX, width + SIZE_DIFFERENCE_MAX,
              height - SIZE_DIFFERENCE_MAX, height + SIZE_DIFFERENCE_MAX)).fetchall()
-        titles = set()
-        for row in rows:
-            if row["title"] in titles:
-                continue
-            known = _title_mask(row)
-            if known is not None and is_same_title(mask, known):
-                titles.add(row["title"])
-        return titles
+        masks = [(row, _title_mask(row)) for row in rows]
+        return [row for row, known in masks if known is not None and is_same_title(mask, known)]
 
     # ---- セッション ----
 
