@@ -42,6 +42,15 @@ def show_error(text: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, text, "Dondafolio", 0x10)  # MB_ICONERROR
 
 
+def separate_from_python() -> None:
+    """Python から動かしたとき、タスクバーに Python ではなくこのアプリのアイコンを出す。ウィンドウを開く前に呼ぶ。
+
+    配布したアプリでは呼ばない。exe のアイコンが出るうえ、ピン留めしたものと別のアプリに見えてしまう。
+    """
+    if sys.platform == "win32":
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Dondafolio")
+
+
 def _open(target: str) -> None:
     if sys.platform != "win32":
         raise OSError("Windows でのみ開けます")

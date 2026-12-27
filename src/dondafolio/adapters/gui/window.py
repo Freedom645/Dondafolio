@@ -2,8 +2,11 @@
 
 tkinter が無い環境があるので、ウィンドウを開くときにだけ import する。
 """
+import contextlib
+import sys
 import tkinter
 from collections.abc import Callable, Sequence
+from pathlib import Path
 from tkinter import ttk
 
 from ...domain.release import Release, Version
@@ -16,6 +19,7 @@ from .table import Column, Table
 from .update_dialog import UpdateDialog, UpdateQuestion
 
 TITLE = "Dondafolio"
+ICON = Path(__file__).with_name("icon.ico")  # scripts/make_icon.py が作る
 ASK_DELAY = 200  # 起動してすぐには、上に開くためのウィンドウの位置が決まっていない（ミリ秒）
 TEXT_WIDTHS = {"日時": 140, "曲名": 220, "リザルトの曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
 
@@ -68,6 +72,9 @@ class TkWindow:
         self._naming: NamingDialog | None = None
         self._update: Dialog | None = None  # 更新について尋ねるか、知らせるもの
         self._root.title(TITLE)
+        if sys.platform == "win32":  # .ico を読めるのは Windows の Tk だけ
+            with contextlib.suppress(tkinter.TclError):  # アイコンが無くても使える
+                self._root.iconbitmap(default=str(ICON))  # この後に開くダイアログにも付く
         self._status = tkinter.StringVar(self._root)
         self._state = tkinter.StringVar(self._root)
 

@@ -60,6 +60,10 @@ def open_tk_window() -> Window:
         from .gui.window import TkWindow
     except ImportError as error:
         raise OSError(f"tkinter が使えないため、ウィンドウを開けません: {error}") from error
+    if app_root() is None:
+        from ..infra.shell import separate_from_python
+
+        separate_from_python()
     return TkWindow()
 
 

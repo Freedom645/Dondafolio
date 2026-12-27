@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Dondafolio</title>
+  <!-- 文字の形は Gabato（Laitto Design）。利用条件は DATA-TERMS.md。ほかの画像は scripts/make_icon.py で作り直す -->
+  <defs>
+    <path id="d" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H1121Q1128 1433 1128 1426V8Q1128 0 1121 0H8Q0 0 0 8V353Q1 360 8 360H51V1074H8Q0 1074 0 1081V1426Q1 1434 8 1434ZM420 1096V368H788V1096Z"/>
+    <path id="n" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H1070Q1078 1433 1078 1427V8Q1078 0 1070 0H725Q717 0 717 8V1074H361V8Q361 0 353 0H8Q0 0 0 8V1427Q1 1434 8 1434Z"/>
+    <path id="f" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H1070Q1078 1433 1078 1427V1082Q1078 1074 1070 1074H361V897H1070Q1078 896 1078 890V545Q1078 537 1070 537H361V8Q361 0 353 0H8Q0 0 0 8V1427Q1 1434 8 1434Z"/>
+    <path id="o" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H1070Q1077 1433 1077 1426V8Q1077 0 1070 0H8Q0 0 0 8V1426Q1 1434 8 1434ZM360 1074V360H721V1074Z"/>
+    <path id="l" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H353Q360 1433 360 1426V360H1070Q1077 359 1077 353V8Q1077 0 1070 0H8Q0 0 0 8V1426Q1 1434 8 1434Z"/>
+    <path id="i" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H353Q360 1433 360 1426V8Q360 0 353 0H8Q0 0 0 8V1426Q1 1434 8 1434Z"/>
+    <circle id="drum" r="10.3"/>
+  </defs>
+  <g transform="translate(2.45 28.2)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#d" x="3" y="3"/><use href="#d" x="2.62" y="2.62"/><use href="#d" x="2.25" y="2.25"/><use href="#d" x="1.88" y="1.88"/><use href="#d" x="1.5" y="1.5"/><use href="#d" x="1.12" y="1.12"/><use href="#d" x="0.75" y="0.75"/><use href="#d" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#d" x="1.5" y="1.5"/><use href="#d" x="1.12" y="1.12"/><use href="#d" x="0.75" y="0.75"/><use href="#d" x="0.38" y="0.38"/></g>
+    <use href="#d" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#d" fill="#fff"/>
+  </g>
+  <g transform="translate(30.86 17.9)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="3.6" stroke-linejoin="round"><use href="#drum" x="3" y="3"/><use href="#drum" x="2.62" y="2.62"/><use href="#drum" x="2.25" y="2.25"/><use href="#drum" x="1.88" y="1.88"/><use href="#drum" x="1.5" y="1.5"/><use href="#drum" x="1.12" y="1.12"/><use href="#drum" x="0.75" y="0.75"/><use href="#drum" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="3.6" stroke-linejoin="round"><use href="#drum" x="1.5" y="1.5"/><use href="#drum" x="1.12" y="1.12"/><use href="#drum" x="0.75" y="0.75"/><use href="#drum" x="0.38" y="0.38"/></g>
+    <use href="#drum" fill="#e4573d" stroke="#e4573d" stroke-width="3.6" stroke-linejoin="round"/>
+    <use href="#drum" fill="#fff"/>
+    <g fill="#e4573d"><circle cx="8.23" cy="0" r="1.15"/><circle cx="7.13" cy="4.11" r="1.15"/><circle cx="4.11" cy="7.13" r="1.15"/><circle cx="0" cy="8.23" r="1.15"/><circle cx="-4.11" cy="7.13" r="1.15"/><circle cx="-7.13" cy="4.11" r="1.15"/><circle cx="-8.23" cy="0" r="1.15"/><circle cx="-7.13" cy="-4.11" r="1.15"/><circle cx="-4.11" cy="-7.13" r="1.15"/><circle cx="-0" cy="-8.23" r="1.15"/><circle cx="4.11" cy="-7.13" r="1.15"/><circle cx="7.13" cy="-4.11" r="1.15"/></g>
+    <circle r="5.08" fill="#f4b942"/>
+  </g>
+  <g transform="translate(43.06 28.2)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#n" x="3" y="3"/><use href="#n" x="2.62" y="2.62"/><use href="#n" x="2.25" y="2.25"/><use href="#n" x="1.88" y="1.88"/><use href="#n" x="1.5" y="1.5"/><use href="#n" x="1.12" y="1.12"/><use href="#n" x="0.75" y="0.75"/><use href="#n" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#n" x="1.5" y="1.5"/><use href="#n" x="1.12" y="1.12"/><use href="#n" x="0.75" y="0.75"/><use href="#n" x="0.38" y="0.38"/></g>
+    <use href="#n" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#n" fill="#fff"/>
+  </g>
+  <g transform="translate(1.85 53.4)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#f" x="3" y="3"/><use href="#f" x="2.62" y="2.62"/><use href="#f" x="2.25" y="2.25"/><use href="#f" x="1.88" y="1.88"/><use href="#f" x="1.5" y="1.5"/><use href="#f" x="1.12" y="1.12"/><use href="#f" x="0.75" y="0.75"/><use href="#f" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#f" x="1.5" y="1.5"/><use href="#f" x="1.12" y="1.12"/><use href="#f" x="0.75" y="0.75"/><use href="#f" x="0.38" y="0.38"/></g>
+    <use href="#f" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#f" fill="#fff"/>
+  </g>
+  <g transform="translate(19.24 53.4)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#o" x="3" y="3"/><use href="#o" x="2.62" y="2.62"/><use href="#o" x="2.25" y="2.25"/><use href="#o" x="1.88" y="1.88"/><use href="#o" x="1.5" y="1.5"/><use href="#o" x="1.12" y="1.12"/><use href="#o" x="0.75" y="0.75"/><use href="#o" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#o" x="1.5" y="1.5"/><use href="#o" x="1.12" y="1.12"/><use href="#o" x="0.75" y="0.75"/><use href="#o" x="0.38" y="0.38"/></g>
+    <use href="#o" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#o" fill="#fff"/>
+  </g>
+  <g transform="translate(36.61 53.4)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#l" x="3" y="3"/><use href="#l" x="2.62" y="2.62"/><use href="#l" x="2.25" y="2.25"/><use href="#l" x="1.88" y="1.88"/><use href="#l" x="1.5" y="1.5"/><use href="#l" x="1.12" y="1.12"/><use href="#l" x="0.75" y="0.75"/><use href="#l" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#l" x="1.5" y="1.5"/><use href="#l" x="1.12" y="1.12"/><use href="#l" x="0.75" y="0.75"/><use href="#l" x="0.38" y="0.38"/></g>
+    <use href="#l" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#l" fill="#fff"/>
+  </g>
+  <g transform="translate(53.98 53.4)">
+    <g fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"><use href="#i" x="3" y="3"/><use href="#i" x="2.62" y="2.62"/><use href="#i" x="2.25" y="2.25"/><use href="#i" x="1.88" y="1.88"/><use href="#i" x="1.5" y="1.5"/><use href="#i" x="1.12" y="1.12"/><use href="#i" x="0.75" y="0.75"/><use href="#i" x="0.38" y="0.38"/></g>
+    <g fill="#fff" stroke="#fff" stroke-width="250.6" stroke-linejoin="round"><use href="#i" x="1.5" y="1.5"/><use href="#i" x="1.12" y="1.12"/><use href="#i" x="0.75" y="0.75"/><use href="#i" x="0.38" y="0.38"/></g>
+    <use href="#i" fill="#e4573d" stroke="#e4573d" stroke-width="250.6" stroke-linejoin="round"/>
+    <use href="#i" fill="#fff"/>
+  </g>
+</svg>
