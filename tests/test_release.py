@@ -74,7 +74,8 @@ def test_the_data_is_kept_out_of_the_code_license():
     terms = data.split("\n\n## ")[0]
     assert all(f"| `src/dondafolio/{name}`" in terms for name in OWN_DATA)
     assert all(f"`{name}`" in terms for name in ("site/favicon.ico", "assets/icon.svg", "assets/icon.png"))
-    assert "| `site/images/*.png` |" not in data and "（`site/images/*.png`）は、コードと文書と同じ MIT ライセンスです" in data
+    assert "| `site/images/*.png` |" not in data and "`settings.png`）は、コードと文書と同じ MIT ライセンスです" in data
+    assert "Windows の画面は、MIT ライセンスの対象外です" in data
 
 
 def test_both_conditions_are_packed_and_reachable():

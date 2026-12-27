@@ -13,7 +13,8 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 - zip では、データは `_internal/dondafolio/data/` に、アイコンは `_internal/dondafolio/adapters/gui/` と 2 つの exe の中に入っています
 - 楽曲リストと認識用データは、ほかの権利者の著作物を基にしたデータなので、作者が許可できるとは言えません。同梱は作者の判断によるもので、
   ほかの権利者から許可を得ているという意味ではありません
-- 使い方のページに載せているアプリの画面（`site/images/*.png`）は、コードと文書と同じ MIT ライセンスです
+- 使い方のページに載せているアプリの画面（`site/images/` の `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードと文書と同じ MIT ライセンスです。
+  同じ場所にある Windows の画面は、MIT ライセンスの対象外です
 - アプリを動かして使うことと、アプリで作った記録やアプリの画面を配信・動画・画像・記事で使うことは、これまでどおり、作者は制限しません。
   作者の権利についてだけの説明で、ゲームの映像や曲名など、ほかの権利者のものは含みません
 - コードを再配布するときは、これらのデータとアイコンを除くか、使ってよいかを自分で確認してください。
@@ -75,7 +76,16 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 - **扱い**: 営利目的ではないツールのアイコンの作成に使ったもので、個人利用に当たると考えて使う（2026-12-27、作者の判断）。
   ほかの人が作ったフォントの商用利用まで許可することはできないので、MIT ライセンスの対象外にする
 
-### アプリの画面（`site/images/*.png`）
+### Windows の画面（`site/images/` の `extract.png`・`smartscreen.png`・`smartscreen-details.png`・`language-options.png`・`powershell.png`）
+
+- **中身**: 使い方のページで手順を説明するための、Windows 11 の画面。zip の展開、SmartScreen の警告、言語の設定、PowerShell
+- **出どころ**: 開発者の PC で、ウィンドウの全体を撮ったもの。個人に特有の情報が写っていないことを、1 枚ずつ確かめた
+- **規約**: 画面の権利は Microsoft にある。[Microsoft の著作物の使用条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)は、
+  文書やウェブサイトに画面を載せることを認め、拡大・縮小以外の加工、一部分だけの使用、アプリの画面の中での使用、ベータ版の画面の使用などを禁じ、
+  「Used with permission from Microsoft.」の表示を求めている
+- **扱い**: 条件に合わせて、加工せずに使い方のページにだけ載せ、ページの下に上の文を表示する。zip には入れない。再配布や改変の許可はしない
+
+### アプリの画面（`main.png`・`bests.png`・`ocr.png`・`settings.png`）
 
 - **中身**: `main.png`、`bests.png`、`ocr.png`、`settings.png` の 4 枚。アプリのウィンドウの中だけを写した画像
 - **出どころ**: `scripts/make_screenshots.py` で、このアプリを動かして撮ったもの。曲名と記録は架空

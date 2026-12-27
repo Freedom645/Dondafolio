@@ -86,7 +86,12 @@
 - メインウィンドウの「使い方」ボタンで開く。押したときだけ開く
 - 外部のフォント・画像・解析は読み込まない
 - インストール、最初の 1 曲、設定、困ったとき、アップデート、アンインストール、記録するデータと通信の説明
-- 画像はアプリの画面だけ。ゲームの画面は載せない。`python scripts/make_screenshots.py` で、架空の値の画面を撮り直せる
+- 画像は、アプリの画面と、手順の説明に要る Windows の画面だけ。ゲームの画面は載せない
+  - アプリの画面は、`python scripts/make_screenshots.py` で、架空の値の画面を撮り直せる
+  - Windows の画面は手で撮る。フォルダは `C:\Games\Dondafolio` のような、個人名の入らない場所にする。
+    ユーザー名、アカウント名、PC 名、ほかのファイル、通知などが写っていないことと、メタデータが無いことを、コミットする前に 1 枚ずつ確かめる
+  - Windows の画面は、[Microsoft の条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)に合わせ、
+    ウィンドウの全体を載せる。切り抜きや、拡大・縮小以外の加工はしない。ベータ版の画面も使わない。ページの下の許諾の文を消さない
 - アイコンの元は `assets/icon.svg`。変えたら `python scripts/make_icon.py` で、アプリ、README、このページの画像を作り直す
 
 ## 版の上げ方
