@@ -34,6 +34,7 @@ from ..domain.best_update import (
     merge_best,
     rejudge,
     update_best,
+    without,
 )
 from ..domain.play import SCORE_TYPES, PlayResult
 from ..domain.records import COURSES, UID_UNASSIGNED, Best, Music, course_name, crown_name
@@ -241,8 +242,10 @@ class Store:
             return Recorded(cur.lastrowid, update)
 
     @_as_os_error("曲名を記録できません")
-    def name_plays(self, songs, play_ids, masks, write):
-        """曲名の無い履歴を songs の曲名にし、自己ベストと、その譜面の判定を直す。曲名を入れた件数を返す。
+    def name_plays(self, songs, play_ids, masks, write, old_title=None):
+        """曲名が `old_title`（None なら曲名の無い）の履歴を songs の曲名にし、自己ベストと、その譜面の判定を直す。
+
+        直した件数を返す。別の曲の自己ベストに入っていた履歴は、そこから除く。除いた値が分からなければ ValueError。
 
         `songs` は、曲名が同じ曲のすべて。2 つ以上あればどの曲か決まらないので、曲名だけを入れる。
         `masks` の形も、同じ曲名で覚える。別の曲名で覚えていれば置き換える。
@@ -255,15 +258,20 @@ class Store:
             music = musics[0] if len(musics) == 1 else None
             for mask in masks:
                 self._teach_title(title, mask, overwrite=True)
-            named = [row for row in self._unnamed_rows() if row["id"] in play_ids]
+            named = [row for row in self._titled_rows(old_title) if row["id"] in play_ids]
             changed = {row["id"] for row in named}
             charts = set()
+            left = {(row["uid"], row["course"], row["score_type"]) for row in named if is_eligible(row["uid"], _result(row))}
+            before = {chart: self._eligible_rows(*chart) for chart in left}
+            blank = _judgment_row(Judgment())
             for row in named:
                 star = music.star(row["course"]) or None if music and row["course"] is not None else None
-                self.db.execute("UPDATE play SET title=?, uid=?, star=? WHERE id=?",
-                                (title, music.uid if music else None, star, row["id"]))
+                values = {"title": title, "uid": music.uid if music else None, "star": star, **blank}
+                self._update_play(row["id"], values)
                 if music and is_eligible(music.uid, _result(row)):
                     charts.add((row["course"], row["score_type"]))
+            for chart, rows in before.items():
+                changed |= self._leave(chart, rows)
             for course, score_type in charts:
                 changed |= self._rejudge(music.uid, course, score_type, {row["id"] for row in named})
             write([dict(self.db.execute("SELECT * FROM play WHERE id=?", (play_id,)).fetchone())
@@ -272,29 +280,55 @@ class Store:
 
     def _rejudge(self, uid, course, score_type, added):
         """番号が `added` の履歴を自己ベストに入れ、譜面の判定を直す。判定が変わった履歴の番号を返す。"""
-        rows = [row for row in self.db.execute(
+        rows = self._eligible_rows(uid, course, score_type)
+        plays = [JudgedPlay(_result(row), _judgment(row), row["id"] in added) for row in rows]
+        best, judgments = rejudge(
+            self._find_best(uid, course, score_type), uid, plays, imported=self._is_imported(score_type))
+        self._put_bests([best])
+        return self._put_judgments(rows, judgments)
+
+    def _leave(self, chart, before):
+        """譜面 chart の自己ベストと判定を、今の履歴だけから求め直す。before は、ほかの曲に移す前の行。"""
+        uid, course, score_type = chart
+        rows = self._eligible_rows(*chart)
+        best, judgments = without(
+            self._find_best(*chart), uid, [_result(row) for row in before], [_result(row) for row in rows],
+            imported=self._is_imported(score_type))
+        if best:
+            self._put_bests([best])
+        else:
+            self.db.execute("DELETE FROM best WHERE uid=? AND course=? AND score_type=?", chart)
+        return self._put_judgments(rows, judgments)
+
+    def _eligible_rows(self, uid, course, score_type):
+        """自己ベストの対象になる、譜面の履歴。古い順。"""
+        return [row for row in self.db.execute(
             "SELECT * FROM play WHERE uid=? AND course=? AND score_type=? ORDER BY id", (uid, course, score_type))
             if is_eligible(uid, _result(row))]
-        plays = [JudgedPlay(_result(row), _judgment(row), row["id"] in added) for row in rows]
-        imported = self.db.execute("SELECT 1 FROM best_import WHERE score_type=?", (score_type,)).fetchone()
-        best, judgments = rejudge(self._find_best(uid, course, score_type), uid, plays, imported=bool(imported))
-        self._put_bests([best])
+
+    def _is_imported(self, score_type):
+        return bool(self.db.execute("SELECT 1 FROM best_import WHERE score_type=?", (score_type,)).fetchone())
+
+    def _put_judgments(self, rows, judgments):
+        """変わった判定だけを書き、その履歴の番号を返す。"""
         changed = set()
-        for row, play, judgment in zip(rows, plays, judgments, strict=True):
-            if judgment != play.judgment:
-                values = _judgment_row(judgment)
-                self.db.execute(f"UPDATE play SET {', '.join(f'{name}=?' for name in values)} WHERE id=?",
-                                (*values.values(), row["id"]))
+        for row, judgment in zip(rows, judgments, strict=True):
+            if judgment != _judgment(row):
+                self._update_play(row["id"], _judgment_row(judgment))
                 changed.add(row["id"])
         return changed
 
-    def unnamed_plays(self):
-        """曲名の無い履歴。古い順。"""
-        with self.lock:
-            return [dict(row) for row in self._unnamed_rows()]
+    def _update_play(self, play_id, values):
+        self.db.execute(f"UPDATE play SET {', '.join(f'{name}=?' for name in values)} WHERE id=?",
+                        (*values.values(), play_id))
 
-    def _unnamed_rows(self):
-        return self.db.execute("SELECT * FROM play WHERE title IS NULL ORDER BY id").fetchall()
+    def titled_plays(self, title):
+        """曲名が title の履歴。None なら曲名の無いもの。古い順。"""
+        with self.lock:
+            return [dict(row) for row in self._titled_rows(title)]
+
+    def _titled_rows(self, title):
+        return self.db.execute("SELECT * FROM play WHERE title IS ? ORDER BY id", (title,)).fetchall()
 
     def _find_best(self, uid, course, score_type):
         row = self.db.execute("SELECT * FROM best WHERE uid=? AND course=? AND score_type=?",

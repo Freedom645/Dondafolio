@@ -28,7 +28,7 @@ from ..naming import (
     Named,
     Namer,
     NamingFailed,
-    UnnamedPlay,
+    PlayToName,
     UnreadIntro,
     intro_picture,
     title_picture,
@@ -55,12 +55,10 @@ CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
 
 NAMING = (
-    "画像と同じ曲名を選んでください。同じ曲の過去の記録と自己ベストも直し、次から自動で決まるようにします。\n"
-    "記録した曲名は、後から変更できません。"
+    "画像と同じ曲名を選んでください。同じ曲の過去の記録と自己ベストも直し、次から自動で決まるようにします。"
 )
 NAMING_WITHOUT_PICTURE = (
-    "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。\n"
-    "記録した曲名は、後から変更できません。"
+    "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。"
 )
 NAMING_INTRO = (
     "画像と同じ曲名を選んでください。次から、演奏の前に自動で決まるようにします。過去の記録は変わりません。\n"
@@ -77,6 +75,7 @@ class Controls:
     stop: bool
     settings: bool
     name: bool = False  # 「プレイ履歴」の「曲名を入力」
+    rename: bool = False  # そのボタンを「曲名を変更」にするか
     name_intro: bool = False  # 「開始画面」の「曲名を入力」
     stream: bool | None = None  # 「配信ページを開く」。None なら出さない
 
@@ -89,6 +88,7 @@ class NamingView:
     picture: bytes | None  # 画面の曲名の部分の PNG
     explanation: str
     titles: list[str]  # 選べる曲名
+    heading: str = "曲名を入力"
 
 
 class Actions(Protocol):
@@ -256,7 +256,7 @@ class Presenter:
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
         self._selected_intro: int | None = None  # 開始画面で選んでいる位置
         # 曲名を入力しているプレイか開始画面と、その保存先
-        self._target: tuple[Path, UnnamedPlay | UnreadIntro] | None = None
+        self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
         self._titles: list[str] = []  # 入力できる曲名
         self._installing = False
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
@@ -408,10 +408,12 @@ class Presenter:
     def open_naming(self) -> None:
         if not self._can_name():
             return
-        play, folder = self._records.unnamed[self._selected], Path(self._form.folder)
+        play, folder = self._records.targets[self._selected], Path(self._form.folder)
         picture = title_picture(folder, play)
         row = dict(zip(PLAY_COLUMNS, self._records.plays[self._selected], strict=True))
         shown = [row["日時"], row["難易度"], f"スコア {row['スコア'] or '不明'}", row["王冠"]]
+        if play.title is not None:
+            shown.append(f"今の曲名 {play.title}")
         self._show_naming(
             play, "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING)
 
@@ -427,7 +429,7 @@ class Presenter:
         summary = f"{seen_at}  プレイ開始画面" + (f"  リザルトの曲名 {title}" if title else "")
         self._show_naming(intro, summary, intro_picture(intro), NAMING_INTRO)
 
-    def _show_naming(self, target: UnnamedPlay | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
+    def _show_naming(self, target: PlayToName | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
         try:
             songs = read_songs(self._form.settings().songs).songs
         except InputError as error:
@@ -435,7 +437,8 @@ class Presenter:
             return
         self._target = Path(self._form.folder), target
         self._titles = sorted({music.title for music in songs})
-        self._window.show_naming(NamingView(summary, picture, explanation, self._titles))
+        self._window.show_naming(NamingView(
+            summary, picture, explanation, self._titles, "曲名を変更" if _has_title(target) else "曲名を入力"))
 
     def search_titles(self, text: str) -> None:
         found = search_titles(text, self._titles)
@@ -475,7 +478,7 @@ class Presenter:
         self._refresh()
 
     def _can_name(self) -> bool:
-        return self._is_editable() and self._selected in self._records.unnamed
+        return self._is_editable() and self._selected is not None
 
     def _can_name_intro(self) -> bool:
         return self._is_editable() and self._selected_intro is not None
@@ -502,8 +505,7 @@ class Presenter:
         self._records_failure = None
         bests, plays = len(records.bests), len(records.plays)
         limit = f"新しい順に {PLAY_LIMIT} 件まで表示"
-        if records.unnamed:
-            limit += "。曲名が空欄の行は、停止中に選んで曲名を入力できます"
+        limit += "。停止中に行を選ぶと、曲名を入力・変更できます" if plays else ""
         self._show_records(
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
@@ -626,6 +628,7 @@ class Presenter:
             stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
             settings=editable,
             name=self._can_name(),
+            rename=self._selected is not None and _has_title(self._records.targets[self._selected]),
             name_intro=self._can_name_intro(),
             # ページを出すのは、監視している間だけ
             stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,
@@ -638,6 +641,10 @@ class Presenter:
         removed = max(0, self._log_count + len(added) - LOG_LINES)
         self._log_count += len(added) - removed
         self._window.update_log(removed, added)
+
+
+def _has_title(target: PlayToName | UnreadIntro) -> bool:
+    return isinstance(target, PlayToName) and target.title is not None
 
 
 def _named_line(named: Named | IntroNamed) -> str:

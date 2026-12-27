@@ -92,6 +92,19 @@ def rejudge(
     return best, judgments
 
 
+def without(
+    current: Best | None, uid: int, before: Sequence[PlayResult], after: Sequence[PlayResult], *, imported: bool,
+) -> tuple[Best | None, list[Judgment]]:
+    """別の曲だったと分かったプレイを除いた自己ベストと、残ったプレイの判定。残っていなければ自己ベストは None。
+
+    before は除く前、after は除いた後の、同じ譜面・同じスコアの種類の、対象になる結果のすべて。古い順。
+    取り込んだ値が混ざっているおそれがあれば、元の自己ベストが分からないので ValueError。
+    """
+    if imported or current != _replay(uid, before)[0]:
+        raise ValueError("前の曲の自己ベストに取り込んだ値が混ざっているため、このプレイを除いた値が分かりません")
+    return _replay(uid, after)
+
+
 def _replay(uid: int, results: Sequence[PlayResult]) -> tuple[Best | None, list[Judgment]]:
     best, judgments = None, []
     for result in results:

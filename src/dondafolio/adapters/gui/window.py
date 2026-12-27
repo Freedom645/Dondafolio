@@ -195,6 +195,7 @@ class TkWindow:
             (controls.stream, self._stream),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
+        self._name.configure(text="曲名を変更" if controls.rename else "曲名を入力")
         if controls.stream is None:
             self._stream.pack_forget()
         else:

@@ -1,4 +1,4 @@
-"""曲名を入力するダイアログ。tkinter の部品を並べ、値を渡すだけ。"""
+"""曲名を入力するか、変更するダイアログ。tkinter の部品を並べ、値を渡すだけ。"""
 import base64
 import tkinter
 from collections.abc import Sequence
@@ -12,7 +12,7 @@ WRAP = 640
 
 class NamingDialog(Dialog):
     def __init__(self, parent: tkinter.Misc, view: NamingView, actions: Actions) -> None:
-        super().__init__(parent, "曲名を入力")
+        super().__init__(parent, view.heading)
         page = self.page
         ttk.Label(page, text=view.summary).pack(anchor="w", padx=PAD, pady=PAD)
         self.picture: tkinter.PhotoImage | None = None  # 持っていないと、表示が消える

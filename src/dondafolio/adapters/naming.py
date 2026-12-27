@@ -1,4 +1,4 @@
-"""曲名の分からなかった記録に、利用者が選んだ曲名を入れる。使い方は docs/gui.md。"""
+"""曲名の分からなかった記録や、曲名を間違えた記録に、利用者が選んだ曲名を入れる。使い方は docs/gui.md。"""
 import queue
 import sqlite3
 import threading
@@ -28,12 +28,13 @@ CORRECTED_COLUMNS = ("best_before", "best_after", "new_best", "new_crown")
 
 
 @dataclass(frozen=True)
-class UnnamedPlay:
-    """曲名の分からない記録 1 件。"""
+class PlayToName:
+    """曲名を入れるか、直す記録 1 件。"""
 
     play_id: int
     stamp: str
     has_shot: bool  # リザルト画像を残したか
+    title: str | None = None  # 今の曲名。分からなければ None
 
 
 @dataclass(frozen=True)
@@ -62,7 +63,7 @@ class NamingFailed:
     reason: str
 
 
-def title_picture(folder: Path, play: UnnamedPlay) -> bytes | None:
+def title_picture(folder: Path, play: PlayToName) -> bytes | None:
     """リザルト画像の曲名の部分の PNG。画像が無いか、使えなければ None。"""
     shot = _shot(folder, play)
     if shot is None:
@@ -91,13 +92,15 @@ def _png(picture: np.ndarray) -> bytes | None:
     return data.tobytes() if ok else None
 
 
-def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named:
-    """play と、画像の曲名が同じ形の記録を、楽曲リストの曲名 title にする。
+def name_play(folder: Path, play: PlayToName, title: str, songs: Path) -> Named:
+    """play と、今の曲名も画像の曲名の形も同じ記録を、楽曲リストの曲名 title にする。
 
     `plays.tsv` と自己ベストも直し、次から自動で決まるように字の形を覚える。同じプレイの開始画面の形も覚える。
     画像が無ければ、play だけを直す。
     できなければ InputError で、何も変えない。同じ保存先を監視している間は呼ばない。
     """
+    if title == play.title:
+        raise InputError("今と同じ曲名です")
     chosen, database = _find_songs(title, songs), _find_database(folder)
 
     same = {play.play_id}  # 曲名を入れる記録の番号
@@ -116,8 +119,8 @@ def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named
     try:
         with closing(Store(database)) as store:
             unread = 0
-            for row in store.unnamed_plays() if mask is not None else []:
-                other = to_unnamed(row)
+            for row in store.titled_plays(play.title) if mask is not None else []:
+                other = to_play(row)
                 if other.play_id == play.play_id or not other.has_shot:
                     continue
                 known = _find_mask(folder, other)
@@ -128,9 +131,11 @@ def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named
             masks = []
             if mask is not None:  # 大きさの違う開始画面は、字が欠けているおそれがあるので覚えない
                 masks = [mask, *(intro for intro in store.intro_masks(same) if is_near_size(intro, mask))]
-            count = store.name_plays(chosen, same, masks, write)
+            count = store.name_plays(chosen, same, masks, write, play.title)
     except (OSError, sqlite3.Error) as error:
         raise InputError(f"曲名を記録できません: {error}") from error
+    except ValueError as error:
+        raise InputError(str(error)) from error
     return Named(title, count, mask is not None, unread, len(chosen) == 1)
 
 
@@ -163,19 +168,19 @@ def _find_database(folder: Path) -> Path:
     return database
 
 
-def to_unnamed(row: dict) -> UnnamedPlay:
+def to_play(row: dict) -> PlayToName:
     """play 表の行から作る。"""
-    return UnnamedPlay(row["id"], row["stamp"] or "", bool(row["shot"]))
+    return PlayToName(row["id"], row["stamp"] or "", bool(row["shot"]), row["title"])
 
 
-def _shot(folder: Path, play: UnnamedPlay) -> Path | None:
+def _shot(folder: Path, play: PlayToName) -> Path | None:
     # 決まった形だけを使うので、shots の外は指せない
     if not play.has_shot or not STAMP.fullmatch(play.stamp):
         return None
     return folder / SHOTS / f"{play.stamp}.png"
 
 
-def _find_mask(folder: Path, play: UnnamedPlay) -> np.ndarray | None:
+def _find_mask(folder: Path, play: PlayToName) -> np.ndarray | None:
     shot = _shot(folder, play)
     try:
         return None if shot is None else read_mask(shot)
@@ -192,7 +197,7 @@ class Namer:
     def __init__(self) -> None:
         self._outcomes: queue.SimpleQueue[Named | IntroNamed | NamingFailed] = queue.SimpleQueue()
 
-    def start(self, folder: Path, target: UnnamedPlay | UnreadIntro, title: str, songs: Path) -> None:
+    def start(self, folder: Path, target: PlayToName | UnreadIntro, title: str, songs: Path) -> None:
         """始める。結果は take で渡す。結果を受け取るまで、もう一度呼ばない。"""
         try:
             # 書き込みの途中で切れないよう、daemon にしない
@@ -207,7 +212,7 @@ class Namer:
         except queue.Empty:
             return None
 
-    def _run(self, folder: Path, target: UnnamedPlay | UnreadIntro, title: str, songs: Path) -> None:
+    def _run(self, folder: Path, target: PlayToName | UnreadIntro, title: str, songs: Path) -> None:
         name = name_intro if isinstance(target, UnreadIntro) else name_play
         try:
             self._outcomes.put(name(folder, target, title, songs))

@@ -110,7 +110,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 `<stamp>.png`。完成したリザルト画面を、取り込んだままの大きさで残す。ゲームの画像なので公開しない。
 
-曲名の分からなかった行は、後から[曲名を入力する](gui.md#曲名を入力する)と、その行の `title` と、同じ譜面の行の
+後から[曲名を入力する](gui.md#曲名を入力する)か[変更する](gui.md#曲名を変更する)と、その行の `title` と、同じ譜面の行の
 `best_before`・`best_after`・`new_best`・`new_crown` が書き換わる。行の数と順番は変わらない。
 
 ## dondafolio.sqlite3
