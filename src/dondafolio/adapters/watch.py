@@ -59,6 +59,10 @@ class Desktop(Protocol):
         """配信ページの入口をブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_tweet(self, text: str) -> None:
+        """text を入れた、X の投稿画面をブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
     def open_release(self, version: str) -> None:
         """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -91,6 +95,11 @@ class WindowsDesktop:
         from ..infra.shell import open_stream
 
         open_stream()
+
+    def open_tweet(self, text: str) -> None:
+        from ..infra.shell import open_tweet
+
+        open_tweet(text)
 
     def open_release(self, version: str) -> None:
         from ..infra.shell import open_release

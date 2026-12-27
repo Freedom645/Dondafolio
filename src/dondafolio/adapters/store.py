@@ -39,6 +39,7 @@ from ..domain.best_update import (
 from ..domain.play import SCORE_TYPES, PlayResult
 from ..domain.records import COURSES, UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
+from ..domain.tweet import CrownUpdate, DayPlays
 from .vision.title import SIZE_DIFFERENCE_MAX, is_same_title
 
 SCHEMA = """
@@ -695,6 +696,24 @@ class Store:
     def recent(self, limit=10):
         """全譜面の直近リザルトを新しい順に。"""
         return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
+
+    def last_day(self):
+        """一番新しいプレイ日の `DayPlays` と、自己ベストを取り込んだスコアの種類。プレイが無ければ None。"""
+        with self.lock:
+            last = self.db.execute(
+                "SELECT business_date AS date, COUNT(*) AS count FROM play WHERE business_date IS NOT NULL"
+                " GROUP BY business_date ORDER BY business_date DESC LIMIT 1").fetchone()
+            if last is None:
+                return None
+            rows = self.db.execute(
+                "SELECT p.business_date AS date, p.uid, p.course, p.score_type, p.crown, p.first_play,"
+                " COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") + ") AS star"
+                " FROM play p LEFT JOIN music m ON m.uid = p.uid"
+                " WHERE p.new_crown = 1 AND p.crown IS NOT NULL ORDER BY p.id").fetchall()
+            imported = {row["score_type"] for row in self.db.execute("SELECT score_type FROM best_import")}
+        updates = [CrownUpdate(row["date"], row["uid"], row["course"], row["score_type"], row["crown"],
+                               row["star"] or None, _bool(row["first_play"])) for row in rows]
+        return DayPlays(last["date"], last["count"], updates), imported
 
     def day_results(self, date):
         """その日のリザルトを**古い順**に。

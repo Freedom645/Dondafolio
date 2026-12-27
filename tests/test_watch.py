@@ -52,6 +52,7 @@ class FakeDesktop:
         self.language_settings = 0  # 言語の設定を開いた回数
         self.manuals = 0  # 使い方のページを開いた回数
         self.streams = 0  # 配信ページを開いた回数
+        self.tweets = []  # 投稿画面に入れた文
         self.releases = []  # ダウンロードページを開いたバージョン
 
     def titles(self):
@@ -65,6 +66,9 @@ class FakeDesktop:
 
     def open_stream(self):
         self.streams += 1
+
+    def open_tweet(self, text):
+        self.tweets.append(text)
 
     def open_release(self, version):
         self.releases.append(version)

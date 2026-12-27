@@ -232,10 +232,11 @@ def monitoring(monkeypatch):
 
 
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
-           open_manual=lambda: None, open_stream=lambda: None):
+           open_manual=lambda: None, open_stream=lambda: None,
+           open_tweet=lambda text: None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
-                              open_stream=open_stream)
+                              open_stream=open_stream, open_tweet=open_tweet)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
               FakeInstaller()).open(form)
     return window

@@ -2,10 +2,12 @@
 import ctypes
 import os
 import sys
+from urllib.parse import quote
 
 LANGUAGE_PAGE = "ms-settings:regionlanguage"  # 「時刻と言語」→「言語と地域」
 MANUAL_URL = "https://freedom645.github.io/Dondafolio/"  # site/ を GitHub Pages で公開したもの
 STREAM_URL = "http://127.0.0.1:14516/"  # `infra/server.py` の既定の場所
+TWEET_URL = "https://x.com/intent/tweet?text="  # この後に文を付ける。開いた画面で、利用者が投稿を押すまで投稿されない
 RELEASE_URL = "https://github.com/Freedom645/Dondafolio/releases/tag/v"  # この後にバージョンを付ける
 
 
@@ -22,6 +24,11 @@ def open_manual() -> None:
 def open_stream() -> None:
     """配信ページの入口を、いつものブラウザで開く。開けなければ OSError。"""
     _open(STREAM_URL)
+
+
+def open_tweet(text: str) -> None:
+    """text を入れた、X の投稿画面を、いつものブラウザで開く。開けなければ OSError。"""
+    _open(TWEET_URL + quote(text, safe=""))
 
 
 def open_release(version: str) -> None:
