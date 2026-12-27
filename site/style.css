@@ -27,10 +27,17 @@ a { color: var(--link); text-underline-offset: 0.2em; }
 
 .wrap { max-width: 68rem; margin: 0 auto; padding: 0 1.5rem; }
 
-/* 始めの帯。3 つの手順を、レーンを流れる音符として並べる */
-.intro { background: var(--ink); color: #fff; padding-top: 3.5rem; }
+/* 始めの帯。アプリの画面と機能の下に、3 つの手順を、レーンを流れる音符として並べる */
+.intro { background: var(--ink); color: #fff; padding-top: 2.5rem; }
 .intro h1 { margin: 0; font-size: clamp(1.9rem, 5vw, 3rem); line-height: 1.35; }
-.intro p { max-width: 38em; margin: 1rem 0 2.5rem; }
+.intro p { max-width: 56em; margin: 0.75rem 0 0; line-height: 1.8; }
+.intro figure { margin: 1.5rem 0; }
+.intro figure img { border: 0; }
+
+.points { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; list-style: none; margin: 0; padding: 0; line-height: 1.6; }
+.points li { padding-left: 0.9rem; border-left: 4px solid var(--don); font-size: 0.95rem; }
+.points li:nth-child(2) { border-color: var(--ka); }
+.points strong { display: block; font-size: 1.1rem; }
 
 .lane { background: var(--lane); border-block: 6px solid var(--lane-edge); }
 .lane ol {
@@ -58,7 +65,9 @@ a { color: var(--link); text-underline-offset: 0.2em; }
 .lane li:nth-child(2) .note { background: var(--ka); color: var(--ink); }
 .lane li:nth-child(3) .note { width: 5.25rem; height: 5.25rem; font-size: 1.9rem; }
 
-.get { padding-block: 2rem 2.5rem; }
+.get { padding-block: 1.75rem 2.25rem; }
+.get p { font-size: 0.9rem; }
+.get code { background: none; padding: 0; }
 .button {
   display: inline-block;
   padding: 0.7rem 1.6rem;
@@ -69,13 +78,14 @@ a { color: var(--link); text-underline-offset: 0.2em; }
   text-decoration: none;
 }
 .button:hover { background: var(--mist); }
-.get small { display: block; margin-top: 0.75rem; font-size: 0.9rem; }
 
 /* 本文 */
 .page { display: grid; grid-template-columns: 14rem minmax(0, 1fr); gap: 3.5rem; padding-block: 3rem 4rem; }
-nav { position: sticky; top: 1.5rem; align-self: start; font-size: 0.95rem; }
+nav { position: sticky; top: 1.5rem; align-self: start; max-height: calc(100vh - 3rem); overflow-y: auto; font-size: 0.95rem; line-height: 1.6; }
+nav div + div { margin-top: 0.9rem; }
+nav p { margin: 0; font-size: 0.85rem; font-weight: 700; color: var(--lane-edge); }
 nav ul { list-style: none; margin: 0; padding: 0; }
-nav a { display: block; padding: 0.3rem 0; color: var(--ink); text-decoration: none; }
+nav a { display: block; padding: 0.2rem 0; color: var(--ink); text-decoration: none; }
 nav a:hover { color: var(--link); text-decoration: underline; }
 
 main > section + section { margin-top: 4rem; }
@@ -84,6 +94,28 @@ h2 { margin: 0 0 1rem; font-size: 1.7rem; line-height: 1.4; }
 h3 { margin: 2.25rem 0 0.5rem; font-size: 1.15rem; line-height: 1.5; }
 main ol, main ul { padding-left: 1.5rem; }
 main li + li { margin-top: 0.4rem; }
+
+.checks { list-style: none; padding: 0; }
+.checks li { position: relative; padding-left: 2rem; }
+.checks li::before { content: "✓"; content: "✓" / ""; position: absolute; left: 0.25rem; color: var(--link); font-weight: 700; }
+
+.steps { list-style: none; padding: 0; counter-reset: step; }
+.steps > li { position: relative; padding-left: 3.25rem; min-height: 2.25rem; counter-increment: step; }
+.steps > li + li { margin-top: 1.25rem; }
+.steps > li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 50%;
+  background: var(--lane);
+  color: #fff;
+  font-weight: 700;
+}
+.steps > li > strong { display: block; }
 
 figure { margin: 1.75rem 0; }
 figure img { display: block; max-width: 100%; height: auto; border: 1px solid #b9c1da; }
@@ -96,11 +128,15 @@ tbody th { min-width: 9em; font-weight: 700; }
 
 code { font-family: Consolas, "BIZ UDGothic", monospace; font-size: 0.95em; background: var(--mist); padding: 0.1em 0.35em; }
 pre { overflow-x: auto; margin: 1rem 0; padding: 1rem 1.25rem; background: var(--mist); line-height: 1.6; }
-pre code { padding: 0; background: none; }
+pre code { padding: 0; background: none; white-space: pre-wrap; }
 
-.caution { margin: 1.5rem 0; padding: 1rem 1.25rem; background: #fdeeea; max-width: 44em; }
+/* 注意書き。色だけに頼らず、始めに「重要」か「注意」と書く */
+.caution { margin: 1.5rem 0; padding: 1rem 1.25rem; border-left: 5px solid var(--don); background: #fdeeea; max-width: 44em; }
+.caution > strong:first-child { display: block; color: #a32d17; }
 
-details { border-bottom: 1px solid #d5dbec; }
+details { max-width: 44em; padding: 0 1.25rem; border: 1px solid #b9c1da; border-radius: 0.4rem; }
+details + details { margin-top: 0.75rem; }
+details[open] > summary { border-bottom: 1px solid #d5dbec; }
 summary { padding: 0.9rem 0; font-weight: 700; cursor: pointer; }
 details > :last-child { margin-bottom: 1.25rem; }
 
@@ -108,11 +144,13 @@ footer { background: var(--mist); font-size: 0.9rem; padding-block: 2rem; }
 footer p { max-width: 52em; margin: 0.25rem 0; }
 
 @media (max-width: 52rem) {
-  .lane ol { grid-template-columns: 1fr; }
+  .lane ol, .points { grid-template-columns: 1fr; }
+  .points { gap: 1rem; }
   .lane .note, .lane li:nth-child(3) .note { width: 3.5rem; height: 3.5rem; font-size: 1.3rem; }
   .page { grid-template-columns: minmax(0, 1fr); gap: 2.5rem; }
-  nav { position: static; }
-  nav ul { columns: 2; }
+  nav { position: static; max-height: none; columns: 2; column-gap: 1.5rem; }
+  nav div { break-inside: avoid; padding-bottom: 0.9rem; }
+  nav div + div { margin-top: 0; }
 }
 
 @media (prefers-reduced-motion: reduce) {
