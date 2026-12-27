@@ -1,13 +1,15 @@
 """自己ベスト一覧の組み立てと絞り込み。スマホ向けの `/scores/`（`bests.request`）が使う。
 
 土台は**曲の一覧**（`records.Music`）で、自己ベスト（`records.Best`）を後から重ねる。
-逆にすると、まだ遊んでいない譜面が消えてしまう。譜面の無い難易度（★が 0）は出さない。
+逆にすると、まだ遊んでいない譜面が消えてしまう。★が 0 の難易度は、譜面が無いか★が分からないので、
+遊んでいなければ出さない。
 譜面の識別子は `uid`（このツールが曲に振る番号）と `course`（0-4）の組。
 自己ベストはスコアの種類（通常 / 真打）ごとに別なので、どちらか 1 つの種類だけを受け取る。
 """
 from __future__ import annotations
 
 from .records import COURSES, course_name, crown_name
+from .song_match import search_titles
 
 # 1 回に返す件数。**スマホから見る前提なので刻む。**
 LIMIT_MAX = 200
@@ -46,7 +48,7 @@ def chart(music, course, best=None):
         "genre": music.genre,
         "course": course,
         "course_name": course_name(course),
-        "star": music.star(course),
+        "star": music.star(course) or None,
         # ここから下は自己ベスト。遊んでいなければ None / 0。遊んでいても、分からない値は None
         "score": best.score if played else None,
         "good": best.good if played else None,
@@ -74,19 +76,10 @@ def build(musics, records):
         if not m.title:
             continue        # 名前の無い枠（読めなかった曲）は並べても意味がない
         for c in COURSES:
-            if not m.has_course(c):
-                continue
-            out.append(chart(m, c, records.get((m.uid, c))))
+            best = records.get((m.uid, c))
+            if m.has_course(c) or (best is not None and best.played):
+                out.append(chart(m, c, best))
     return out
-
-
-def _matches(entry, needle):
-    """曲名・副題のどれかに含まれるか。大小は区別しない。"""
-    for key in ("title", "subtitle"):
-        value = entry.get(key)
-        if value and needle in value.casefold():
-            return True
-    return False
 
 
 def _arrange(rows, sort, order):
@@ -121,8 +114,9 @@ def select(entries, q=None, course=None, crown=None, played=PLAYED_ALL,
     """
     rows = list(entries or [])
     if q:
-        needle = q.casefold()
-        rows = [e for e in rows if _matches(e, needle)]
+        # アプリの曲名の検索と同じく、ひらがなとカタカナなどを区別しない
+        found = set(search_titles(q, {e[key] for e in rows for key in ("title", "subtitle") if e.get(key)}))
+        rows = [e for e in rows if e.get("title") in found or e.get("subtitle") in found]
     if course is not None:
         rows = [e for e in rows if e.get("course") == course]
     if crown is not None:

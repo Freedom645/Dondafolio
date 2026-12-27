@@ -9,10 +9,10 @@ import pytest
 from dondafolio.adapters import protocol
 from dondafolio.adapters.recorder import playing_payload, result_payload
 from dondafolio.adapters.store import STATUS_ABANDONED, Store
-from dondafolio.adapters.streaming import LiveEvents, RequestHandler
+from dondafolio.adapters.streaming import LOG_LINES, LiveEvents, RequestHandler
 from dondafolio.application.song_identifying import IdentifiedSong
 from dondafolio.domain.play import PlayResult
-from dondafolio.domain.records import Music
+from dondafolio.domain.records import Best, Music
 from dondafolio.domain.screen import ScreenState
 
 NOON = datetime(2026, 12, 4, 12, 0, 0)
@@ -105,7 +105,7 @@ def test_an_empty_database_gives_empty_lists_and_zero_counts(store):
 
 
 @pytest.mark.parametrize(("type_name", "args", "code"), [
-    ("bests.request", {}, "NOT_FOUND"),
+    ("bests.request", {"limit": 201}, "INVALID_REQUEST"),
     ("unknown.request", {}, "INVALID_REQUEST"),
     ("recent.request", {"limit": 0}, "INVALID_REQUEST"),
     ("recent.request", {"limit": 51}, "INVALID_REQUEST"),
@@ -126,6 +126,34 @@ def test_history_returns_only_the_chart_newest_first(store):
     assert (payload["uid"], payload["course"]) == (song.uid, 3)
     assert [entry["score"] for entry in payload["entries"]] == [900001, 900000]
     assert ask(store, "history.request", uid=song.uid, course=0)[1]["entries"] == []
+
+
+def test_bests_follow_the_last_score_type_unless_asked(store):
+    [song, _] = store.register_songs([Music(0, "", "かくうの曲"), Music(0, "", "別の曲", stars=(1, 0, 0, 0, 0))])
+    store.upsert_bests([Best(song.uid, 3, 900000, crown=2, score_type="通常"), Best(song.uid, 3, 1000000, crown=3, score_type="真打")])
+    kind, payload = ask(store, "bests.request")
+    assert kind == "bests.response"
+    # ★の分からない曲は遊んだ譜面だけ、★の分かる曲は遊んでいなくても出る
+    assert [(e["title"], e["star"], e["score"]) for e in payload["entries"]] == [("別の曲", 1, None), ("かくうの曲", None, 900000)]
+    assert (payload["total"], payload["score_type"]) == (2, "通常")
+    _, payload = ask(store, "bests.request", score_type="真打", played="played")
+    assert ([e["score"] for e in payload["entries"]], payload["score_type"]) == ([1000000], "真打")
+    assert ask(store, "bests.request", q="カクウ")[1]["total"] == 1
+
+
+def test_notes_and_log_lines_are_kept_for_pages_opened_later():
+    sent = []
+    events = LiveEvents(sent.append, Clock())
+    events.judge_counted({"total": 1}, {"total": 5})
+    events.log_appended([])
+    for n in range(LOG_LINES + 5):
+        events.log_appended([(NOON, f"行{n}")])
+    assert len(sent) == 1 + LOG_LINES + 5
+    state, judge, log = events.snapshot()
+    assert (judge["type"], judge["payload"]["daily"], judge["payload"]["business_date"]) == ("judge.tick", {"total": 5}, "2026-12-04")
+    lines = log["payload"]["lines"]
+    assert (len(lines), lines[0]["text"], lines[-1]["text"]) == (LOG_LINES, "行5", f"行{LOG_LINES + 4}")
+    assert lines[0]["ts"].startswith("2026-12-04T12:00:00")
 
 
 def test_the_snapshot_has_the_song_selected_after_the_last_play():

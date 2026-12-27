@@ -152,7 +152,7 @@ class Requests(unittest.TestCase):
     def test_bests_defaults(self):
         self.assertEqual(self.parse("bests.request")[2], {
             "q": None, "course": None, "crown": None, "played": "all", "sort": "star",
-            "order": None, "offset": 0, "limit": 50})
+            "order": None, "offset": 0, "limit": 50, "score_type": None})
 
     def test_bests_accepts_every_filter(self):
         args = self.parse("bests.request", q="x", course=4, crown=3, played="played",
@@ -161,7 +161,7 @@ class Requests(unittest.TestCase):
 
     def test_bests_rejects_bad_values(self):
         for payload in ({"sort": "level"}, {"played": "x"}, {"crown": 9}, {"course": -1},
-                        {"limit": 201}, {"offset": -1}, {"q": 1}):
+                        {"limit": 201}, {"offset": -1}, {"q": 1}, {"score_type": "x"}):
             with self.subTest(payload=payload), self.assertRaises(p.ProtocolError):
                 self.parse("bests.request", **payload)
 

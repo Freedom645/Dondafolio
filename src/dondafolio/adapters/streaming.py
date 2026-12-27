@@ -4,13 +4,14 @@
 """
 import copy
 import threading
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Sequence
 from datetime import date, datetime
 
-from ..domain import summary
+from ..domain import bests, summary
 from ..domain.keycount import business_date
 from ..domain.screen import ScreenState
-from ..domain.timefmt import parse_local
+from ..domain.timefmt import now_iso, parse_local
 from . import protocol
 from .store import Store
 
@@ -31,7 +32,12 @@ class RequestHandler:
         if type_name == protocol.T_HISTORY_REQ:
             entries = self._store.history(args["uid"], args["course"], args["limit"])
             return [protocol.history_response(request_id, args["uid"], args["course"], entries)]
-        raise protocol.ProtocolError(protocol.E_NOT_FOUND, f"{type_name} にはまだ対応していません", request_id)
+        return [self._bests(request_id, args)]
+
+    def _bests(self, request_id: object, args: dict) -> dict:
+        score_type = args.pop("score_type") or self._store.last_score_type()
+        total, page = bests.select(bests.build(*self._store.tables(score_type)), **args)
+        return protocol.bests_response(request_id, total, args["offset"], args["limit"], page, score_type=score_type)
 
     def _day(self, request_id: object, day: str | None, days: int) -> dict:
         if day is None:
@@ -54,6 +60,8 @@ class RequestHandler:
             score_gain=summary.score_gain(results),
         )
 
+LOG_LINES = 300  # 後からつないだページにも見せるログの行数
+
 
 class LiveEvents:
     """監視で起きたことをメッセージにして send に渡し、接続直後に送る今の値を持つ。
@@ -65,11 +73,13 @@ class LiveEvents:
         """clock はローカル時刻。作ったときのプレイ日を、check_day の最初の値にする。"""
         self._send = send
         self._clock = clock
-        self._lock = threading.Lock()  # 下の 5 つを守る。send は鍵を持たずに呼ぶ
+        self._lock = threading.Lock()  # 下の 7 つを守る。send は鍵を持たずに呼ぶ
         self._state: str | None = None  # まだ何も知らされていなければ None
         self._state_message = protocol.state_changed(ScreenState.IDLE.value)
         self._play_message: dict | None = None  # play.started か result.recorded の、最後の 1 通
         self._select_message: dict | None = None  # 最後の play.started か result.recorded より後の、最後の select.changed
+        self._judge_message: dict | None = None  # 最後の judge.tick
+        self._lines: deque[dict] = deque(maxlen=LOG_LINES)
         self._date = business_date(clock())
 
     def state_changed(self, state: ScreenState) -> None:
@@ -100,19 +110,38 @@ class LiveEvents:
         # 後で呼び出し側が値を変えても、送る内容と snapshot が変わらないように写す
         self._keep_and_send(protocol.result_recorded(copy.deepcopy(payload), _business_date_of(payload)))
 
-    def check_day(self) -> None:
-        """時計を見て、プレイ日が変わっていれば 1 回だけ知らせる。ときどき呼ぶ。"""
+    def judge_counted(self, current: dict, daily: dict) -> None:
+        """打鍵数。current は最後のプレイ、daily は今のプレイ日の合計。"""
+        message = protocol.judge_tick(current, daily, business_date(self._clock()))
+        with self._lock:
+            self._judge_message = message
+        self._send(message)
+
+    def log_appended(self, lines: Sequence[tuple[datetime, str]]) -> None:
+        """ツールのログ。時刻と文の組を、古い順に。"""
+        entries = [{"ts": now_iso(at), "text": text} for at, text in lines]
+        if not entries:
+            return
+        with self._lock:
+            self._lines.extend(entries)
+        self._send(protocol.log_appended(entries))
+
+    def check_day(self) -> bool:
+        """時計を見て、プレイ日が変わっていれば 1 回だけ知らせ、真を返す。ときどき呼ぶ。"""
         today = business_date(self._clock())
         with self._lock:
             if today == self._date:
-                return
+                return False
             previous, self._date = self._date, today
         self._send(protocol.day_rolled(previous, today))
+        return True
 
     def snapshot(self) -> list[dict]:
-        """今の状態、最後に始まったプレイか残った結果、その後に選んだ曲。無いものは入れない。"""
+        """今の状態、最後に始まったプレイか残った結果、その後に選んだ曲、打鍵数、ログ。無いものは入れない。"""
         with self._lock:
-            return [m for m in (self._state_message, self._play_message, self._select_message) if m is not None]
+            log = protocol.log_appended(self._lines) if self._lines else None
+            return [m for m in (self._state_message, self._play_message, self._select_message, self._judge_message, log)
+                    if m is not None]
 
     def _keep_and_send(self, message: dict) -> None:
         # 先に覚える。逆にすると、送った直後につないだページが、この 1 通を受け取れない

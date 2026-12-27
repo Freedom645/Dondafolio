@@ -4,12 +4,13 @@
 """
 import errno
 import queue
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from ..application.selecting import Selection
+from ..domain import keycount
 from ..domain.records import COURSES
 from ..domain.screen import ScreenState
 from . import protocol
@@ -89,6 +90,7 @@ class LiveStream:
             )
             self._server.start()
             self._events = events
+            self._count_notes(None)
         except Exception as error:  # 何が起きても、記録と監視は続ける
             in_use = isinstance(error, OSError) and error.errno == errno.EADDRINUSE
             reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
@@ -110,10 +112,15 @@ class LiveStream:
     def result_recorded(self, payload: dict) -> None:
         """結果を SQLite に残した後に呼ぶ。曲の番号と、更新した後の自己ベストを足して送る。"""
         self._tell(lambda events: events.result_recorded(self._with_best(payload)))
+        self._count_notes(payload.get("play"))
+
+    def log_appended(self, lines: Sequence[tuple[datetime, str]]) -> None:
+        """ツールのログ。個人のフォルダ名などは、渡す前に消しておく。"""
+        self._tell(lambda events: events.log_appended(lines))
 
     def tick(self) -> None:
         """画面を 1 回見るごとに呼ぶ。プレイ日の変わり目を知らせ、たまったログを書く。"""
-        self._tell(LiveEvents.check_day)
+        self._tell(lambda events: self._count_notes(None) if events.check_day() else None)
         self._write_logs()
 
     def close(self) -> None:
@@ -130,6 +137,13 @@ class LiveStream:
                     store.close()
             finally:
                 self._write_logs()
+
+    def _count_notes(self, play: dict | None) -> None:
+        """打鍵数は結果が出たときに増える。演奏中の判定は読んでいない。"""
+        store = self._store
+        if store is not None:
+            self._tell(lambda events: events.judge_counted(
+                keycount.from_judge(play), store.daily_judge(keycount.business_date(self._clock()))))
 
     def _select_message(self, selection: Selection) -> dict:
         song, course = selection.song, selection.course

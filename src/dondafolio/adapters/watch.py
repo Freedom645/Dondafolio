@@ -4,7 +4,8 @@ import copy
 import sqlite3
 import sys
 import time
-from collections.abc import Callable
+from collections import deque
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -27,6 +28,7 @@ from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .settings import WatchSettings, load_inputs, make_reader
 from .store import Store
+from .streaming import LOG_LINES
 from .teaching import teaching_hint
 from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.intro import IntroTitleCutter, is_intro
@@ -168,6 +170,14 @@ class LoggedOutput:
         self._hide_paths = path_hider(
             {"保存先": settings.folder, "認識用データ": settings.templates, "楽曲リスト": settings.songs})
         self._failing = False
+        self._clock = clock
+        self._lines: deque[tuple[datetime, str]] = deque(maxlen=LOG_LINES)
+        self._listener: Callable[[Sequence[tuple[datetime, str]]], object] | None = None
+
+    def listen(self, listener: Callable[[Sequence[tuple[datetime, str]]], object]) -> None:
+        """これまでの行をまとめて渡し、以後は 1 行ずつ渡す。パスは名前に置き換えてあり、detail の行は渡さない。"""
+        self._listener = listener
+        listener(list(self._lines))
 
     def started(self) -> None:
         settings = self._settings
@@ -208,10 +218,15 @@ class LoggedOutput:
 
     def detail(self, text: str) -> None:
         """不具合を調べるときだけ要ること。ログファイルにだけ残す。"""
-        self._write(self._hide_paths(text))
+        self._write(self._hide_paths(text), shown=False)
 
-    def _write(self, text: str) -> None:
+    def _write(self, text: str, *, shown: bool = True) -> None:
         """書けない理由は、また書けるようになるまで 1 回だけ output に知らせる。書けなかった行は残らない。"""
+        if shown:
+            line = (self._clock(), text)
+            self._lines.append(line)
+            if self._listener:
+                self._listener([line])
         try:
             self._file.write(text)
         except Exception as error:  # 何が起きても、記録と監視は続ける
@@ -399,6 +414,7 @@ def watch(
             # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
             cleanup.callback(clean_up, stream.close)
             stream.start()
+            logged.listen(stream.log_appended)
             output = StreamedOutput(logged, stream)
         selecting = None
         if stream is not None and songs is not None:  # 選曲画面の曲は、配信のページにだけ出す
