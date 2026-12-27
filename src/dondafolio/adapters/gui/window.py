@@ -13,8 +13,9 @@ from ...domain.release import Release, Version
 from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import Actions, Controls, NamingView
+from .presenter import Actions, Controls, NamingView, SharingView
 from .records import BEST_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, Records, Row
+from .sharing_dialog import SharingDialog
 from .table import Column, Table
 from .update_dialog import UpdateDialog, UpdateQuestion
 
@@ -127,6 +128,7 @@ class TkWindow:
         self._log.pack(side="left", fill="both", expand=True)
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
+        self._share = self._plays.add_button("データを送る")
         self._tweet = self._plays.add_button("成果をツイート")
         self._name = self._plays.add_button("曲名を入力")
         self._intros = RecordTable(tabs, "開始画面", INTRO_COLUMNS)
@@ -146,6 +148,7 @@ class TkWindow:
             table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
         self._tweet.configure(command=actions.open_tweet)
+        self._share.configure(command=actions.open_sharing)
         self._plays.table.on_select = actions.select_play
         self._name_intro.configure(command=actions.open_intro_naming)
         self._intros.table.on_select = actions.select_intro
@@ -197,9 +200,14 @@ class TkWindow:
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
             (controls.name, self._name), (controls.name_intro, self._name_intro),
             (controls.stream, self._stream), (controls.tweet, self._tweet),
+            (controls.share, self._share),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
         self._name.configure(text="曲名を変更" if controls.rename else "曲名を入力")
+        if controls.share is None:
+            self._share.pack_forget()
+        elif not self._share.winfo_manager():
+            self._share.pack(side="left", padx=PAD, pady=PAD, before=self._tweet)
         if controls.stream is None:
             self._stream.pack_forget()
         else:
@@ -235,6 +243,9 @@ class TkWindow:
         self._bests.show(records.bests, best_note)
         self._plays.show(records.plays, play_note)
         self._intros.show(records.intros, intro_note)
+
+    def show_sharing(self, view: SharingView) -> None:
+        SharingDialog(self._root, view, self._actions)
 
     def _open_naming(self) -> NamingDialog | None:
         return self._naming if self._naming is not None and self._naming.is_open() else None

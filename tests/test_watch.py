@@ -53,6 +53,8 @@ class FakeDesktop:
         self.manuals = 0  # 使い方のページを開いた回数
         self.streams = 0  # 配信ページを開いた回数
         self.tweets = []  # 投稿画面に入れた文
+        self.forms = []  # データを送るフォームに入れた文
+        self.sharing = False  # フォームがあるか
         self.releases = []  # ダウンロードページを開いたバージョン
 
     def titles(self):
@@ -69,6 +71,12 @@ class FakeDesktop:
 
     def open_tweet(self, text):
         self.tweets.append(text)
+
+    def can_share(self):
+        return self.sharing
+
+    def open_sharing_form(self, text):
+        self.forms.append(text)
 
     def open_release(self, version):
         self.releases.append(version)

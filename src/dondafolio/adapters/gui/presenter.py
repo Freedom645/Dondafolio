@@ -35,6 +35,7 @@ from ..naming import (
     title_picture,
 )
 from ..settings import InputError, read_songs
+from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
 from ..update_install import (
     Downloading,
     InstallCancelled,
@@ -66,6 +67,15 @@ NAMING_INTRO = (
     "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
 )
+SHARING = (
+    "曲名を入力した曲が、ほかの人のアプリでも自動で決まるように、下のデータを作者へ送れます。\n\n"
+    "・送るのは、アプリのバージョン、曲名、曲名の字を粗い数値にしたものだけです\n"
+    "・画像、プレイヤー名、スコアは送りません\n"
+    "・確かめたうえで、次のバージョンのアプリに入れて公開することがあります\n"
+    "・誰が送ったかを記録しないので、送った後に取り消すことはできません\n\n"
+    "「フォームを開く」を押すと、データを入れた Google フォームをブラウザで開きます。"
+    "開いたときに、データは Google に渡ります。作者に届くのは、フォームで「送信」を押したときです。"
+)
 
 
 @dataclass(frozen=True)
@@ -78,6 +88,7 @@ class Controls:
     name: bool = False  # 「プレイ履歴」の「曲名を入力」
     rename: bool = False  # そのボタンを「曲名を変更」にするか
     tweet: bool = False  # 「成果をツイート」
+    share: bool | None = None  # 「データを送る」。None なら出さない
     name_intro: bool = False  # 「開始画面」の「曲名を入力」
     stream: bool | None = None  # 「配信ページを開く」。None なら出さない
 
@@ -91,6 +102,15 @@ class NamingView:
     explanation: str
     titles: list[str]  # 選べる曲名
     heading: str = "曲名を入力"
+
+
+@dataclass(frozen=True)
+class SharingView:
+    """教えた曲名のデータを送る前に見せるもの。"""
+
+    summary: str
+    explanation: str
+    text: str  # フォームに入れる文
 
 
 class Actions(Protocol):
@@ -122,6 +142,14 @@ class Actions(Protocol):
 
     def open_tweet(self) -> None:
         """「成果をツイート」を押した。"""
+        ...
+
+    def open_sharing(self) -> None:
+        """「データを送る」を押した。"""
+        ...
+
+    def open_sharing_form(self) -> None:
+        """送るデータを見せるダイアログで「フォームを開く」を押した。"""
         ...
 
     def select_intro(self, index: int | None) -> None:
@@ -216,6 +244,10 @@ class Window(Protocol):
         """自己ベスト、プレイ履歴、開始画面の行をすべて入れ替え、それぞれの表に添える文を出す。"""
         ...
 
+    def show_sharing(self, view: SharingView) -> None:
+        """送るデータを見せ、フォームを開くかを尋ねる。"""
+        ...
+
     def show_naming(self, view: NamingView) -> None:
         """曲名を入力するダイアログを開く。"""
         ...
@@ -264,6 +296,7 @@ class Presenter:
         # 曲名を入力しているプレイか開始画面と、その保存先
         self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
         self._titles: list[str] = []  # 入力できる曲名
+        self._sharing: tuple[Path, list[TaughtTitle]] | None = None  # 見せている、送るデータとその保存先
         self._installing = False
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
         self._new_release: Release | None = None  # 見つけたが、まだ見せていない
@@ -377,6 +410,32 @@ class Presenter:
                 self._desktop.open_tweet(text)
         except (OSError, sqlite3.Error) as error:
             self._log(f"ツイートの画面を開けません: {getattr(error, 'strerror', None) or error}")
+
+    def open_sharing(self) -> None:
+        if not self._can_share():
+            return
+        batch = next_batch(self._records.taught)
+        self._sharing = Path(self._form.folder), batch
+        again = "（前にもフォームを開いた曲です。送信済みなら、送らなくてかまいません）" if batch[0].opened else ""
+        rest = sum(not taught.opened for taught in self._records.taught) - len(batch)
+        summary = f"{len(batch)} 曲{again}" + (f"。残りの {rest} 曲は、次に押したときに送れます" if rest > 0 else "")
+        self._window.show_sharing(SharingView(summary, SHARING, sharing_text(batch)))
+
+    def open_sharing_form(self) -> None:
+        if self._sharing is None:
+            return
+        (folder, batch), self._sharing = self._sharing, None
+        try:
+            self._desktop.open_sharing_form(sharing_text(batch))
+        except OSError as error:
+            self._log(f"データを送るフォームを開けません: {error.strerror or error}")
+            return
+        self._log(f"{len(batch)} 曲のデータを入れたフォームを開きました。ブラウザで「送信」を押すまで、作者には届きません")
+        try:
+            mark_opened(folder, batch)
+        except OSError as error:
+            self._log(f"フォームを開いたことを記録できません: {error.strerror or error}")
+        self.reload_records()
 
     def answer_about_updates(self, automatic: bool) -> None:
         self._amend(check_updates=automatic, updates_asked=True)
@@ -492,6 +551,9 @@ class Presenter:
 
     def _can_name(self) -> bool:
         return self._is_editable() and self._selected is not None
+
+    def _can_share(self) -> bool:
+        return self._is_editable() and self._desktop.can_share() and bool(self._records.taught)
 
     def _can_name_intro(self) -> bool:
         return self._is_editable() and self._selected_intro is not None
@@ -644,6 +706,7 @@ class Presenter:
             name=self._can_name(),
             rename=self._selected is not None and _has_title(self._records.targets[self._selected]),
             tweet=bool(self._records.plays) and not self._closing,
+            share=self._can_share() if self._desktop.can_share() else None,
             name_intro=self._can_name_intro(),
             # ページを出すのは、監視している間だけ
             stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,

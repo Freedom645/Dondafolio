@@ -65,6 +65,14 @@ class Desktop(Protocol):
         """text を入れた、X の投稿画面をブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def can_share(self) -> bool:
+        """教えた曲名のデータを送るフォームがあるか。"""
+        ...
+
+    def open_sharing_form(self, text: str) -> None:
+        """text を入れた、データを送るフォームをブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
     def open_release(self, version: str) -> None:
         """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -102,6 +110,16 @@ class WindowsDesktop:
         from ..infra.shell import open_tweet
 
         open_tweet(text)
+
+    def can_share(self) -> bool:
+        from ..infra.shell import SHARING_FORM_URL
+
+        return bool(SHARING_FORM_URL)
+
+    def open_sharing_form(self, text: str) -> None:
+        from ..infra.shell import open_sharing_form
+
+        open_sharing_form(text)
 
     def open_release(self, version: str) -> None:
         from ..infra.shell import open_release

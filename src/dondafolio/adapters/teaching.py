@@ -39,7 +39,7 @@ def teach_title(folder: Path, stamp: str, text: str, songs: Path, *, overwrite: 
     database = folder / DATABASE
     try:
         with closing(Store(database, existing=True)) as store:
-            added, others = store.teach_title(title, mask, overwrite=overwrite)
+            added, others = store.teach_title(title, mask, overwrite=overwrite, from_result=True)
     except (OSError, sqlite3.Error) as error:
         raise InputError(f"曲名を学習できません: {database}: {error}") from error
     if others and not overwrite:

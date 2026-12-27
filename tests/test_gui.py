@@ -61,6 +61,7 @@ class FakeWindow:
         self.progress = []  # 更新のダイアログに出した様子
         self.failure = None  # 更新のダイアログに出した、できなかった理由
         self.updates_closed = 0
+        self.sharing = None  # 送る前に見せているデータ
         self.naming = None  # 曲名を入力するダイアログに出しているもの
 
     def connect(self, actions):
@@ -115,6 +116,9 @@ class FakeWindow:
 
     def show_naming(self, view):
         self.naming, self.choices, self.naming_message = view, view.titles, ""
+
+    def show_sharing(self, view):
+        self.sharing = view
 
     def show_title_choices(self, titles):
         self.choices = titles
@@ -233,10 +237,11 @@ def monitoring(monkeypatch):
 
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
            open_manual=lambda: None, open_stream=lambda: None,
-           open_tweet=lambda text: None):
+           open_tweet=lambda text: None, can_share=lambda: False, open_sharing_form=lambda text: None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
-                              open_stream=open_stream, open_tweet=open_tweet)
+                              open_stream=open_stream, open_tweet=open_tweet,
+                              can_share=can_share, open_sharing_form=open_sharing_form)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
               FakeInstaller()).open(form)
     return window
@@ -755,7 +760,7 @@ def test_the_version_is_shown_without_monitoring(monkeypatch, version, shown):
     monkeypatch.setattr(dialog, "installed_version", lambda: version)
     window = TkWindow()
     try:
-        presenter = Presenter(window, FakeMonitor(), SimpleNamespace(), lambda: NOW, SimpleNamespace(),
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: NOW, SimpleNamespace(),
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form("out", updates_asked=True))
         window._settings.invoke()

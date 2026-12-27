@@ -8,6 +8,9 @@ LANGUAGE_PAGE = "ms-settings:regionlanguage"  # 「時刻と言語」→「言�
 MANUAL_URL = "https://freedom645.github.io/Dondafolio/"  # site/ を GitHub Pages で公開したもの
 STREAM_URL = "http://127.0.0.1:14516/"  # `infra/server.py` の既定の場所
 TWEET_URL = "https://x.com/intent/tweet?text="  # この後に文を付ける。開いた画面で、利用者が投稿を押すまで投稿されない
+# 教えた曲名のデータを送る Google フォーム。この後に文を付ける。開いた画面で、利用者が送信を押すまで送られない。
+# 空なら、送るボタンを出さない
+SHARING_FORM_URL = ""
 RELEASE_URL = "https://github.com/Freedom645/Dondafolio/releases/tag/v"  # この後にバージョンを付ける
 
 
@@ -29,6 +32,13 @@ def open_stream() -> None:
 def open_tweet(text: str) -> None:
     """text を入れた、X の投稿画面を、いつものブラウザで開く。開けなければ OSError。"""
     _open(TWEET_URL + quote(text, safe=""))
+
+
+def open_sharing_form(text: str) -> None:
+    """text を入れた、教えた曲名のデータを送るフォームを、いつものブラウザで開く。開けなければ OSError。"""
+    if not SHARING_FORM_URL:
+        raise OSError("送り先のフォームがありません")
+    _open(SHARING_FORM_URL + quote(text, safe=""))
 
 
 def open_release(version: str) -> None:

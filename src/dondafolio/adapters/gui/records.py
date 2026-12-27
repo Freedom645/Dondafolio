@@ -8,6 +8,7 @@ from pathlib import Path
 from ...domain.tweet import tweet_text
 from ..naming import PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
+from ..sharing import TaughtTitle, pick_titles
 from ..store import Store
 
 YES = "○"
@@ -40,6 +41,7 @@ class Records:
     targets: Sequence[PlayToName] = ()  # plays と同じ順
     intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面。INTRO_COLUMNS の順
     unread: Sequence[UnreadIntro] = ()  # intros と同じ順
+    taught: Sequence[TaughtTitle] = ()  # 数値にして送れる曲
 
 
 def read_records(folder: Path, play_limit: int) -> Records:
@@ -58,6 +60,7 @@ def read_records(folder: Path, play_limit: int) -> Records:
             [to_play(play) for play in plays],
             [(intro["seen_at"], intro["title"] or "") for intro in intros],
             [UnreadIntro(intro["mask"]) for intro in intros],
+            pick_titles(store),
         )
 
 

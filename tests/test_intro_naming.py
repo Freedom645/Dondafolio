@@ -21,6 +21,7 @@ from dondafolio.adapters.vision.title import extract_title
 from tests.synthetic import intro_screen, playing_screen, result_screen, song_list_screen
 from tests.test_gui import LIMIT, FakeInstaller, FakeMonitor, FakeUpdates
 from tests.test_naming import Folder, no_threads_left, screen, show  # noqa: F401
+from tests.test_watch import FakeDesktop
 from tests.test_watch_record import FULL
 from tests.test_watch_songs import DRUM, FLUTE, FakeOcr, SongRecording
 
@@ -221,7 +222,7 @@ def test_the_real_tab(folder, mask):
     keep(folder, mask)
     window = TkWindow()
     try:
-        presenter = Presenter(window, FakeMonitor(), SimpleNamespace(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form(str(folder.path), songs=str(folder.songs), updates_asked=True))
         assert window._name_intro.instate(["disabled"])

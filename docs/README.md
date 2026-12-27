@@ -42,4 +42,5 @@ python scripts/check.py
 | [release.md](release.md) | 配布する zip の中身、版の上げ方、公開の手順 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | 版ごとの、利用者に関係する変更。書き方と時期は release.md |
 | [maintainer/autodev.md](maintainer/autodev.md) | GitHub Actions による自動開発の仕組みと止め方。所有者向け |
+| [maintainer/sharing-form.md](maintainer/sharing-form.md) | 利用者が送る曲名のデータの受け取り方と、フォームの作り方。所有者向け |
 | [`GOALS.md`](../GOALS.md) | 自動開発に渡す目標。人間が書く |
