@@ -1,0 +1,2 @@
+# 公開前の注意が必ず目に入るように、テンプレートを使わない Issue を選べなくする
+blank_issues_enabled: false

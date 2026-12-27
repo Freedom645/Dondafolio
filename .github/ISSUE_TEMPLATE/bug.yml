@@ -1,0 +1,65 @@
+name: 不具合の報告
+description: 動かない、記録が違う、曲名が出ないなど
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## ⚠️ 書いた内容は誰でも見られます
+
+        - **ログには、曲名やウィンドウタイトルが入っています**
+        - **リザルトの画像には、プレイヤー名が入っています**
+
+        投稿する前に内容を確認し、見せたくない部分は消してください。
+  - type: input
+    id: version
+    attributes:
+      label: Dondafolio のバージョン
+      description: 「設定」を開くと、左下に出ます。出ないときは、ログの「監視開始」の行を見てください。
+      placeholder: "例: 0.1.8"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows のバージョン
+      description: Windows の「設定」→「システム」→「バージョン情報」で分かります。
+      placeholder: "例: Windows 11 Home 24H2"
+    validations:
+      required: true
+  - type: input
+    id: resolution
+    attributes:
+      label: ゲームの解像度
+      description: 対応しているのは 1920×1080 だけです。
+      placeholder: "例: 1920×1080"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 何をしたか
+      placeholder: "例: 「開始」を押して 1 曲遊び、リザルト画面が出てから 10 秒待った"
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: 何が起きたか
+      description: 画面に出た文があれば、そのまま書いてください。
+      placeholder: "例: 「プレイ履歴」のスコアが空欄になった"
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: ログ（任意）
+      description: 保存先フォルダ（初期設定は、アプリのフォルダの data）の logs にある、その日のファイルから、起きた時刻の前後を貼ってください。**曲名やウィンドウタイトルが入っています。**
+      render: text
+  - type: checkboxes
+    id: checked
+    attributes:
+      label: 投稿する前の確認
+      options:
+        - label: ログや画像に、見せたくない曲名・ウィンドウタイトル・プレイヤー名が入っていないことを確認した
+          required: true
