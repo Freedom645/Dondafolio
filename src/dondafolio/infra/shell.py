@@ -10,7 +10,9 @@ STREAM_URL = "http://127.0.0.1:14516/"  # `infra/server.py` の既定の場所
 TWEET_URL = "https://x.com/intent/tweet?text="  # この後に文を付ける。開いた画面で、利用者が投稿を押すまで投稿されない
 # 教えた曲名のデータを送る Google フォーム。この後に文を付ける。開いた画面で、利用者が送信を押すまで送られない。
 # 空なら、送るボタンを出さない
-SHARING_FORM_URL = ""
+SHARING_FORM_URL = (
+    "https://docs.google.com/forms/d/e/1FAIpQLSetXjrBNN4UZpa8mmMvRNk_MZovuyDM02CMQVlHgW8rMpJIvw/viewform"
+    "?usp=pp_url&entry.874082726=")
 RELEASE_URL = "https://github.com/Freedom645/Dondafolio/releases/tag/v"  # この後にバージョンを付ける
 
 

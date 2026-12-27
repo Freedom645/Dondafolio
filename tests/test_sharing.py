@@ -18,6 +18,7 @@ from dondafolio.adapters.sharing import (
 )
 from dondafolio.adapters.store import Store
 from dondafolio.adapters.vision.title_features import TitleFeatures, _cells, encode_cells
+from dondafolio.infra.shell import SHARING_FORM_URL
 from tests.test_gui import STAMP, FakeMonitor, opened
 from tests.test_naming import Folder
 from tests.test_title_features import shape
@@ -108,6 +109,7 @@ def test_one_form_holds_only_what_a_url_can():
     batch = next_batch(titles)
     assert 5 < len(batch) < 30 and batch == titles[:len(batch)]
     assert len(quote(sharing_text(batch), safe="")) <= QUOTED_MAX
+    assert len(SHARING_FORM_URL) + QUOTED_MAX < 2083  # Windows が開ける長さ
 
 
 def test_opened_titles_come_back_only_when_nothing_else_is_left():
