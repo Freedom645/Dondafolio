@@ -14,7 +14,7 @@ from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
 from .presenter import Actions, Controls, NamingView, SharingView
-from .records import BEST_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, Records, Row
+from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
 from .update_dialog import UpdateDialog, UpdateQuestion
@@ -22,7 +22,10 @@ from .update_dialog import UpdateDialog, UpdateQuestion
 TITLE = "Dondafolio"
 ICON = Path(__file__).with_name("icon.ico")  # scripts/make_icon.py が作る
 ASK_DELAY = 200  # 起動してすぐには、上に開くためのウィンドウの位置が決まっていない（ミリ秒）
-TEXT_WIDTHS = {"日時": 140, "曲名": 220, "リザルトの曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
+TEXT_WIDTHS = {  # 左にそろえる列
+    "日時": 140, "曲名": 220, "リザルトの曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90,
+    "区分": 90, "状態": 140,
+}
 
 
 class RecordTable:
@@ -133,6 +136,7 @@ class TkWindow:
         self._name = self._plays.add_button("曲名を入力")
         self._intros = RecordTable(tabs, "開始画面", INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
+        self._charts = RecordTable(tabs, "難易度表", CHART_COLUMNS)
 
     # Window として presenter から呼ばれる
 
@@ -144,7 +148,7 @@ class TkWindow:
         self._manual.configure(command=actions.open_manual)
         self._stream.configure(command=actions.open_stream)
         self._open_language.configure(command=actions.open_language_settings)
-        for table in (self._bests, self._plays, self._intros):
+        for table in (self._bests, self._plays, self._intros, self._charts):
             table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
         self._tweet.configure(command=actions.open_tweet)
@@ -243,6 +247,9 @@ class TkWindow:
         self._bests.show(records.bests, best_note)
         self._plays.show(records.plays, play_note)
         self._intros.show(records.intros, intro_note)
+
+    def show_chart_table(self, view: ChartView) -> None:
+        self._charts.show(view.rows, view.note)
 
     def show_sharing(self, view: SharingView) -> None:
         SharingDialog(self._root, view, self._actions)

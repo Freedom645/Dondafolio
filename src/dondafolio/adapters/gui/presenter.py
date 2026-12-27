@@ -48,13 +48,14 @@ from ..update_install import (
 from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from .preferences import Form, Preferences
-from .records import PLAY_COLUMNS, Records, read_records, read_tweet
+from .records import PLAY_COLUMNS, ChartView, Records, read_chart_view, read_records, read_tweet
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
+NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
 
 NAMING = (
     "画像と同じ曲名を選んでください。同じ曲の過去の記録と自己ベストも直し、次から自動で決まるようにします。"
@@ -244,6 +245,10 @@ class Window(Protocol):
         """自己ベスト、プレイ履歴、開始画面の行をすべて入れ替え、それぞれの表に添える文を出す。"""
         ...
 
+    def show_chart_table(self, view: ChartView) -> None:
+        """難易度表の行をすべて入れ替え、添える文を出す。"""
+        ...
+
     def show_sharing(self, view: SharingView) -> None:
         """送るデータを見せ、フォームを開くかを尋ねる。"""
         ...
@@ -303,6 +308,7 @@ class Presenter:
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
         self._log_count = 0
         self._records_failure: tuple[str, str] | None = None  # 最後に読めなかったフォルダと理由。読めたら None
+        self._chart_failure: tuple[str, ...] | None = None  # 最後に難易度表を読めなかった設定と理由。読めたら None
         self._closing = False
         self._closed = False
 
@@ -376,6 +382,8 @@ class Presenter:
             self._log("設定を保存")
         if self._form.folder != before.folder:
             self.reload_records()
+        elif (self._form.chart_table, self._form.songs) != (before.chart_table, before.songs):
+            self._reload_chart_table()
 
     def refresh_titles(self) -> None:
         try:
@@ -566,6 +574,30 @@ class Presenter:
             self._log(f"設定を保存できません（終了するまでは有効）: {getattr(error, 'strerror', None) or error}")
 
     def reload_records(self) -> None:
+        self._reload_plays()
+        self._reload_chart_table()
+
+    def _reload_chart_table(self) -> None:
+        """読めなくても、ほかのタブと監視には影響させない。"""
+        form = self._form
+        if not form.chart_table:
+            self._chart_failure = None
+            self._window.show_chart_table(ChartView((), NO_CHART_TABLE))
+            return
+        try:
+            view = read_chart_view(Path(form.folder), Path(form.chart_table), form.settings().songs)
+        except (InputError, OSError, sqlite3.Error) as error:
+            reason = getattr(error, "strerror", None) or str(error)
+            failure = (form.folder, form.chart_table, form.songs, reason)
+            if failure != self._chart_failure:
+                self._chart_failure = failure
+                self._log(f"難易度表を表示できません: {reason}")
+            self._window.show_chart_table(ChartView((), "難易度表を表示できません（詳細は「ログ」タブ）"))
+            return
+        self._chart_failure = None
+        self._window.show_chart_table(view)
+
+    def _reload_plays(self) -> None:
         folder = self._form.folder
         try:
             records = read_records(Path(folder), PLAY_LIMIT)

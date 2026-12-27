@@ -1,11 +1,14 @@
-"""保存先フォルダに残っている自己ベストとプレイ履歴を読み、表に出す文字にする。tkinter には触れない。"""
+"""保存先フォルダに残っている自己ベストとプレイ履歴、利用者の難易度表を読み、表に出す文字にする。tkinter には触れない。"""
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...domain.chart_table import ChartEntry, ChartStatus
+from ...domain.records import course_name, crown_name
 from ...domain.tweet import tweet_text
+from ..chart_table import read_chart_table
 from ..naming import PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
 from ..sharing import TaughtTitle, pick_titles
@@ -30,6 +33,10 @@ _FLAGS = {"new_best", "new_crown", "support", "auto"}  # SQLite では 1 / 0 / N
 BEST_COLUMNS = tuple(name for name, _ in _BEST)
 PLAY_COLUMNS = tuple(name for name, _ in _PLAY)
 INTRO_COLUMNS = ("日時", "リザルトの曲名")
+CHART_COLUMNS = ("区分", "曲名", "副題", "難易度", "スコア", "王冠", *(name for name, _ in _JUDGE), "状態")
+
+_CHART_STATUS = {
+    ChartStatus.UNKNOWN_SONG: "曲が見つかりません", ChartStatus.NO_RECORD: "記録なし", ChartStatus.RECORDED: ""}
 
 
 @dataclass(frozen=True)
@@ -64,11 +71,38 @@ def read_records(folder: Path, play_limit: int) -> Records:
         )
 
 
+@dataclass(frozen=True)
+class ChartView:
+    """「難易度表」のタブに出すもの。rows は CHART_COLUMNS の順に並んだ行。"""
+
+    rows: Sequence[Row]
+    note: str
+
+
+def read_chart_view(folder: Path, table: Path, songs: Path) -> ChartView:
+    """読めなければ InputError、OSError、sqlite3.Error のどれか。"""
+    chart_table = read_chart_table(folder, table, songs)
+    entries = chart_table.entries
+    note = f"{len(entries)} 件。スコアの種類: {chart_table.score_type}"
+    if missing := sum(entry.status == ChartStatus.UNKNOWN_SONG for entry in entries):
+        note += f"。曲が見つからない行: {missing} 件"
+    return ChartView([_chart_row(entry) for entry in entries], note)
+
+
 def read_tweet(folder: Path) -> str | None:
     """一番新しいプレイ日の成果のツイート文。プレイが無ければ None。読めなければ OSError か sqlite3.Error。"""
     with closing(Store(folder / DATABASE, existing=True)) as store:
         day = store.last_day()
     return tweet_text(day) if day else None
+
+
+def _chart_row(entry: ChartEntry) -> Row:
+    best = entry.best
+    values = [None] * (2 + len(_JUDGE)) if best is None else [
+        best.score, crown_name(best.crown), *(getattr(best, key) for _, key in _JUDGE)]
+    cells = [
+        entry.rank, entry.title, entry.subtitle, course_name(entry.course), *values, _CHART_STATUS[entry.status]]
+    return tuple("" if cell is None else str(cell) for cell in cells)
 
 
 def _row(values: Mapping[str, object], columns: Sequence[tuple[str, str]]) -> Row:

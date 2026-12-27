@@ -16,7 +16,7 @@ from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui import presenter as gui
 from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
 from dondafolio.adapters.gui.presenter import CLOSING, OCR_MISSING, Controls, Presenter
-from dondafolio.adapters.gui.records import BEST_COLUMNS, PLAY_COLUMNS, Records
+from dondafolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
 from dondafolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
@@ -113,6 +113,9 @@ class FakeWindow:
     def show_records(self, records, best_note, play_note, intro_note):
         self.reads += 1
         self.records, self.notes = records, (best_note, play_note, intro_note)
+
+    def show_chart_table(self, view):
+        self.charts = view
 
     def show_naming(self, view):
         self.naming, self.choices, self.naming_message = view, view.titles, ""
@@ -667,7 +670,11 @@ def test_tkinter_is_not_loaded_by_other_commands():
 def test_real_window(tmp_path, preferences):
     from dondafolio.adapters.gui.window import TkWindow
 
-    preferences.save(form := Form(str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(tmp_path / "a.tsv")))
+    songs, charts = tmp_path / "a.tsv", tmp_path / "b.tsv"
+    songs.write_text("title\tsubtitle\n架空の曲\t\n", encoding="utf-8")
+    charts.write_text("rank\ttitle\tcourse\n上位\t架空の曲\t3\n", encoding="utf-8")
+    preferences.save(form := Form(
+        str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(songs), chart_table=str(charts)))
     filled = Records([("架空の {曲}", *[""] * (len(BEST_COLUMNS) - 1))], [("－",) * len(PLAY_COLUMNS)] * 2)
     seen, counts, notes, streams = [], [], [], []
 
@@ -675,15 +682,16 @@ def test_real_window(tmp_path, preferences):
         window = TkWindow()
 
         def count():
-            counts.append([len(table.table.rows) for table in (window._bests, window._plays)])
+            counts.append([len(table.table.rows) for table in (window._bests, window._plays, window._charts)])
 
         def use():
             try:
                 window.show_records(filled, "1", "2", "3")
+                window.show_chart_table(ChartView([("架空の {区分}",) * len(CHART_COLUMNS)] * 3, "4"))
                 count()
                 window._plays.reload.invoke()  # 保存先に記録は無い
                 count()
-                notes.append(window._bests.note.cget("text"))
+                notes.extend(table.note.cget("text") for table in (window._bests, window._charts))
                 window.update_log(0, ["1", "2"])
                 window.update_log(2, ["3"])
                 seen.append(window._log.get("1.0", "end").split())
@@ -740,8 +748,8 @@ def test_real_window(tmp_path, preferences):
     desktop = FakeDesktop(titles=["架空のウィンドウ", "別のウィンドウ 2"])
     assert main(["gui"], desktop, open_window=open_window, open_preferences=lambda: preferences) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける。後のテストの監視のスレッドに任せると落ちることがある
-    assert counts == [[1, 2], [0, 0]]
-    assert notes == ["自己ベストなし"]
+    assert counts == [[1, 2, 3], [0, 0, 1]]
+    assert notes == ["自己ベストなし", "1 件。スコアの種類: 通常"]
     assert seen[0][-1] == "3" and "1" not in seen[0]
     assert seen[1:] == [
         True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
