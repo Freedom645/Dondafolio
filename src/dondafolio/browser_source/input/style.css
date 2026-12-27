@@ -7,7 +7,7 @@
 /* 既定の大きさ。?w= / ?h= を付けると app.js が上書きする */
 .df-input canvas {
   display: block;
-  width: 640px;
+  width: 400px;
   height: 140px;
 }
 

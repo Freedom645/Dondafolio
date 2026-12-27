@@ -16,9 +16,11 @@ import pytest
 from websockets.sync.client import connect
 
 from dondafolio.adapters.cli import main
-from dondafolio.adapters.livestream import open_stream_server
+from dondafolio.adapters.livestream import LiveStream, open_stream_server
 from dondafolio.adapters.monitor import Failed, Logged, StateChanged
+from dondafolio.adapters.recorder import DATABASE
 from dondafolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
+from dondafolio.adapters.store import Store
 from dondafolio.adapters.streaming import RequestHandler
 from dondafolio.adapters.watch import watch
 from dondafolio.application import watching
@@ -325,6 +327,83 @@ class NoServer:
 
     def broadcast(self, message):
         pass
+
+
+class FakeKeyboard:
+    """keyinput.RawKeyboard の代わり。"""
+
+    made: list["FakeKeyboard"] = []
+
+    def __init__(self, vkeys, on_key):
+        self.vkeys, self.on_key, self.running = set(vkeys), on_key, False
+        self.made.append(self)
+
+    def start(self):
+        self.running = True
+
+    def stop(self):
+        self.running = False
+
+    def hit(self, key):
+        for pressed in (True, True, False):  # 押したままの繰り返しは 1 打
+            self.on_key(ord(key), pressed)
+
+
+@pytest.fixture
+def keyboards(monkeypatch):
+    monkeypatch.setattr(FakeKeyboard, "made", [])
+    monkeypatch.setattr("dondafolio.infra.keyinput.RawKeyboard", FakeKeyboard)
+    return FakeKeyboard.made
+
+
+def watched_hits(out, keys):
+    """選曲画面、演奏中、演奏の後の順に F を叩いたときに、送った打鍵。"""
+    sent, output = [], FakeOutput()
+    Store(out / DATABASE).close()
+
+    class Keeping(NoServer):
+        def broadcast(self, message):
+            sent.append(message)
+
+    stream = LiveStream(out / DATABASE, 0, lambda: START, output.log, Keeping, keys=keys)
+    stream.start()
+    for state in (ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT):
+        stream.state_changed(state)
+        for keyboard in FakeKeyboard.made:
+            keyboard.hit("F")
+    stream.close()
+    return [m["payload"]["side"] for m in sent if m["type"] == "input.hit"], output.of("ログ")
+
+
+def test_only_the_hits_while_playing_are_sent(out, keyboards):
+    out.mkdir()
+    assert watched_hits(out, "DFJK") == (["dl"], [])
+    assert (keyboards[0].vkeys, keyboards[0].running) == ({ord(c) for c in "DFJK"}, False)
+
+
+def test_the_keyboard_is_not_touched_unless_chosen(out, keyboards):
+    out.mkdir()
+    assert watched_hits(out, None) == ([], [])
+    assert keyboards == []
+
+
+def test_a_keyboard_that_cannot_start_does_not_stop_the_pages(out, keyboards, monkeypatch):
+    def fail(self):
+        self.running = True
+        raise OSError("わざと")
+
+    monkeypatch.setattr(FakeKeyboard, "start", fail)
+    out.mkdir()
+    sides, logs = watched_hits(out, "DFJK")
+    assert logs == ["キー入力を配信できません（監視は続けます）: わざと"]
+    assert keyboards[0].running is False
+
+
+def test_watching_passes_the_chosen_keys(out, keyboards):
+    watch(WatchSettings(out, TITLE, record=True, stream_port=0, stream_keys="XCNM"), FakeDesktop(), lambda seconds: None,
+          lambda: START, FakeOutput(), should_stop=lambda: True, open_server=NoServer)
+    assert (keyboards[0].vkeys, keyboards[0].running) == ({ord(c) for c in "XCNM"}, False)
+    assert any("キー入力の配信: オン" in line for line in log_lines(out))
 
 
 class NeverReady(NoServer):

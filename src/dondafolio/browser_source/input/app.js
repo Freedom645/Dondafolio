@@ -3,6 +3,7 @@
 // サーバの input.hit（1 打ごとに 1 通、side = kl / dl / dr / kr）を受けて、
 //   - 左の太鼓の、叩いた側の面（ドン）か縁（カッ）を光らせる
 //   - 判定枠から音符を出して右へ流す。左右ほぼ同時のドン（カッ）は大音符にする
+// サーバが送るのは演奏中だけ。設定で選んだときにだけ届く。
 // 図形はすべて canvas に自前で描く（画像ファイルは使わない）。
 //
 // **性能のための決まりごと**（OBS のブラウザソースは常時動き、重いと配信全体がカクつく）:
@@ -16,17 +17,17 @@
 //   - 音符は配列を使い回す（1 打ごとに DOM も配列も作らない）。上限 MAX_NOTES
 //   - 貼る位置はデバイスピクセルに丸める（端数の位置だと貼るたびに補間が入る）
 //
-//   ?w=640&h=140    大きさ（CSS ピクセル）
-//   ?speed=600      音符の流れる速さ（px/秒）
+//   ?w=400&h=140    大きさ（CSS ピクセル）
+//   ?speed=400      音符の流れる速さ（px/秒）
 //   ?dir=left       音符を左へ流す（太鼓は右に置く）
 //   ?bg=1           背景を塗る（既定は透明）
 //   ?status=0       接続状態の行を消す
 (function () {
   "use strict";
 
-  const W = clamp(Dondafolio.intQuery("w", 640), 240, 2000);
+  const W = clamp(Dondafolio.intQuery("w", 400), 240, 2000);
   const H = clamp(Dondafolio.intQuery("h", 140), 80, 600);
-  const SPEED = clamp(Dondafolio.intQuery("speed", 600), 60, 4000);
+  const SPEED = clamp(Dondafolio.intQuery("speed", 400), 60, 4000);
   const LEFTWARD = Dondafolio.query("dir", "right") === "left";
   const BG = Dondafolio.query("bg", "0") === "1";
   if (Dondafolio.query("status", "1") === "0") {

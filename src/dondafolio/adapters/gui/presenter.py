@@ -317,9 +317,15 @@ class Presenter:
         if not form.folder.strip():
             self._window.show_settings_message("保存先フォルダを指定してください")
             return
+        form = form.normalized()
+        try:
+            form.check()
+        except ValueError as error:
+            self._window.show_settings_message(str(error))
+            return
         before = self._form
         self._form = replace(  # ダイアログに無い項目は、開いている間に変わったかもしれない今の値を使う
-            form.normalized(), updates_asked=before.updates_asked or form.check_updates,
+            form, updates_asked=before.updates_asked or form.check_updates,
             skipped_version=before.skipped_version)
         self._window.close_settings()
         self._refresh()
