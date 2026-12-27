@@ -63,6 +63,7 @@ class Controls:
     stop: bool
     settings: bool
     name: bool = False  # 「曲名を入力」
+    stream: bool | None = None  # 「配信ページを開く」。None なら出さない
 
 
 @dataclass(frozen=True)
@@ -111,6 +112,10 @@ class Actions(Protocol):
     def open_language_settings(self) -> None: ...
 
     def open_manual(self) -> None: ...
+
+    def open_stream(self) -> None:
+        """「配信ページを開く」を押した。"""
+        ...
 
     def answer_about_updates(self, automatic: bool) -> None:
         """起動時に更新を確認してよいかに答えた。"""
@@ -292,6 +297,7 @@ class Presenter:
             form.normalized(), updates_asked=before.updates_asked or form.check_updates,
             skipped_version=before.skipped_version)
         self._window.close_settings()
+        self._refresh()
         try:
             self._preferences.save(self._form)
         except OSError as error:
@@ -321,6 +327,12 @@ class Presenter:
             self._desktop.open_manual()
         except OSError as error:
             self._log(f"使い方のページを開けません: {error.strerror or error}")
+
+    def open_stream(self) -> None:
+        try:
+            self._desktop.open_stream()
+        except OSError as error:
+            self._log(f"配信ページを開けません: {error.strerror or error}")
 
     def answer_about_updates(self, automatic: bool) -> None:
         self._amend(check_updates=automatic, updates_asked=True)
@@ -561,6 +573,8 @@ class Presenter:
             stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
             settings=editable,
             name=self._can_name(),
+            # ページを出すのは、監視している間だけ
+            stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,
         )
 
     def _log(self, text: str) -> None:

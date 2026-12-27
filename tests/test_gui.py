@@ -26,7 +26,7 @@ from dondafolio.adapters.monitor import (
     PlayStarted,
     StatusChanged,
 )
-from dondafolio.adapters.settings import WatchSettings
+from dondafolio.adapters.settings import STREAM_PORT, WatchSettings
 from dondafolio.adapters.songs import BUNDLED_SONGS
 from dondafolio.adapters.vision.feature_reader import BUNDLED_FEATURES
 from dondafolio.adapters.watch import open_windows_ocr
@@ -232,9 +232,10 @@ def monitoring(monkeypatch):
 
 
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
-           open_manual=lambda: None):
+           open_manual=lambda: None, open_stream=lambda: None):
     window = FakeWindow()
-    desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual)
+    desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
+                              open_stream=open_stream)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
               FakeInstaller()).open(form)
     return window
@@ -332,6 +333,8 @@ def test_settings_that_cannot_be_saved_are_used_until_the_end(tmp_path):
     (Form("live"), WatchSettings(Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False)),
     (Form("live", f" {TITLE}", False, "a.npz", "a.tsv"),
      WatchSettings(Path("live"), f" {TITLE}", True, Path("a.npz"), Path("a.tsv"), False, False)),
+    (Form("live", stream=True), WatchSettings(
+        Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False, stream_port=STREAM_PORT)),
 ])
 def test_values_become_settings(form, settings):
     monitor = FakeMonitor()
@@ -385,6 +388,51 @@ def test_a_manual_that_cannot_open_is_explained():
     window = opened(FakeMonitor(), Form("live"), open_manual=fail)
     window.actions.open_manual()
     assert window.log == [f"{STAMP}使い方のページを開けません: わざと"]
+
+
+@pytest.mark.parametrize(("status", "enabled"), [
+    ("停止中", False), ("開始中", False), ("監視中", True), ("停止処理中", False)])
+def test_the_stream_button_works_only_while_monitoring(status, enabled):
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", stream=True))
+    monitor.events = [StatusChanged(MonitorStatus(status))]
+    window.tick()
+    assert window.controls.stream is enabled
+
+
+def test_the_stream_button_does_not_work_while_closing():
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", stream=True))
+    monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
+    window.tick()
+    window.actions.close()
+    assert window.controls.stream is False
+
+
+def test_the_stream_button_appears_when_the_setting_is_saved(tmp_path):
+    window = opened(FakeMonitor(), Form(str(tmp_path)))
+    assert window.controls.stream is None
+    window.actions.apply_settings(Form(str(tmp_path), stream=True))
+    assert window.controls.stream is False
+    window.actions.apply_settings(Form(str(tmp_path)))
+    assert window.controls.stream is None
+
+
+def test_the_stream_page_is_opened_only_when_pressed():
+    pressed = []
+    window = opened(FakeMonitor(), Form("live", stream=True), open_stream=lambda: pressed.append(True))
+    assert pressed == []
+    window.actions.open_stream()
+    assert pressed == [True] and window.log == []
+
+
+def test_a_stream_page_that_cannot_open_is_explained():
+    def fail():
+        raise OSError("わざと")
+
+    window = opened(FakeMonitor(), Form("live", stream=True), open_stream=fail)
+    window.actions.open_stream()
+    assert window.log == [f"{STAMP}配信ページを開けません: わざと"]
 
 
 def test_language_settings_that_cannot_open_are_explained():
@@ -602,7 +650,7 @@ def test_real_window(tmp_path, preferences):
 
     preferences.save(form := Form(str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(tmp_path / "a.tsv")))
     filled = Records([("架空の {曲}", *[""] * (len(BEST_COLUMNS) - 1))], [("－",) * len(PLAY_COLUMNS)] * 2)
-    seen, counts, notes = [], [], []
+    seen, counts, notes, streams = [], [], [], []
 
     def open_window():
         window = TkWindow()
@@ -624,6 +672,12 @@ def test_real_window(tmp_path, preferences):
                 seen.append(window._settings.instate(["disabled"]))
                 window.show_controls(Controls(True, True, True))
                 seen.append(window._settings.instate(["disabled"]))
+
+                streams.append(bool(window._stream.winfo_manager()))
+                for pressable in (False, True):
+                    window.show_controls(Controls(True, True, True, stream=pressable))
+                    streams.append((bool(window._stream.winfo_manager()), window._stream.instate(["!disabled"])))
+                window._stream.invoke()
 
                 for text in ("知らせ", ""):
                     window.show_notice(text)
@@ -647,6 +701,7 @@ def test_real_window(tmp_path, preferences):
                 window._settings.invoke()  # 取り消した値は残らない
                 seen.append(window._dialog.form())
                 window._dialog._save_images.set(True)
+                window._dialog._stream.set(True)
                 window._dialog.save.invoke()
                 seen.append(window._dialog.is_open())
             finally:  # tkinter は呼び出しの中の例外を外へ出さないので、必ず閉じ、値は外で確かめる
@@ -664,5 +719,6 @@ def test_real_window(tmp_path, preferences):
     assert seen[1:] == [
         True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
         form, False]
-    assert (desktop.language_settings, desktop.manuals) == (1, 1)
-    assert preferences.load() == replace(form, save_images=True)
+    assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
+    assert streams == [False, (True, False), (True, True)]
+    assert preferences.load() == replace(form, save_images=True, stream=True)

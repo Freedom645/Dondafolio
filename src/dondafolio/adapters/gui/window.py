@@ -87,6 +87,7 @@ class TkWindow:
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
         self._manual = ttk.Button(row, text="使い方")
+        self._stream = ttk.Button(row, text="配信ページを開く")
         parts = [
             self._start, self._stop, self._settings,
             ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
@@ -127,6 +128,7 @@ class TkWindow:
         self._stop.configure(command=actions.stop)
         self._settings.configure(command=actions.open_settings)
         self._manual.configure(command=actions.open_manual)
+        self._stream.configure(command=actions.open_stream)
         self._open_language.configure(command=actions.open_language_settings)
         for table in (self._bests, self._plays):
             table.reload.configure(command=actions.reload_records)
@@ -178,9 +180,13 @@ class TkWindow:
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
-            (controls.name, self._name),
+            (controls.name, self._name), (controls.stream, self._stream),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
+        if controls.stream is None:
+            self._stream.pack_forget()
+        else:
+            self._stream.pack(side="right", padx=PAD)
 
     def show_status(self, text: str) -> None:
         self._status.set(str(text))

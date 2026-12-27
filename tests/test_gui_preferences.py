@@ -43,6 +43,13 @@ def test_broken_files_are_refused(preferences, text):
         preferences.load()
 
 
+def test_streaming_is_off_until_it_is_chosen(tmp_path, preferences):
+    write(preferences, '{"save_images": false}')  # この項目が無かったころの設定
+    assert preferences.load().stream is False
+    preferences.save(Form(str(tmp_path / "documents"), stream=True))
+    assert preferences.load().stream is True
+
+
 def test_unknown_values_are_ignored(preferences):
     write(preferences, '{"future": 1, "save_images": false}')
     assert preferences.load().save_images is False
