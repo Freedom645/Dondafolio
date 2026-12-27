@@ -113,6 +113,10 @@
     <li>展開したフォルダを、任意の場所に配置してください。「Program Files」の中は書き込みが制限されるので避けてください。</li>
     <li>フォルダの中の <code>Dondafolio.exe</code> を開いてください。</li>
   </ol>
+  <figure>
+    <img src="images/extract.png" width="614" height="454" loading="lazy" alt="「圧縮 (ZIP 形式) フォルダーの展開」の画面。展開先のフォルダの欄に「C:\Games\Dondafolio」とあり、右下に「展開」のボタンがある。">
+    <figcaption>「すべて展開」を選ぶと出る画面。「参照」で展開先を選び、「展開」を押します。展開先は例です。</figcaption>
+  </figure>
   <h3>「WindowsによってPCが保護されました」と出たら</h3>
   <p>Dondafolio にはコード署名（発行元を証明する電子的な署名）を付けていないため、初めて開くときに Windows SmartScreen の警告が表示される場合があります。警告が出るかどうかには、署名の有無だけでなく、アプリの認知度なども関係します。</p>
   <ol>
@@ -120,7 +124,17 @@
     <li>確認できないときは、実行せずに閉じ、公式のダウンロードページから入手し直してください。</li>
     <li>確認できた場合に限り、「詳細情報」を押し、アプリの名前が <code>Dondafolio.exe</code> であることを見て、実行するか判断してください。「実行」を押すと開きます。</li>
   </ol>
-  <p class="caution"><strong>注意</strong>署名が無いため、「詳細情報」に発行元の名前は出ません。この画面だけでは公式のファイルか判断できないので、入手元で確認してください。</p>
+  <div class="pair">
+  <figure>
+    <img src="images/smartscreen.png" width="534" height="500" loading="lazy" alt="青い警告の画面。「Windows によって PC が保護されました」とあり、説明の下に「詳細情報」、右下に「実行しない」のボタンがある。">
+    <figcaption>最初に出る画面。</figcaption>
+  </figure>
+  <figure>
+    <img src="images/smartscreen-details.png" width="534" height="500" loading="lazy" alt="「詳細情報」を押した後の画面。アプリは「Dondafolio.exe」、発行元は「不明な発行元」とあり、右下に「実行」と「実行しない」のボタンがある。">
+    <figcaption>「詳細情報」を押した後の画面。</figcaption>
+  </figure>
+  </div>
+  <p class="caution"><strong>注意</strong>署名が無いため、発行元は「不明な発行元」と出ます。この画面だけでは公式のファイルか判断できないので、入手元で確認してください。</p>
 </section>
 
 <section id="first">
@@ -211,7 +225,7 @@
   <ol>
     <li>「Windows の設定を開く」を押してください。「言語と地域」の設定が開きます。</li>
     <li>一覧に日本語が無ければ追加してください。Windows の表示言語を日本語に変える必要はありません。</li>
-    <li>日本語の「言語のオプション」を開き、「光学式文字認識」をインストールしてください。</li>
+    <li>日本語の右にある「…」から「言語のオプション」を開き、「光学式文字認識」をインストールしてください。項目の有無や名前は、Windows のバージョンによって違うことがあります。</li>
     <li>Dondafolio に戻り、「停止」を押してから「開始」を押してください。赤い表示が消えれば使えます。</li>
   </ol>
 </section>
@@ -332,6 +346,14 @@
     <li>旧バージョンのフォルダにある <code>data</code> と <code>settings.json</code>（設定のファイル）を、新バージョンのフォルダにコピーしてください。<code>settings.json</code> は、設定を一度も保存していなければありません。保存先フォルダを変えているときは、<code>settings.json</code> だけをコピーしてください。</li>
     <li>新バージョンのフォルダの <code>Dondafolio.exe</code> を開き、記録が表示されることを確認してから、旧バージョンのフォルダを削除してください。</li>
   </ol>
+  <figure class="copy">
+    <div class="folders">
+      <div><strong>旧バージョンのフォルダ</strong><ul><li class="move">data</li><li class="move">settings.json</li><li>Dondafolio.exe など</li></ul></div>
+      <p><span aria-hidden="true">→</span>コピー</p>
+      <div><strong>新バージョンのフォルダ</strong><ul><li class="move">data</li><li class="move">settings.json</li><li>Dondafolio.exe など（そのまま使う）</li></ul></div>
+    </div>
+    <figcaption>手順 3 でコピーするのは、色の付いた 2 つだけです。保存先フォルダを変えているときは、<code>settings.json</code> だけです。</figcaption>
+  </figure>
   <p class="caution"><strong>重要</strong>保存先フォルダを、旧バージョンのフォルダの中の <code>data</code> 以外の場所に変えていたときは、旧バージョンのフォルダを削除しないでください。新しいアプリもそこにある記録を使っているので、削除すると記録が消えます。</p>
 </section>
 
@@ -374,7 +396,7 @@
   <p>無料で使えます。現状のまま提供し、動作や記録の正しさは保証しません。</p>
   <ul>
     <li>コードと文書は <a href="https://github.com/Freedom645/Dondafolio/blob/main/LICENSE">MIT ライセンス</a>です。</li>
-    <li>楽曲リスト、認識用データ、アイコンは MIT ライセンスの対象外です。<a href="https://github.com/Freedom645/Dondafolio/blob/main/DATA-TERMS.md">データの利用条件</a>を見てください。</li>
+    <li>楽曲リスト、認識用データ、アイコンは MIT ライセンスの対象外です。このページに載せた Windows の画面も同じです。<a href="https://github.com/Freedom645/Dondafolio/blob/main/DATA-TERMS.md">データの利用条件</a>を見てください。</li>
     <li>配布する zip に同梱している部品には、それぞれのライセンスが適用されます。</li>
   </ul>
 </section>
@@ -385,6 +407,7 @@
   <div class="wrap">
     <p>Dondafolio は個人が作っている非公式のツールで、ゲームの権利者とは関係ありません。このツールに関する問い合わせを、ゲームの権利者へ送らないでください。</p>
     <p>無料で使えます。コードと文書は <a href="https://github.com/Freedom645/Dondafolio/blob/main/LICENSE">MIT ライセンス</a>、データとアイコンは<a href="https://github.com/Freedom645/Dondafolio/blob/main/DATA-TERMS.md">別の条件</a>です。</p>
+    <p>Windows の画面: Used with permission from Microsoft.</p>
   </div>
 </footer>
 </body>

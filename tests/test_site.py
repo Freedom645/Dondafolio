@@ -6,7 +6,9 @@ from dondafolio.infra.shell import MANUAL_URL
 
 SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
-SCREENSHOTS = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
+APP = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
+WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png"}  # 手で撮るもの。決まりは docs/release.md
+SCREENSHOTS = APP | WINDOWS
 
 
 def test_links_inside_the_page_lead_somewhere():
@@ -26,7 +28,7 @@ def test_nothing_is_loaded_from_outside():
     assert not re.search(r"url\(|@import", (SITE / "style.css").read_text(encoding="utf-8"))
 
 
-def test_only_the_icon_and_screenshots_of_the_app_are_published():
+def test_only_the_icon_and_known_screenshots_are_published():
     files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
     assert files == {"index.html", "style.css", "favicon.ico", *(f"images/{name}" for name in SCREENSHOTS)}
 
@@ -34,6 +36,22 @@ def test_only_the_icon_and_screenshots_of_the_app_are_published():
 def test_images_are_described():
     images = re.findall(r"<img\b[^>]*>", PAGE)
     assert images and all(re.search(r'alt="[^"]+"', image) for image in images)
+
+
+def test_images_have_no_metadata():
+    """撮った人や PC の情報を残さない。"""
+    for name in SCREENSHOTS:
+        data, chunks, place = (SITE / "images" / name).read_bytes(), set(), 8
+        while place < len(data):
+            chunks.add(data[place + 4:place + 8])
+            place += 12 + int.from_bytes(data[place:place + 4], "big")
+        assert chunks <= {b"IHDR", b"PLTE", b"IDAT", b"IEND"}, name
+
+
+def test_the_windows_screens_are_shown_under_the_terms():
+    assert "Used with permission from Microsoft." in PAGE
+    terms = (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
+    assert all(f"`{name}`" in terms for name in WINDOWS)
 
 
 def test_the_app_opens_this_page():
