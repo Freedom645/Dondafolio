@@ -1,7 +1,7 @@
 // /log/ — ツールのログと今の状態
 //
 // **ツールの状態を見る窓。** スマホや別 PC から
-// 開ける前提で作ってある（LAN 公開と QR コード）。
+// 開ける前提で作ってある（ページの一覧の QR コード）。
 //
 //   ?lines=300   画面に残す行数（既定 300。サーバが溜めている数が上限）
 //
@@ -56,6 +56,8 @@
   });
 
   Dondafolio.connect({
+    // つなぎ直すと溜めてある分がもう一度来るので、同じ行を重ねない
+    onOpen: function () { box.textContent = ""; },
     onMessage: function (msg) {
       const p = msg.payload || {};
       if (msg.type === "log.appended") {

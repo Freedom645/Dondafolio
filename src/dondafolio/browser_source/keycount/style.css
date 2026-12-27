@@ -1,7 +1,7 @@
 /* /keycount/ — 打鍵数カウンタ */
 .df-keycount {
-  padding: 12px;
-  box-sizing: border-box;
+  margin: 8px;
+  max-width: 384px;
 }
 
 .df-counter {
@@ -10,7 +10,7 @@
 
 /* プレイごとの内訳が出るときだけ広げる（app.js がクラスを付ける） */
 .df-keycount.df-wide .df-counter {
-  width: 320px;
+  width: auto;
 }
 
 .df-row {

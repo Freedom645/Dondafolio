@@ -88,7 +88,7 @@ class SettingsDialog(Dialog):
             page, text="OBS 用のページを配信する", variable=self._stream, command=self._show_lan)
         self.stream.grid(row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(
-            page, text="ほかの PC からも開けるようにする（同じネットワークの誰でもプレイ履歴を見られます）",
+            page, text="ほかの PC からも開けるようにする（同じネットワークの誰でもプレイ履歴とログを見られます）",
             variable=self._stream_lan)
         self.lan.grid(row=3, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         self._show_lan()

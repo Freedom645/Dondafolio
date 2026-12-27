@@ -58,6 +58,11 @@ class Build(unittest.TestCase):
         for sort in bests.SORTS:
             self.assertEqual(bests.select(entries.values(), sort=sort)[0], 9)
 
+    def test_a_played_chart_without_a_known_star_is_kept(self):
+        musics = [Music(1, "", "Alpha")]
+        [e] = bests.build(musics, {(1, ONI): Best(1, ONI, score=1, play_count=1), (1, HARD): Best(1, HARD)})
+        self.assertEqual((e["course"], e["star"]), (ONI, None))
+
     def test_ura_only_when_charted(self):
         r = rows()
         self.assertFalse(any(e["uid"] == 1 and e["course"] == URA for e in r))

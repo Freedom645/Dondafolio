@@ -1,9 +1,9 @@
 // /scores/ — 自己ベスト一覧（スマホ向け）
 //
-// GUI の「自己ベスト」タブと同じものを、スマホから見られるようにしたもの。
-// LAN に公開していれば、GUI の「QR コード」から開ける。
+// アプリの「自己ベスト」のタブに当たるもの。ほかの PC からも開けるようにしていれば、
+// ページの一覧の QR コードから開ける。
 //
-// まだ遊んでいない譜面も「記録なし」として出る。
+// まだ遊んでいない譜面は、★が分かっているものだけを出す。
 //
 //   ?limit=50   1 回に読む件数（1〜200）
 //   ?sort=star  最初の並び（star / score / crown / play_count / title）
@@ -20,6 +20,7 @@
   const crownSel = document.querySelector('[data-df="crown"]');
   const sortSel = document.querySelector('[data-df="sort"]');
   const playedSel = document.querySelector('[data-df="played"]');
+  const typeSel = document.querySelector('[data-df="score-type"]');
   const COLUMNS = 5;
 
   const limit = Dondafolio.intQuery("limit", 50);
@@ -29,6 +30,7 @@
   let conn = null;
   let offset = 0;
   let total = 0;
+  let scoreType = "";
   let entries = [];
   // 条件を変えるたびに番号を増やし、**古い応答を捨てる**。入力のたびに
   // 投げるので、遅れて届いた前の条件の結果で上書きされると困る
@@ -41,6 +43,7 @@
       crown: crownSel.value === "" ? null : Number(crownSel.value),
       sort: sortSel.value,
       played: playedSel.value,
+      score_type: typeSel.value || null,
       limit: limit,
     };
   }
@@ -60,7 +63,8 @@
 
   function render() {
     Dondafolio.text('[data-df="count"]',
-      total ? (entries.length + " / " + total + " 譜面") : "0 譜面");
+      (total ? (entries.length + " / " + total + " 譜面") : "0 譜面") +
+      (scoreType ? "（" + scoreType + "）" : ""));
     if (!entries.length) {
       Dondafolio.emptyRow(tbody, COLUMNS, "該当する譜面がありません");
       moreBtn.hidden = true;
@@ -93,6 +97,7 @@
   function apply(p) {
     if (p.request_id !== "df-scores-" + generation) return;   // 古い応答
     total = p.total || 0;
+    scoreType = p.score_type || "";
     entries = entries.concat(p.entries || []);
     offset = p.offset + (p.entries || []).length;
     render();
@@ -106,7 +111,7 @@
   }
 
   search.addEventListener("input", askSoon);
-  [courseSel, crownSel, sortSel, playedSel].forEach(function (el) {
+  [courseSel, crownSel, sortSel, playedSel, typeSel].forEach(function (el) {
     el.addEventListener("change", function () { ask(false); });
   });
   moreBtn.addEventListener("click", function () { ask(true); });

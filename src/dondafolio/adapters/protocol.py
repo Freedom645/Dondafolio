@@ -14,6 +14,7 @@ import datetime
 import json
 
 from ..domain import bests
+from ..domain.play import SCORE_TYPES
 from ..domain.records import COURSES, CROWN_UNPLAYED, course_name, crown_name
 from ..domain.summary import DAYS_DEFAULT, DAYS_MAX
 from ..domain.timefmt import now_iso, to_iso  # noqa: F401 - 使う側は protocol 経由で呼ぶ
@@ -269,14 +270,15 @@ def day_response(request_id, business_date, summary, results, plays,
     }, ts)
 
 
-def bests_response(request_id, total, offset, limit, entries, ts=None):
-    """自己ベスト一覧の 1 ページ。`total` は絞り込んだあとの件数。"""
+def bests_response(request_id, total, offset, limit, entries, ts=None, *, score_type=None):
+    """自己ベスト一覧の 1 ページ。`total` は絞り込んだあとの件数。`score_type` は一覧のスコアの種類。"""
     return envelope(T_BESTS_RES, {
         "request_id": request_id,
         "total": total,
         "offset": offset,
         "limit": limit,
         "entries": list(entries),
+        "score_type": score_type,
     }, ts)
 
 
@@ -424,6 +426,8 @@ def _bests_args(payload, request_id):
         "order": _choice(payload, "order", ("asc", "desc"), None, request_id),
         "offset": offset,
         "limit": limit,
+        # 省けば、最後に遊んだほう
+        "score_type": _choice(payload, "score_type", SCORE_TYPES, None, request_id),
     }
 
 

@@ -75,6 +75,11 @@ class Client:
             if message["type"] == type_name and all(payload[name] == value for name, value in values.items()):
                 return types, payload
 
+    def wait_for_order(self, type_name, **values):
+        """wait_for と同じ。並びからは、いつでも割り込む打鍵数とログを除く。"""
+        types, payload = self.wait_for(type_name, **values)
+        return [name for name in types if name not in ("judge.tick", "log.appended")], payload
+
     def ask(self, type_name, **payload):
         self.ws.send(json.dumps({"type": type_name, "payload": payload}))
         return self.wait_for(type_name.replace(".request", ".response"))[1]
@@ -121,7 +126,7 @@ def test_a_play_reaches_the_page_and_can_be_asked_for(out, tmp_path, screens, te
     with client(port) as page:
         assert page.read()["payload"]["state"] == "待機"
         source.images += [screens["演奏"]] * 2
-        types, _ = page.wait_for("state.changed", state="プレイ中")
+        types, _ = page.wait_for_order("state.changed", state="プレイ中")
         assert types[-2:] == ["play.started", "state.changed"]
         source.images += [screens["曲名"]] * 5
         _, result = page.wait_for("result.recorded")
@@ -172,6 +177,44 @@ def test_the_selected_song_reaches_the_page_with_its_bests(out, tmp_path, screen
     assert run.of(Failed) == []
     # 外へ出すファイルには、曲の番号を入れない
     assert json.loads((out / "result.json").read_text(encoding="utf-8"))["music"]["uid"] is None
+
+
+def test_notes_are_counted_when_the_result_appears(out, screens, templates, watched):  # noqa: F811
+    source = Source()
+    run = watched(FakeDesktop(source), clock=lambda: START)
+    port = start(run, out, templates=templates)
+    total = FULL.good + FULL.ok + FULL.bad + FULL.renda
+    with client(port) as page:
+        _, first = page.wait_for("judge.tick")
+        assert first["daily"]["total"] == 0
+        source.images += [screens["演奏"]] * 2 + [screens["完成"]] * 5
+        page.wait_for("result.recorded")
+        _, counted = page.wait_for("judge.tick")
+        assert counted["current"]["total"] == counted["daily"]["total"] == total
+    run.stop()
+    run = watched(FakeDesktop(Source()), clock=lambda: START)  # 始め直しても戻らない
+    with client(start(run, out)) as page:
+        assert page.wait_for("judge.tick")[1]["daily"]["total"] == total
+
+
+def test_the_log_page_gets_the_lines_without_paths_or_details(out, tmp_path, screens, templates, watched):  # noqa: F811
+    songs = tmp_path / "songs.tsv"
+    songs.write_text(SONGS, encoding="utf-8")
+    source = Source()
+    run = watched(FakeDesktop(source), clock=lambda: START, open_ocr=lambda: FakeOcr("読めない字"))
+    port = start(run, out, templates=templates, songs=songs)
+    source.images += [screens["演奏"]] * 2 + [screens["曲名"]] * 5
+    with client(port) as page:
+        page.wait_for("result.recorded")
+    with client(port) as page:
+        _, payload = page.wait_for("log.appended")
+    texts = [line["text"] for line in payload["lines"]]
+    assert texts[0].startswith("監視開始")
+    assert any(text.startswith("状態: プレイ中") for text in texts)
+    assert any("楽曲名不明" in text for text in texts)
+    assert not any("読めない字" in text for text in texts)  # OCR の読みはログのファイルにだけ残す
+    assert any("読めない字" in line for line in log_lines(out))
+    assert not any(str(out) in text for text in texts)
 
 
 def test_the_last_result_is_sent_before_stopping(out, screens, watched):  # noqa: F811
@@ -263,7 +306,7 @@ def test_a_new_day_is_told_once(out):
 
     watch(WatchSettings(out, TITLE, record=True, stream_port=0), FakeDesktop(), wait, lambda: now[0], FakeOutput(),
           should_stop=lambda: len(waits) >= 3, open_server=Keeping)
-    assert sent == ["state.changed", "day.rolled"]
+    assert [name for name in sent if name != "log.appended"] == ["judge.tick", "state.changed", "day.rolled", "judge.tick"]
 
 
 # ---- 配信の失敗 ----

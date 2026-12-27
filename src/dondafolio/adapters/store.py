@@ -591,12 +591,17 @@ class Store:
             bs = self.db.execute("SELECT * FROM best WHERE score_type=?", (score_type,)).fetchall()
         return [_music(r) for r in ms], {(r["uid"], r["course"]): _best(r) for r in bs}
 
-    def song_bests(self, uid):
-        """1 曲の自己ベスト `{course: Best}` と、そのスコアの種類。種類は、一番新しいプレイのもの。"""
+    def last_score_type(self):
+        """一番新しいプレイのスコアの種類。まだ無ければ通常。"""
         with self.lock:
             last = self.db.execute(
                 "SELECT score_type FROM play WHERE score_type IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
-            score_type = last["score_type"] if last else SCORE_TYPES[0]
+        return last["score_type"] if last else SCORE_TYPES[0]
+
+    def song_bests(self, uid):
+        """1 曲の自己ベスト `{course: Best}` と、そのスコアの種類。種類は、一番新しいプレイのもの。"""
+        score_type = self.last_score_type()
+        with self.lock:
             rows = self.db.execute("SELECT * FROM best WHERE uid=? AND score_type=?", (uid, score_type)).fetchall()
         return {row["course"]: _best(row) for row in rows}, score_type
 

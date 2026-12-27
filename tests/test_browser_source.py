@@ -61,7 +61,7 @@ class Files(unittest.TestCase):
     def test_the_link_index_marks_the_sources_that_do_not_work_yet(self):
         items = re.findall(r"<li>(.*?)</li>", read("index.html"), re.S)
         marked = {re.search(r'href="\./([^/]+)/"', item).group(1) for item in items if "未対応" in item}
-        self.assertEqual(marked, {"keycount", "input", "scores", "log"})
+        self.assertEqual(marked, {"input"})
 
     def test_every_source_shows_the_connection_status(self):
         for s in SOURCES:
@@ -121,7 +121,7 @@ class NarrowLists(unittest.TestCase):
     """ゲーム画面の横の、幅 400 ほどの余白に置く。"""
 
     def test_every_supported_page_fits_in_400px(self):
-        for s in ("now-playing", "recent", "today", "today-stats", "song-history"):
+        for s in ("now-playing", "recent", "today", "today-stats", "song-history", "keycount"):
             with self.subTest(source=s):
                 css = read(s, "style.css")
                 self.assertIn("margin: 8px;\n  max-width: 384px;", css)

@@ -1,17 +1,14 @@
 // /keycount/ — 判定別の打鍵数と合計（良 / 可 / 不可 / 連打）
 //
-// judge.tick の payload.daily をそのまま出す。daily は
-//   「SQLite に入った当日のセッションの合計」＋「いま演奏中の途中経過」
-// なので、ツールを再起動しても値が戻らない。切替は AM6:00。
+// judge.tick の payload.daily（そのプレイ日の結果の合計）を出す。SQLite から数えるので、
+// ツールを再起動しても値が戻らない。切替は AM6:00。
+// **数えるのは結果が出たとき。** 演奏中の判定は読まないので、演奏の途中では増えず、
+// 途中でやめたプレイは入らない。
 //
 // その下にプレイごとの判定積み上げ棒と、プレー数・平均スコアのタイルを出す。
 //
 //   ?bars=0   数字だけにする
-//   ?plays=12 棒を出すプレイ数（新しいほうから、既定 12）
-//
-// **中断したプレイも 1 本として出す**（play_session に残っている）。
-// 棒の材料は day.response なので履歴の保存先が要る。無いときは
-// エラーが返るので、その節ごと畳む。
+//   ?plays=8  棒を出すプレイ数（新しいほうから、既定 8）
 (function () {
   "use strict";
 
@@ -21,8 +18,8 @@
   const playBox = document.querySelector('[data-df="plays"]');
 
   const bars = Dondafolio.query("bars", "1") !== "0";
-  const maxPlays = Dondafolio.intQuery("plays", 12);
-  // 一度 NOT_FOUND が返ったら諦める（毎リザルトごとに聞き直さない）
+  const maxPlays = Dondafolio.intQuery("plays", 8);
+  // 一度エラーが返ったら諦める（毎リザルトごとに聞き直さない）
   let dayAvailable = bars;
 
   function setVal(key, value) {
@@ -48,8 +45,10 @@
     Dondafolio.tile(tiles, "プレー", Dondafolio.num(s.plays), "回");
     Dondafolio.tile(tiles, "平均スコア", Dondafolio.num(s.average_score));
 
-    // 新しいものを上に。サーバは古い順に返す
-    const plays = (p.plays || []).slice().reverse().slice(0, maxPlays);
+    // 新しいものを上に。サーバは古い順に返す。途中でやめたプレイは数えられないので出さない
+    const plays = (p.plays || []).filter(function (x) {
+      return Dondafolio.judgeTotal(x.judge) > 0;
+    }).reverse().slice(0, maxPlays);
     playBox.textContent = "";
     const max = plays.reduce(function (a, x) {
       return Math.max(a, Dondafolio.judgeTotal(x.judge));
