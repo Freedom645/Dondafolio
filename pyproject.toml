@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dondafolio"
-version = "0.1.1"
+version = "0.1.2"
 description = "太鼓の達人 ドンダフルフェスティバル（Steam 版）の画面を画像認識で読む記録ツール"
 requires-python = ">=3.11"
 dependencies = [
