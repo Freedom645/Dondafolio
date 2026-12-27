@@ -13,7 +13,7 @@ from typing import Protocol
 import numpy as np
 
 from ..application.play_start import StartingSong
-from ..application.ports import TextReader, WindowFinder
+from ..application.ports import TextReader, TitleHints, WindowFinder
 from ..application.recording import PlayRecorder
 from ..application.selecting import SelectedSong, Selection
 from ..application.song_identifying import IdentifiedSong, SongIdentifier, SubtitleIdentifier
@@ -408,12 +408,12 @@ def watch(
                     log_intro(str(error))
                     return None
 
-            intro = SongIdentifier(cutter, store, ocr, musics, log_intro, detail=logged.detail)
+            hints = _title_hints(log)
+            intro = SongIdentifier(cutter, store, ocr, musics, log_intro, detail=logged.detail, hints=hints)
             song = StartingSong(
                 is_intro,
                 intro.identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail,
-                               _title_hints(log)).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail, hints).identify,
                 intro.learn,
                 log,
                 SubtitleIdentifier(cutter, ocr, musics, log_intro, logged.detail).complete,
@@ -431,7 +431,7 @@ def watch(
             output = StreamedOutput(logged, stream)
         selecting = None
         if stream is not None and songs is not None:  # 選曲画面の曲は、配信のページにだけ出す
-            selecting = _selected_song(stream, store, ocr, musics, logged.detail)
+            selecting = _selected_song(stream, store, ocr, musics, logged.detail, hints)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
@@ -490,19 +490,19 @@ def watch(
 
 
 def _selected_song(stream: LiveStream, store: Store, ocr: TextReader, musics: list[Music],
-                   detail: Callable[[str], object]) -> SelectedSong:
+                   detail: Callable[[str], object], hints: TitleHints | None) -> SelectedSong:
     """選んでいる曲を配信に送り、確かに決まった曲の★を SQLite に残す。曲を選ぶたびに起きるので、ログはファイルにだけ残す。"""
     def log(text: str) -> None:
         detail(f"選曲画面: {text}")
 
     def notify(selection: Selection) -> None:
         song = selection.song
-        if song is not None and song.music is not None and song.mask is not None:
+        if song is not None and song.music is not None and (song.mask is not None or song.hinted):
             store.fill_stars(song.music.uid, selection.stars)
         stream.select_changed(selection)
 
     cutter = SelectTitleCutter()
-    identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log)
+    identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log, hints=hints)
     return SelectedSong(read_select, is_same_letters, identifier.identify,
                         SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log)
 

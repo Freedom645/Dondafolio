@@ -22,6 +22,9 @@ from dondafolio.adapters.recorder import DATABASE
 from dondafolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
 from dondafolio.adapters.store import Store
 from dondafolio.adapters.streaming import RequestHandler
+from dondafolio.adapters.vision.intro import IntroTitleCutter
+from dondafolio.adapters.vision.title import extract_title
+from dondafolio.adapters.vision.title_features import load_title_features, make_title_features
 from dondafolio.adapters.watch import watch
 from dondafolio.application import watching
 from dondafolio.domain.screen import ScreenState
@@ -29,6 +32,7 @@ from dondafolio.infra.server import DEFAULT_PORT
 from tests.synthetic import (
     course_select_screen,
     draw_select_song,
+    intro_screen,
     playing_screen,
     result_screen,
     song_list_screen,
@@ -145,6 +149,36 @@ def test_a_play_reaches_the_page_and_can_be_asked_for(out, tmp_path, screens, te
         assert (second["type"], second["payload"]["music"]["title"]) == ("result.recorded", DRUM)
     run.stop()
     assert run.of(Failed) == []
+
+
+def test_songs_that_ocr_cannot_read_are_decided_on_every_screen(out, tmp_path, screens, templates, watched, monkeypatch):  # noqa: F811
+    songs = tmp_path / "songs.tsv"
+    title = "架空の歌"  # 合成した字の幅に合う字数
+    songs.write_text(f"title\tcourse\tstar\n架空の笛\t3\t7\n{title}\t3\t\n", encoding="utf-8")
+    # 合成した字は線が細く、画面による差が実物より大きいので、2 つの画面の平均で作る
+    masks = [extract_title(screens["曲名"]), IntroTitleCutter().cut(intro_screen("Drum gji")).mask]
+    made = make_title_features((title, mask) for mask in masks)
+    (tmp_path / "titles.json").write_text(made, encoding="utf-8")
+    monkeypatch.setattr("dondafolio.adapters.watch.load_title_features", lambda: load_title_features(tmp_path / "titles.json"))
+    source = Source()
+    listed = draw_select_song(song_list_screen(), "Drum gji", stars=(3, 5, 7, 8))
+    run = watched(FakeDesktop(source), clock=lambda: START, open_ocr=lambda: FakeOcr(""))
+    port = start(run, out, templates=templates, songs=songs)
+    with client(port) as page:
+        source.images += [listed] * 6
+        _, selected = page.wait_for("select.changed")
+        assert selected["music"]["title"] == title
+        source.images += [intro_screen("Drum gji")] * 10 + [screens["演奏"]] * 2
+        _, playing = page.wait_for("play.started")
+        assert playing["music"]["title"] == title
+        source.images += [screens["曲名"]] * 5
+        _, result = page.wait_for("result.recorded")
+        assert result["music"]["title"] == title
+    run.stop()
+    assert run.of(Failed) == []
+    with contextlib.closing(sqlite3.connect(out / DATABASE)) as db:
+        assert db.execute("SELECT star1 FROM music WHERE title=?", (title,)).fetchone() == (5,)  # ★も残る
+        assert db.execute("SELECT COUNT(*) FROM title_image").fetchone() == (0,)  # 字の形は覚えない
 
 
 def test_the_selected_song_reaches_the_page_with_its_bests(out, tmp_path, screens, templates, watched):  # noqa: F811

@@ -38,6 +38,7 @@ class IdentifiedSong:
     music: Music | None  # その曲名の曲が 2 つ以上あれば None
     # 確かに決まったときの、曲名の字の形。近い曲名に決まっただけなら None
     mask: np.ndarray | None = field(default=None, compare=False, repr=False)
+    hinted: bool = field(default=False, compare=False)  # 同梱した粗い特徴から決めたか
 
 
 class SongIdentifier:
@@ -137,7 +138,7 @@ class SongIdentifier:
         if not found or self._numbered(title, mask) != title:
             return None
         self._detail(f"標準の曲名データから特定: {title}")
-        return IdentifiedSong(title, found[0] if len(found) == 1 else None)
+        return IdentifiedSong(title, found[0] if len(found) == 1 else None, hinted=True)
 
     def _match(self, text: str, mask: np.ndarray) -> SongMatch | None:
         """読み text から決めた曲名。Ⅰ・Ⅱ・Ⅲ だけが違う曲があれば、OCR ではなく字の形で見分ける。"""
