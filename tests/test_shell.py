@@ -10,6 +10,7 @@ from dondafolio.infra.shell import (
     open_language_settings,
     open_manual,
     open_release,
+    open_sharing_form,
     open_stream,
     open_tweet,
 )
@@ -37,6 +38,21 @@ def test_only_works_on_windows(monkeypatch, opener):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(OSError, match="Windows でのみ"):
         opener()
+
+
+def test_the_sharing_form_gets_the_text(monkeypatch):
+    opened = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(os, "startfile", opened.append, raising=False)
+    monkeypatch.setattr("dondafolio.infra.shell.SHARING_FORM_URL", "https://example.com/form?a=")
+    open_sharing_form("1 2\n架空 & 曲")
+    assert opened == ["https://example.com/form?a=1%202%0A%E6%9E%B6%E7%A9%BA%20%26%20%E6%9B%B2"]
+
+
+def test_nothing_is_opened_without_a_sharing_form(monkeypatch):
+    monkeypatch.setattr("dondafolio.infra.shell.SHARING_FORM_URL", "")
+    with pytest.raises(OSError, match="フォームがありません"):
+        open_sharing_form("架空")
 
 
 def test_the_stream_page_is_where_the_server_listens():

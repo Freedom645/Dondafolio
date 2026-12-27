@@ -61,7 +61,7 @@ def main() -> None:
 
     root.report_callback_exception = fail
     monitor = ShownMonitor()
-    presenter = Presenter(window, monitor, SimpleNamespace(), lambda: datetime(2026, 1, 2, 20, 12, 5), SimpleNamespace(),
+    presenter = Presenter(window, monitor, SimpleNamespace(can_share=lambda: False), lambda: datetime(2026, 1, 2, 20, 12, 5), SimpleNamespace(),
                           UpdateChecker(bytes, None), UpdateInstaller(None, print))
     presenter.open(Form(r"C:\Games\Dondafolio\data", updates_asked=True))
 

@@ -116,7 +116,9 @@ CREATE TABLE IF NOT EXISTS title_image (
     title  TEXT    NOT NULL,
     width  INTEGER NOT NULL,
     height INTEGER NOT NULL,
-    bits   BLOB    NOT NULL    -- 左上から横へ 1 画素 1 ビット。行の境目でも詰める
+    bits   BLOB    NOT NULL,   -- 左上から横へ 1 画素 1 ビット。行の境目でも詰める
+    -- 利用者がリザルト画面の字に曲名を付けた形だけ 0。数値にして送るフォームを開いたら 1。ほかは NULL
+    shared INTEGER
 );
 
 -- プレイ開始画面で決まらなかった曲名の画像の形。利用者が曲名を教えるために残す。同じ形は 1 行だけ
@@ -148,6 +150,7 @@ GAME_BEST_COLUMNS = tuple(field.name for field in fields(GameBest))
 
 # play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
 ADDED_PLAY_COLUMNS = {"score_type": "TEXT", "support": "INTEGER", "auto": "INTEGER"}
+ADDED_COLUMNS = {"play": ADDED_PLAY_COLUMNS, "title_image": {"shared": "INTEGER"}}
 
 STATUS_PLAYING = "playing"
 STATUS_DONE = "done"
@@ -206,10 +209,11 @@ class Store:
 
     def _prepare_tables(self):
         self.db.executescript(SCHEMA)
-        existing = self._columns("play")
-        for name, kind in ADDED_PLAY_COLUMNS.items():
-            if name not in existing:
-                self.db.execute(f"ALTER TABLE play ADD COLUMN {name} {kind}")
+        for table, columns in ADDED_COLUMNS.items():
+            existing = self._columns(table)
+            for name, kind in columns.items():
+                if name not in existing:
+                    self.db.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
         self.db.commit()
         if "score_type" not in self._columns("best"):
             with self.db:
@@ -269,7 +273,7 @@ class Store:
         直した件数を返す。別の曲の自己ベストに入っていた履歴は、そこから除く。除いた値が分からなければ ValueError。
 
         `songs` は、曲名が同じ曲のすべて。2 つ以上あればどの曲か決まらないので、曲名だけを入れる。
-        `masks` の形も、同じ曲名で覚える。別の曲名で覚えていれば置き換える。
+        `masks` の形も、同じ曲名で覚える。別の曲名で覚えていれば置き換える。最初の形は、リザルト画面のもの。
         `write` には、変わった履歴（play 表の行）を渡す。`write` も含めてどれかに失敗したら、何も変えない。
         """
         title = songs[0].title
@@ -277,8 +281,8 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             musics = self._register_songs(songs)
             music = musics[0] if len(musics) == 1 else None
-            for mask in masks:
-                self._teach_title(title, mask, overwrite=True)
+            for index, mask in enumerate(masks):
+                self._teach_title(title, mask, overwrite=True, from_result=index == 0)
             named = [row for row in self._titled_rows(old_title) if row["id"] in play_ids]
             changed = {row["id"] for row in named}
             charts = set()
@@ -494,16 +498,17 @@ class Store:
             return True
 
     @_as_os_error("曲名を学習できません")
-    def teach_title(self, title, mask, *, overwrite=False):
+    def teach_title(self, title, mask, *, overwrite=False, from_result=False):
         """利用者が決めた曲名でマスクを覚える。`(足したか, 同じ形で覚えていた別の曲名の列)` を返す。
 
         別の曲名があれば、overwrite のときだけ、その形を消して置き換える。そうでなければ何も変えない。
+        from_result は、リザルト画面の形か。そうなら、数値にして送れるようにする。
         """
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
-            return self._teach_title(title, mask, overwrite)
+            return self._teach_title(title, mask, overwrite, from_result)
 
-    def _teach_title(self, title, mask, overwrite):
+    def _teach_title(self, title, mask, overwrite, from_result=False):
         """`teach_title` の中身。トランザクションの中で呼ぶ。"""
         known = self._rows_like("title_image", mask)
         others = sorted({row["title"] for row in known} - {title})
@@ -514,6 +519,10 @@ class Store:
         added = all(row["title"] != title for row in known)
         if added:
             self._put_title(title, mask)
+        if from_result and "shared" in self._columns("title_image"):  # 古いデータベースにコマンドで教えると、列が無い
+            self.db.executemany(
+                "UPDATE title_image SET shared=0 WHERE id=? AND shared IS NULL",
+                [(row["id"],) for row in self._rows_like("title_image", mask) if row["title"] == title])
         self._judge_intros([mask, *(_title_mask(row) for row in known if row["title"] != title)])
         return added, others
 
@@ -521,6 +530,20 @@ class Store:
         height, width = mask.shape
         self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
                         (title, width, height, np.packbits(mask > 0).tobytes()))
+
+    def taught_titles(self):
+        """利用者がリザルト画面の字に付けた `(曲名, マスク, 送るフォームを開いたか)`。新しい順。"""
+        with self.lock:
+            if "shared" not in self._columns("title_image"):  # 列を足す前の古いデータベース
+                return []
+            rows = self.db.execute("SELECT * FROM title_image WHERE shared IS NOT NULL ORDER BY id DESC").fetchall()
+        masks = [(row, _title_mask(row)) for row in rows]
+        return [(row["title"], mask, bool(row["shared"])) for row, mask in masks if mask is not None]
+
+    def mark_shared(self, titles):
+        """titles の曲名で教えた形を、送るフォームを開いたことにする。"""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE title_image SET shared=1 WHERE title=? AND shared=0", [(title,) for title in titles])
 
     @_as_os_error("学習済みの曲名を読み込めません")
     def find_title(self, mask):

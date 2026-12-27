@@ -464,7 +464,7 @@ def test_real_naming_dialog(folder):
     folder.record(FULL, FLUTE)
     window = TkWindow()
     try:
-        presenter = Presenter(window, FakeMonitor(), SimpleNamespace(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form(str(folder.path), songs=str(folder.songs), updates_asked=True))
         table = window._plays.table

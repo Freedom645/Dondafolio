@@ -69,5 +69,10 @@ def make_title_features(samples: Iterable[tuple[str, np.ndarray]]) -> str:
     return f'{{\n"format_version": {FORMAT_VERSION},\n"titles": {{\n' + ",\n".join(rows) + "\n}\n}\n"
 
 
+def encode_cells(mask: np.ndarray) -> str:
+    """曲名の字の形を、曲名データと同じ粗さの数値にする。1 升 1 字の 16 進で、左上から横へ並べる。"""
+    return "".join(f"{value:x}" for value in np.rint(_cells(mask) * (LEVELS - 1)).astype(int).ravel())
+
+
 def _cells(mask: np.ndarray) -> np.ndarray:
     return cv2.resize((mask > 0).astype(np.float32), SHAPE[::-1], interpolation=cv2.INTER_AREA)
