@@ -24,7 +24,13 @@ from dondafolio.adapters.watch import watch
 from dondafolio.application import watching
 from dondafolio.domain.screen import ScreenState
 from dondafolio.infra.server import DEFAULT_PORT
-from tests.synthetic import playing_screen, result_screen, song_list_screen
+from tests.synthetic import (
+    course_select_screen,
+    draw_select_song,
+    playing_screen,
+    result_screen,
+    song_list_screen,
+)
 from tests.test_monitor import LIMIT, watched  # noqa: F401
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_output import FakeOutput, Stopping, one_play
@@ -132,6 +138,40 @@ def test_a_play_reaches_the_page_and_can_be_asked_for(out, tmp_path, screens, te
         assert (second["type"], second["payload"]["music"]["title"]) == ("result.recorded", DRUM)
     run.stop()
     assert run.of(Failed) == []
+
+
+def test_the_selected_song_reaches_the_page_with_its_bests(out, tmp_path, screens, templates, watched):  # noqa: F811
+    songs = tmp_path / "songs.tsv"
+    songs.write_text(SONGS, encoding="utf-8")
+    source = Source()
+    course = FULL.course
+    stars = (3, 5, 7, 8)
+    listed = draw_select_song(song_list_screen(), "Drum gji", stars=stars, ura=course == 4)
+    chosen = draw_select_song(course_select_screen((min(course, 3),)), "Drum gji", stars=stars, ura=course == 4, place=min(course, 3))
+    run = watched(FakeDesktop(source), clock=lambda: START, open_ocr=FakeOcr)
+    port = start(run, out, templates=templates, songs=songs)
+    with client(port) as page:
+        source.images += [listed] * 6
+        _, first = page.wait_for("select.changed")
+        assert (first["music"]["title"], first["music"]["course"], first["record"]) == (DRUM, None, None)
+        assert [entry["star"] for entry in first["courses"]] == list(stars)
+        source.images += [chosen] * 6
+        _, second = page.wait_for("select.changed")
+        assert (second["music"]["course"], second["music"]["star"]) == (course, stars[min(course, 3)])
+        source.images += [screens["演奏"]] * 2 + [screens["曲名"]] * 5
+        _, result = page.wait_for("result.recorded")
+        uid = result["music"]["uid"]
+        assert uid == second["music"]["uid"] and result["music"]["star"] == stars[min(course, 3)]
+        assert result["best_after"]["score"] == FULL.score
+        [entry] = page.ask("history.request", uid=uid, course=course)["entries"]
+        assert entry["score"] == FULL.score
+        source.images += [listed] * 6
+        _, last = page.wait_for("select.changed")
+        assert {e["course"]: e["record"] and e["record"]["score"] for e in last["courses"]}[course] == FULL.score
+    run.stop()
+    assert run.of(Failed) == []
+    # 外へ出すファイルには、曲の番号を入れない
+    assert json.loads((out / "result.json").read_text(encoding="utf-8"))["music"]["uid"] is None
 
 
 def test_the_last_result_is_sent_before_stopping(out, screens, watched):  # noqa: F811

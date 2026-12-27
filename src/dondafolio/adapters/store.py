@@ -35,8 +35,8 @@ from ..domain.best_update import (
     rejudge,
     update_best,
 )
-from ..domain.play import PlayResult
-from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
+from ..domain.play import SCORE_TYPES, PlayResult
+from ..domain.records import COURSES, UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
 from .vision.title import SIZE_DIFFERENCE_MAX, is_same_title
 
@@ -590,6 +590,28 @@ class Store:
             ms = self.db.execute("SELECT * FROM music").fetchall()
             bs = self.db.execute("SELECT * FROM best WHERE score_type=?", (score_type,)).fetchall()
         return [_music(r) for r in ms], {(r["uid"], r["course"]): _best(r) for r in bs}
+
+    def song_bests(self, uid):
+        """1 曲の自己ベスト `{course: Best}` と、そのスコアの種類。種類は、一番新しいプレイのもの。"""
+        with self.lock:
+            last = self.db.execute(
+                "SELECT score_type FROM play WHERE score_type IS NOT NULL ORDER BY id DESC LIMIT 1").fetchone()
+            score_type = last["score_type"] if last else SCORE_TYPES[0]
+            rows = self.db.execute("SELECT * FROM best WHERE uid=? AND score_type=?", (uid, score_type)).fetchall()
+        return {row["course"]: _best(row) for row in rows}, score_type
+
+    def stars(self, uid):
+        """1 曲の、難易度ごとの★。分からなければ 0。"""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM music WHERE uid=?", (uid,)).fetchone()
+        return _music(row).stars if row else (0,) * len(COURSES)
+
+    def fill_stars(self, uid, stars):
+        """★の分かっていない譜面にだけ、画面で読んだ★を入れる。stars は難易度の順で、分からなければ None。"""
+        with self.lock, self.db:
+            for course, star in zip(COURSES, stars, strict=True):
+                if star:
+                    self.db.execute(f"UPDATE music SET star{course}=? WHERE uid=? AND COALESCE(star{course}, 0)=0", (star, uid))
 
     def plays(self, limit=500):
         """履歴を新しい順に。どの曲か決まっていれば、副題も付ける。"""

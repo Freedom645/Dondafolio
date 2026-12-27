@@ -1,0 +1,200 @@
+"""選曲画面の曲名・難易度・★の読み取りと、変わったときだけ知らせる流れ。画像は合成、曲名は架空のもの。"""
+import numpy as np
+import pytest
+
+from dondafolio.adapters.vision.select import SelectTitleCutter, is_same_letters, read_select
+from dondafolio.application.selecting import SAME_COUNT, SelectedSong, Selection, SelectView
+from dondafolio.application.song_identifying import IdentifiedSong
+from dondafolio.domain.records import Music
+from tests.synthetic import (
+    course_select_screen,
+    draw_select_song,
+    intro_screen,
+    playing_screen,
+    song_list_screen,
+)
+
+
+def listing(title="Drum gji", *args, **kwargs):
+    return draw_select_song(song_list_screen(), title, *args, **kwargs)
+
+
+def choosing(place, title="Drum gji", *args, **kwargs):
+    return draw_select_song(course_select_screen((place,)), title, *args, place=place, **kwargs)
+
+
+# ---- 画像の読み取り ----
+
+def test_the_list_gives_the_stars_but_no_course():
+    view = read_select(listing(stars=(1, 5, 7, 10)))
+    assert (view.course, view.stars, view.subtitle) == (None, (1, 5, 7, 10, None), None)
+
+
+@pytest.mark.parametrize("place", range(4))
+def test_the_yellow_frame_gives_the_course(place):
+    view = read_select(choosing(place, stars=(3, 5, 7, 10)))
+    assert (view.course, view.stars) == (place, (3, 5, 7, 10, None))
+
+
+def test_ura_is_told_from_oni_by_the_color():
+    assert read_select(listing(ura=True)).stars == (3, 5, 7, None, 8)
+    view = read_select(choosing(3, ura=True))
+    assert (view.course, view.stars) == (4, (3, 5, 7, None, 8))
+    assert read_select(choosing(0, ura=True)).course == 0
+
+
+def test_stars_that_do_not_line_up_from_the_left_are_unknown():
+    image = listing(stars=(3, 5, 7, 8))
+    image[670:692, 500:520] = (40, 60, 230)  # かんたんの左端の★が隠れた
+    assert read_select(image).stars == (None, 5, 7, 8, None)
+
+
+def test_a_color_that_is_neither_oni_nor_ura_is_not_read():
+    image = listing()
+    image[580:695, 1197:1423] = (90, 90, 90)
+    assert read_select(image) is None
+
+
+@pytest.mark.parametrize("image", [playing_screen(), intro_screen("Drum gji"), course_select_screen(())])
+def test_other_screens_are_not_read(image):
+    assert read_select(image) is None
+    assert SelectTitleCutter().cut(image) is None
+    assert SelectTitleCutter().cut_subtitle(image) is None
+
+
+def test_the_same_title_matches_across_the_two_screens():
+    a, b = read_select(listing("Drum gji", "alpha")), read_select(choosing(1, "Drum gji", "alpha"))
+    assert is_same_letters(a.mask, b.mask)
+    other = read_select(choosing(1, "Drum gjo", "alpha"))
+    assert not is_same_letters(a.mask, other.mask)
+
+
+def test_the_subtitle_is_cut_only_when_there_is_one():
+    cutter = SelectTitleCutter()
+    assert cutter.cut_subtitle(listing()) == []
+    assert cutter.cut_subtitle(choosing(1)) == []
+    assert read_select(listing(subtitle="alpha")).subtitle is not None
+
+
+# ---- 知らせる流れ ----
+
+MASK, OTHER = np.full((50, 200), 255, np.uint8), np.full((50, 400), 255, np.uint8)
+SUB_A, SUB_B = np.full((20, 100), 255, np.uint8), np.full((20, 300), 255, np.uint8)
+STARS = (3, 5, 7, 8, None)
+SONG = IdentifiedSong("架空の曲", Music(1, "", "架空の曲"), MASK)
+
+
+class Screens:
+    """画像の代わりに SelectView をそのまま渡す。"""
+
+    def __init__(self, *answers):
+        self.answers = list(answers)  # 曲名を読むたびの答え
+        self.read_count = 0
+        self.told, self.learned, self.logs = [], [], []
+        self.selected = SelectedSong(
+            lambda view: view, np.array_equal, self.identify, self.complete,
+            lambda image, song: self.learned.append((image, song)), self.told.append, self.logs.append)
+
+    def identify(self, view):
+        self.read_count += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+
+    def complete(self, view, song):
+        if song.music is not None:
+            return song
+        return IdentifiedSong(song.title, Music(2 if view.subtitle is SUB_A else 3, "", song.title), song.mask)
+
+    def show(self, view, count=SAME_COUNT):
+        for _ in range(count):
+            self.selected.observe(view)
+
+
+def view(mask=MASK, course=None, stars=STARS, subtitle=None):
+    return SelectView(mask, subtitle, course, stars)
+
+
+def test_a_song_is_told_once_after_it_settles():
+    screens = Screens(SONG)
+    screens.show(view(), SAME_COUNT - 1)
+    assert screens.told == [] and screens.read_count == 0
+    screens.show(view(), 10)
+    assert screens.told == [Selection(SONG, None, STARS)]
+
+
+def test_passing_songs_are_not_read():
+    screens = Screens(SONG)
+    for _ in range(5):
+        screens.show(view(OTHER), 1)
+        screens.show(view(MASK), 1)
+    assert screens.read_count == 0
+
+
+def test_changing_the_course_does_not_read_the_title_again():
+    screens = Screens(SONG)
+    for course in (None, 2, 3):
+        screens.show(view(course=course))
+    assert [told.course for told in screens.told] == [None, 2, 3]
+    assert screens.read_count == 1
+
+
+def test_an_unread_title_is_tried_again_on_the_other_screen_only():
+    screens = Screens(None, SONG)
+    screens.show(view())
+    screens.show(view(stars=(3, 5, 7, None, 9)))
+    assert screens.read_count == 1
+    screens.show(view(course=1))
+    assert [told.song for told in screens.told] == [None, None, SONG]
+
+
+def test_an_unread_song_does_not_keep_the_previous_one():
+    screens = Screens(SONG, None)
+    screens.show(view())
+    screens.show(view(OTHER))
+    assert [told.song for told in screens.told] == [SONG, None]
+
+
+def test_the_same_title_with_another_subtitle_is_another_song():
+    title_only = IdentifiedSong("架空の曲", None)
+    screens = Screens(title_only)
+    screens.show(view(subtitle=SUB_A))
+    screens.show(view(subtitle=SUB_B))
+    assert [told.song.music.uid for told in screens.told] == [2, 3]
+    assert screens.read_count == 1
+
+
+def test_coming_back_after_a_play_tells_again():
+    screens = Screens(SONG)
+    screens.show(view())
+    screens.show(None, 1)
+    screens.show(view())
+    assert len(screens.told) == 2 and screens.read_count == 1
+
+
+def test_the_unread_letters_are_learned_from_the_play_and_tried_again():
+    screens = Screens(None, SONG)
+    screens.show(view())
+    screens.show(None, 1)
+    screens.selected.play_decided(SONG)
+    [(image, song)] = screens.learned
+    assert image.mask is MASK and song is SONG
+    screens.show(view())
+    assert screens.told[-1].song == SONG
+
+
+def test_nothing_is_learned_from_an_uncertain_title():
+    screens = Screens(None)
+    screens.show(view())
+    screens.selected.play_decided(IdentifiedSong("架空の曲", None))
+    assert screens.learned == []
+
+
+def test_an_error_is_logged_and_the_old_song_is_dropped():
+    screens = Screens(SONG, RuntimeError("だめ"), None)
+    screens.show(view())
+    screens.show(view(OTHER))
+    assert "だめ" in screens.logs[0]
+    screens.show(view(OTHER, course=1))
+    assert screens.told[-1].song is None

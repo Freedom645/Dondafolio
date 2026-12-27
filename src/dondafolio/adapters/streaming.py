@@ -28,6 +28,9 @@ class RequestHandler:
             return [protocol.recent_response(request_id, self._store.recent(args["limit"]))]
         if type_name == protocol.T_DAY_REQ:
             return [self._day(request_id, args["date"], args["days"])]
+        if type_name == protocol.T_HISTORY_REQ:
+            entries = self._store.history(args["uid"], args["course"], args["limit"])
+            return [protocol.history_response(request_id, args["uid"], args["course"], entries)]
         raise protocol.ProtocolError(protocol.E_NOT_FOUND, f"{type_name} にはまだ対応していません", request_id)
 
     def _day(self, request_id: object, day: str | None, days: int) -> dict:
@@ -62,10 +65,11 @@ class LiveEvents:
         """clock はローカル時刻。作ったときのプレイ日を、check_day の最初の値にする。"""
         self._send = send
         self._clock = clock
-        self._lock = threading.Lock()  # 下の 4 つを守る。send は鍵を持たずに呼ぶ
+        self._lock = threading.Lock()  # 下の 5 つを守る。send は鍵を持たずに呼ぶ
         self._state: str | None = None  # まだ何も知らされていなければ None
         self._state_message = protocol.state_changed(ScreenState.IDLE.value)
         self._play_message: dict | None = None  # play.started か result.recorded の、最後の 1 通
+        self._select_message: dict | None = None  # 最後の play.started か result.recorded より後の、最後の select.changed
         self._date = business_date(clock())
 
     def state_changed(self, state: ScreenState) -> None:
@@ -85,8 +89,14 @@ class LiveEvents:
         music = {**(payload.get("music") or {}), "course": payload.get("course")}
         self._keep_and_send(protocol.play_started(music, _business_date_of(payload)))
 
+    def select_changed(self, message: dict) -> None:
+        """message は `protocol.select_changed` の値。"""
+        with self._lock:
+            self._select_message = message
+        self._send(message)
+
     def result_recorded(self, payload: dict) -> None:
-        """payload は `result.json` と同じ形。"""
+        """payload は `result.json` と同じ形。足したキーもそのまま送る。"""
         # 後で呼び出し側が値を変えても、送る内容と snapshot が変わらないように写す
         self._keep_and_send(protocol.result_recorded(copy.deepcopy(payload), _business_date_of(payload)))
 
@@ -100,14 +110,14 @@ class LiveEvents:
         self._send(protocol.day_rolled(previous, today))
 
     def snapshot(self) -> list[dict]:
-        """今の状態と、最後に始まったプレイか残った結果。無ければ状態だけ。"""
+        """今の状態、最後に始まったプレイか残った結果、その後に選んだ曲。無いものは入れない。"""
         with self._lock:
-            return [m for m in (self._state_message, self._play_message) if m is not None]
+            return [m for m in (self._state_message, self._play_message, self._select_message) if m is not None]
 
     def _keep_and_send(self, message: dict) -> None:
         # 先に覚える。逆にすると、送った直後につないだページが、この 1 通を受け取れない
         with self._lock:
-            self._play_message = message
+            self._play_message, self._select_message = message, None
         self._send(message)
 
 

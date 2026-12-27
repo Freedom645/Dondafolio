@@ -51,17 +51,19 @@ class LayoutScreenReader:
         frame = normalize(image)
         matches = {
             ScreenState.RESULT: split_result(frame) is not None,
-            ScreenState.SELECT: _is_course_select(frame) or _is_song_list(frame) or is_intro(frame),
+            ScreenState.SELECT: selected_place(frame) is not None or is_song_list(frame) or is_intro(frame),
             ScreenState.PLAYING: _is_playing(frame),
         }
         states = [state for state, matched in matches.items() if matched]
         return states[0] if len(states) == 1 else None
 
 
-def _is_course_select(frame: np.ndarray) -> bool:
+def selected_place(frame: np.ndarray) -> int | None:
+    """難易度の選択で、黄色い枠の付いている場所（左から 0〜3）。その画面でないか、1 つに決まらなければ None。"""
     if not _has_title(frame):
-        return False
-    return sum(_has_sides(_yellow, frame, box, COURSE_SIDE) for box in COURSE_FRAMES) == 1
+        return None
+    places = [place for place, box in enumerate(COURSE_FRAMES) if _has_sides(_yellow, frame, box, COURSE_SIDE)]
+    return places[0] if len(places) == 1 else None
 
 
 def _has_title(frame: np.ndarray) -> bool:
@@ -71,7 +73,7 @@ def _has_title(frame: np.ndarray) -> bool:
     return bool(low <= white <= high and black >= TITLE_BLACK_MIN)
 
 
-def _is_song_list(frame: np.ndarray) -> bool:
+def is_song_list(frame: np.ndarray) -> bool:
     """中央の枠の白いふちで見分ける。その外側の黄色い光は、点滅して消えかけることがある。"""
     if not _has_sides(_white, frame, SONG_FRAME, SONG_SIDE):
         return False

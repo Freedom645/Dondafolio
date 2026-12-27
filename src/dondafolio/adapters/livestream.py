@@ -9,6 +9,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
+from ..application.selecting import Selection
+from ..domain.records import COURSES
 from ..domain.screen import ScreenState
 from . import protocol
 from .store import Store
@@ -71,6 +73,7 @@ class LiveStream:
         self._server: Server | None = None
         self._store: Store | None = None
         self._events: LiveEvents | None = None  # 配信できている間だけある
+        self._selected: Selection | None = None  # 選曲画面で最後に選んでいたもの
 
     def start(self) -> None:
         try:
@@ -97,10 +100,16 @@ class LiveStream:
         self._tell(lambda events: events.state_changed(state))
 
     def play_started(self, payload: dict) -> None:
-        self._tell(lambda events: events.play_started(payload))
+        """プレイ開始画面に難易度は出ないので、選曲画面と曲名が同じなら、そこで選んでいた難易度を補う。"""
+        self._tell(lambda events: events.play_started(self._with_selected(payload)))
+
+    def select_changed(self, selection: Selection) -> None:
+        self._selected = selection
+        self._tell(lambda events: events.select_changed(self._select_message(selection)))
 
     def result_recorded(self, payload: dict) -> None:
-        self._tell(lambda events: events.result_recorded(payload))
+        """結果を SQLite に残した後に呼ぶ。曲の番号と、更新した後の自己ベストを足して送る。"""
+        self._tell(lambda events: events.result_recorded(self._with_best(payload)))
 
     def tick(self) -> None:
         """画面を 1 回見るごとに呼ぶ。プレイ日の変わり目を知らせ、たまったログを書く。"""
@@ -121,6 +130,53 @@ class LiveStream:
                     store.close()
             finally:
                 self._write_logs()
+
+    def _select_message(self, selection: Selection) -> dict:
+        song, course = selection.song, selection.course
+        known = song.music if song else None
+        music = {
+            "uid": known.uid if known else None,
+            "title": song.title if song else None,
+            "subtitle": (known.subtitle or None) if known else None,
+            "course": course,
+            "star": None if course is None else selection.stars[course],
+        }
+        bests, score_type = self._bests(known.uid if known else None)
+        return protocol.select_changed(
+            music, bests.get(course), courses=protocol.course_objects(selection.stars, bests), score_type=score_type)
+
+    def _bests(self, uid: int | None) -> tuple[dict, str | None]:
+        return self._store.song_bests(uid) if self._store and uid is not None else ({}, None)
+
+    def _with_selected(self, payload: dict) -> dict:
+        selected = self._selected
+        music = payload.get("music") or {}
+        title = music.get("title")
+        if selected is None or selected.song is None or selected.course is None or title is None or title != selected.song.title:
+            return payload
+        known, course = selected.song.music, selected.course
+        if known is not None and music.get("subtitle") and music["subtitle"] != known.subtitle:
+            return payload
+        return {**payload, "course": course, "music": {
+            **music, "uid": known.uid if known else None, "star": music.get("star") or selected.stars[course]}}
+
+    def _with_best(self, payload: dict) -> dict:
+        recent = self._store.recent(1) if self._store else []
+        if not recent or recent[0]["stamp"] != payload.get("stamp") or not recent[0]["music"]:
+            return payload
+        music = recent[0]["music"]
+        uid, course = music.get("uid"), payload.get("course")
+        if uid is None or course is None:
+            return payload
+        bests, score_type = self._bests(uid)
+        stars = self._store.stars(uid) if self._store else (None,) * len(COURSES)
+        return {
+            **payload,
+            "music": {**(payload.get("music") or {}), "uid": uid, "star": music.get("star")},
+            "best_after": protocol.record_object(bests.get(course)),
+            "courses": protocol.course_objects(stars, bests),
+            "best_score_type": score_type,
+        }
 
     def _broadcast(self, message: dict) -> None:
         if self._server:

@@ -14,9 +14,11 @@ import numpy as np
 from ..application.play_start import StartingSong
 from ..application.ports import TextReader, WindowFinder
 from ..application.recording import PlayRecorder
+from ..application.selecting import SelectedSong, Selection
 from ..application.song_identifying import IdentifiedSong, SongIdentifier, SubtitleIdentifier
 from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
+from ..domain.records import Music
 from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .livestream import LiveStream, OpenServer, open_stream_server
@@ -29,6 +31,7 @@ from .teaching import teaching_hint
 from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.intro import IntroTitleCutter, is_intro
 from .vision.screen_reader import LayoutScreenReader
+from .vision.select import SelectTitleCutter, is_same_letters, read_select
 from .vision.title_ocr import ResultTitleCutter
 
 
@@ -397,14 +400,24 @@ def watch(
             cleanup.callback(clean_up, stream.close)
             stream.start()
             output = StreamedOutput(logged, stream)
+        selecting = None
+        if stream is not None and songs is not None:  # 選曲画面の曲は、配信のページにだけ出す
+            selecting = _selected_song(stream, store, ocr, musics, logged.detail)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
         if templates is not None:
             if not templates:
                 log("認識用データなし: スコア・王冠・難易度などは記録できません（標準の認識用データを使うには --templates を付けてください）")
+
+            def identify_result(image: np.ndarray) -> IdentifiedSong | None:
+                found = song.identify(image)
+                if found is not None and selecting is not None:
+                    selecting.play_decided(found)
+                return found
+
             results = NotifyingResultOutput(
-                folder, files, output, song.identify if song else None, save_images=settings.save_images,
+                folder, files, output, identify_result if song else None, save_images=settings.save_images,
                 recorded=song.recorded if song else lambda play_id: None)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
@@ -437,8 +450,32 @@ def watch(
             wait(seconds)
             state_output.retry()
 
+        def observe_select(image: np.ndarray) -> None:
+            if song:
+                song.observe(image)
+            if selecting:
+                selecting.observe(image)
+
         observe = recorder.observe_result if recorder else None
-        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, song.observe if song else None).run(should_stop, wait_and_retry)
+        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, observe_select).run(should_stop, wait_and_retry)
+
+
+def _selected_song(stream: LiveStream, store: Store, ocr: TextReader, musics: list[Music],
+                   detail: Callable[[str], object]) -> SelectedSong:
+    """選んでいる曲を配信に送り、確かに決まった曲の★を SQLite に残す。曲を選ぶたびに起きるので、ログはファイルにだけ残す。"""
+    def log(text: str) -> None:
+        detail(f"選曲画面: {text}")
+
+    def notify(selection: Selection) -> None:
+        song = selection.song
+        if song is not None and song.music is not None and song.mask is not None:
+            store.fill_stars(song.music.uid, selection.stars)
+        stream.select_changed(selection)
+
+    cutter = SelectTitleCutter()
+    identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log)
+    return SelectedSong(read_select, is_same_letters, identifier.identify,
+                        SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log)
 
 
 def _templates_name(path: Path | None) -> str:

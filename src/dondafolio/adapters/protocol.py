@@ -136,16 +136,32 @@ def state_changed(state, previous=None, ts=None):
     }, ts)
 
 
-def select_changed(music, record=None, ts=None):
+def select_changed(music, record=None, ts=None, *, courses=(), score_type=None):
     """選曲画面で選んでいる譜面。読めないときは `music` が None。
 
     `record` はその譜面の**自己ベスト**。
-    まだ 1 度も遊んでいなければ None。
+    まだ 1 度も遊んでいなければ None。`courses` は `course_objects` の値で、その曲のすべての難易度。
+    `score_type` は、`record` と `courses` のスコアの種類。
     """
     return envelope(T_SELECT, {
         "music": music_object(music),
         "record": record_object(record),
+        "courses": list(courses),
+        "score_type": score_type,
     }, ts)
+
+
+def course_objects(stars, bests):
+    """難易度ごとの★と自己ベスト。★も自己ベストも無い難易度は入れない。
+
+    `stars` は難易度の順で、分からなければ None か 0。`bests` は `{course: Best}`。
+    """
+    return [{
+        "course": course,
+        "course_name": course_name(course),
+        "star": star or None,
+        "record": record_object(bests.get(course)),
+    } for course, star in zip(COURSES, stars, strict=True) if star or course in bests]
 
 
 def play_started(music, business_date, ts=None):

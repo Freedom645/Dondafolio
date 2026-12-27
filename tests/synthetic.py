@@ -238,6 +238,39 @@ PLAY_LINE_ROWS = {"top": (276, 287), "bottom": (528, 539)}
 SIDES = ("top", "bottom", "left", "right")
 
 
+CARD_COLORS = ((40, 60, 230), (40, 160, 120), (160, 120, 40), (130, 30, 185))
+URA_COLOR = (200, 60, 75)
+
+
+def draw_select_song(image: np.ndarray, title: str, subtitle: str = "", stars: tuple[int, ...] = (3, 5, 7, 8), *,
+                     ura: bool = False, place: int | None = None) -> np.ndarray:
+    """選曲画面 image に、曲名・副題・★を描く。place は選んでいる場所で、None なら曲の一覧として描く。"""
+    listing = place is None
+    center, scale = (962, 1.5) if listing else (619, 1.5 * 0.925)
+    (width, _), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, scale, 5)
+    letters = np.zeros(image.shape[:2], np.uint8)
+    cv2.putText(letters, title, (center - width // 2, 505 if listing else 292), cv2.FONT_HERSHEY_SIMPLEX, scale, 255, 5)
+    image[cv2.dilate((letters > 127).astype(np.uint8), np.ones((13, 13), np.uint8)) > 0] = (0, 0, 0)
+    image[letters > 127] = (255, 255, 255)
+    if subtitle:
+        (width, _), _ = cv2.getTextSize(subtitle, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+        cv2.putText(image, subtitle, (center - width // 2, 558 if listing else 346), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2)
+    for index, count in enumerate(stars):
+        color = URA_COLOR if ura and index == 3 else CARD_COLORS[index]
+        if listing:
+            left, top, right, bottom = (int(495 + index * 234), 580, int(720 + index * 234), 694)
+            x, y, pitch = 509.7 + index * 234.1, 681, 16
+        else:
+            box = COURSE_FRAME_BOXES[index]
+            left, top, right, bottom = box[0] + 22, box[1] + 22, box[2] - 22, box[3] - 22
+            x, y, pitch = (box[0] + 42.5, 794.5, 18) if index == place else (box[0] + 46.5, 787.2, 17)
+        cv2.rectangle(image, (left, top), (right, bottom), color, -1)
+        for number in range(10):
+            spot = (round(x + number * pitch), round(y))
+            cv2.circle(image, spot, 5 if number < count else 2, (255, 255, 255) if number < count else (120, 120, 120), -1)
+    return image
+
+
 def course_select_screen(selected: tuple[int, ...]) -> np.ndarray:
     """難易度の選択。selected は黄色い枠を付ける場所（左から 0〜3）。"""
     image = _patterned_background()
