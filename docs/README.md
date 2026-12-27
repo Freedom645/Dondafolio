@@ -31,6 +31,7 @@ python scripts/check.py
 |---|---|
 | [file-output.md](file-output.md) | 出力ファイルの形。ほかのツールから読むための約束 |
 | [song-list.md](song-list.md) | 楽曲リストの形と出どころ、曲名の決め方 |
+| [chart-table.md](chart-table.md) | 自分で用意する難易度表のファイルの形と、自己ベストの重ね方（画面にはまだ出ない） |
 | [screen-layout.md](screen-layout.md) | ゲームの画面の座標 |
 | [check-images.md](check-images.md) | 手元のスクリーンショットで読み取りを確かめる。認識用データの作り方 |
 
