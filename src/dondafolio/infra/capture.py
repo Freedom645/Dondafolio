@@ -98,10 +98,12 @@ class GraphicsApi:
 
     def create_session(self, pool, item):
         session = pool.create_capture_session(item)
-        try:
-            session.is_cursor_capture_enabled = False
-        except (OSError, RuntimeError, AttributeError):
-            pass  # 古い Windows では変えられない。カーソルが写るだけなので続ける
+        # 枠は画面そのものに描かれ、キャプチャボードを通した配信にも映る
+        for name in ("is_border_required", "is_cursor_capture_enabled"):
+            try:
+                setattr(session, name, False)
+            except (OSError, RuntimeError, AttributeError):
+                pass  # 古い Windows では変えられない。枠が出るか、カーソルが写るだけなので続ける
         return session
 
     def read_frame(self, frame) -> np.ndarray:

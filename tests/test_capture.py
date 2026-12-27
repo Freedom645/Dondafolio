@@ -296,6 +296,30 @@ def test_only_works_on_windows():
 
 # ---- ここから下は本物の winrt を使う。GPU も表示中のウィンドウも要らないものだけ ----
 
+class OldSession:
+    """refused の値は変えられない、古い Windows のもの。"""
+
+    def __init__(self, refused, error):
+        object.__setattr__(self, "refused", refused)
+        object.__setattr__(self, "error", error)
+
+    def __setattr__(self, name, value):
+        if name == self.refused:
+            raise self.error
+        object.__setattr__(self, name, value)
+
+
+@pytest.mark.parametrize("error", [OSError("古い"), RuntimeError("古い"), AttributeError("古い")])
+@pytest.mark.parametrize("refused", [None, "is_border_required", "is_cursor_capture_enabled"])
+def test_neither_the_border_nor_the_cursor_is_shown_when_possible(refused, error):
+    session = OldSession(refused, error)
+    pool = SimpleNamespace(create_capture_session=lambda item: session)
+    assert GraphicsApi.create_session(None, pool, "item") is session
+    shown = {"is_border_required": False, "is_cursor_capture_enabled": False}
+    shown.pop(refused, None)
+    assert {name: value for name, value in vars(session).items() if name in shown} == shown
+
+
 @on_windows
 def test_winrt_names_exist():
     from winrt.windows.graphics.capture import (
@@ -312,7 +336,7 @@ def test_winrt_names_exist():
         Direct3D11CaptureFrame: ["surface", "content_size", "close"],
         Direct3D11CaptureFramePool: [
             "create_free_threaded", "recreate", "create_capture_session", "try_get_next_frame", "close"],
-        GraphicsCaptureSession: ["is_supported", "start_capture", "is_cursor_capture_enabled", "close"],
+        GraphicsCaptureSession: ["is_supported", "start_capture", "is_border_required", "is_cursor_capture_enabled", "close"],
     }
     assert [(owner.__name__, n) for owner, used in names.items() for n in used if not hasattr(owner, n)] == []
 
