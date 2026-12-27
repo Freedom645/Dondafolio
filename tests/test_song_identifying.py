@@ -231,3 +231,45 @@ def test_a_near_title_is_not_learned(identify, store, logs):
     intro = SongIdentifier(FakeCutter(505), store, FakeOcr(), songs, logs.append)
     intro.learn(IMAGE, song)
     assert intro.identify(IMAGE) is None
+
+
+# ---- 終わりの Ⅰ・Ⅱ・Ⅲ ----
+
+NUMBERED = musics("架空の世界 Ⅰ", "架空の世界 Ⅱ", "架空の世界 Ⅲ", "まったく別のタイトル")
+
+
+def lines_mask(count, width=350):
+    """右端に、縦線が count 本並ぶ曲名の字の形。"""
+    mask = np.zeros((50, width), np.uint8)
+    mask[:, : width - 80] = 255
+    for n in range(count):
+        mask[:, width - 6 - n * 12 : width - n * 12] = 255
+    return mask
+
+
+class LinesCutter(FakeCutter):
+    def __init__(self, count):
+        self.mask = lines_mask(count)
+
+
+@pytest.mark.parametrize("count, title", [(1, "架空の世界 Ⅰ"), (2, "架空の世界 Ⅱ"), (3, "架空の世界 Ⅲ")])
+@pytest.mark.parametrize("read", ["架空の世界 Ⅱ", "架空の世界工", "架空の世界 III", "架空の世界"])
+def test_the_last_numeral_comes_from_the_shape_not_from_the_reading(store, logs, count, title, read):
+    song = SongIdentifier(LinesCutter(count), store, FakeOcr(*[read] * 4), NUMBERED, logs.append).identify(IMAGE)
+    assert song.title == title and song.music.title == title
+
+
+def test_an_unclear_numeral_is_not_decided(store, logs):
+    song = SongIdentifier(LinesCutter(4), store, FakeOcr(*["架空の世界 Ⅱ"] * 4), NUMBERED, logs.append).identify(IMAGE)
+    assert song is None
+
+
+def test_a_numeral_remembered_wrongly_is_not_used(store, logs):
+    store.remember_title("架空の世界 Ⅱ", lines_mask(3))
+    song = SongIdentifier(LinesCutter(3), store, FakeOcr(*["架空の世界 Ⅱ"] * 4), NUMBERED, logs.append).identify(IMAGE)
+    assert song.title == "架空の世界 Ⅲ"
+
+
+def test_a_numeral_without_similar_songs_is_read_as_before(store, logs):
+    songs = musics("架空の世界 Ⅱ", "まったく別のタイトル")
+    assert SongIdentifier(LinesCutter(0), store, FakeOcr(*["架空の世界 Ⅱ"] * 4), songs, logs.append).identify(IMAGE).title == "架空の世界 Ⅱ"
