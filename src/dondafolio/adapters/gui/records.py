@@ -5,7 +5,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..naming import UnnamedPlay, to_unnamed
+from ..naming import UnnamedPlay, UnreadIntro, to_unnamed
 from ..recorder import DATABASE
 from ..store import Store
 
@@ -27,15 +27,18 @@ _FLAGS = {"new_best", "new_crown", "support", "auto"}  # SQLite では 1 / 0 / N
 
 BEST_COLUMNS = tuple(name for name, _ in _BEST)
 PLAY_COLUMNS = tuple(name for name, _ in _PLAY)
+INTRO_COLUMNS = ("日時", "リザルトの曲名")
 
 
 @dataclass(frozen=True)
 class Records:
-    """bests は BEST_COLUMNS、plays は PLAY_COLUMNS の順に並んだ行。plays は新しい順。"""
+    """bests は BEST_COLUMNS、plays は PLAY_COLUMNS の順に並んだ行。plays と intros は新しい順。"""
 
     bests: Sequence[Row] = ()
     plays: Sequence[Row] = ()
     unnamed: Mapping[int, UnnamedPlay] = field(default_factory=dict)  # 曲名の分からない記録。plays での位置から引く
+    intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面。INTRO_COLUMNS の順
+    unread: Sequence[UnreadIntro] = ()  # intros と同じ順
 
 
 def read_records(folder: Path, play_limit: int) -> Records:
@@ -47,10 +50,13 @@ def read_records(folder: Path, play_limit: int) -> Records:
         return Records()
     with closing(Store(path, existing=True)) as store:
         plays = store.plays(play_limit)
+        intros = store.unread_intros()
         return Records(
             [_row(best, _BEST) for best in store.bests()],
             [_row(play, _PLAY) for play in plays],
             {index: to_unnamed(play) for index, play in enumerate(plays) if play["title"] is None},
+            [(intro["seen_at"], intro["title"] or "") for intro in intros],
+            [UnreadIntro(intro["mask"]) for intro in intros],
         )
 
 

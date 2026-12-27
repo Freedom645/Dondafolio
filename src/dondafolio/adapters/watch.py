@@ -281,8 +281,8 @@ class NotifyingResultOutput(ResultOutput):
 
     def __init__(self, folder: Path, files: FileOutputs, output: WatchOutput,
                  identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
-                 *, save_images: bool = True) -> None:
-        super().__init__(folder, files, output.log, identify, save_images=save_images)
+                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None) -> None:
+        super().__init__(folder, files, output.log, identify, save_images=save_images, recorded=recorded)
         self._output = output
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
@@ -369,6 +369,16 @@ def watch(
             def log_intro(text: str) -> None:
                 log(f"プレイ開始画面: {text}")
 
+            def keep_intro(image: np.ndarray) -> int | None:
+                cut = cutter.cut(image)
+                if cut is None:
+                    return None
+                try:
+                    return store.keep_intro(cut.mask, clock().strftime("%Y-%m-%d %H:%M:%S"))
+                except OSError as error:
+                    log_intro(str(error))
+                    return None
+
             intro = SongIdentifier(cutter, store, ocr, musics, log_intro, detail=logged.detail)
             song = StartingSong(
                 is_intro,
@@ -377,6 +387,8 @@ def watch(
                 intro.learn,
                 log,
                 SubtitleIdentifier(cutter, ocr, musics, log_intro, logged.detail).complete,
+                keep_intro,
+                store.link_intro,
             )
         stream = None
         if settings.stream_port is not None:
@@ -391,7 +403,9 @@ def watch(
         if templates is not None:
             if not templates:
                 log("認識用データなし: スコア・王冠・難易度などは記録できません（標準の認識用データを使うには --templates を付けてください）")
-            results = NotifyingResultOutput(folder, files, output, song.identify if song else None, save_images=settings.save_images)
+            results = NotifyingResultOutput(
+                folder, files, output, song.identify if song else None, save_images=settings.save_images,
+                recorded=song.recorded if song else lambda play_id: None)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))
@@ -405,6 +419,8 @@ def watch(
             except OSError as error:
                 log(f"playing.json の書き込みに失敗: {error.strerror or error}")
             output.play_started(payload)
+            if song:
+                song.keep_unread()
 
         def notify(state: ScreenState) -> None:
             if recorder and state == ScreenState.PLAYING:

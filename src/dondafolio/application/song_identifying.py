@@ -118,7 +118,7 @@ class SongIdentifier:
         字の大きさが song と合わなければ、字が欠けているおそれがあるので覚えない。
         """
         cut = None if song.mask is None else self._cutter.cut(image)
-        if cut is None or not _is_near_size(cut.mask, song.mask):
+        if cut is None or not is_near_size(cut.mask, song.mask):
             return
         if self._remember(song.title, cut.mask):
             self._log(f"文字を学習: {song.title}")
@@ -181,7 +181,8 @@ class SubtitleIdentifier:
         return replace(song, music=music)
 
 
-def _is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
+def is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
+    """プレイ開始画面の字の形 mask が、リザルトの字の形 other と、字の欠けが無いとみなせる大きさか。"""
     return all(abs(a - b) <= LEARN_DIFFERENCE + LEARN_DIFFERENCE_RATIO * b
                for a, b in zip(mask.shape, other.shape, strict=True))
 
