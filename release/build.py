@@ -11,6 +11,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from dondafolio.adapters.update_apply import MANIFEST
+
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 APP = DIST / "Dondafolio"
@@ -34,6 +36,7 @@ def main(arguments: list[str]) -> int:
     shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
     collect_licenses(APP / "licenses")
     check_contents()
+    write_manifest()
     ZIP.unlink(missing_ok=True)
     with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(APP.rglob("*")):  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
@@ -80,6 +83,14 @@ def check_contents() -> None:
         raise RuntimeError(f"作った PC のフォルダの場所が入っています: {leaked}")
     if videos := list(APP.rglob("*videoio_ffmpeg*")):
         raise RuntimeError(f"入れない部品が混ざっています: {videos}")
+
+
+def write_manifest() -> None:
+    """配布した部品の一覧。更新のときに、利用者のファイルと見分けるのに使う。"""
+    path = APP / MANIFEST
+    path.touch()
+    files = sorted(file.relative_to(APP).as_posix() for file in APP.rglob("*") if file.is_file())
+    path.write_text("\n".join(files) + "\n", encoding="utf-8", newline="\n")
 
 
 def has_path(data: bytes, folder: bytes) -> bool:

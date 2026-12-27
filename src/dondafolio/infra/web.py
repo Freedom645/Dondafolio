@@ -5,7 +5,7 @@ Python の `urllib` は使わない。Windows に残っている期限切れの�
 """
 import ctypes
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from urllib.parse import urlsplit
 
@@ -23,7 +23,17 @@ REASONS = {
 
 
 def get(url: str, accept: str, size_limit: int) -> bytes:
-    """url の中身。受け取れないか、状態が 200 でないか、size_limit バイトを超えれば OSError。"""
+    """url の中身。できないときは download と同じ。"""
+    body = bytearray()
+    download(url, accept, size_limit, body.extend)
+    return bytes(body)
+
+
+def download(url: str, accept: str, size_limit: int, write: Callable[[bytes], object]) -> None:
+    """url の中身を、受け取るたびに write へ渡す。別の場所へ移っていれば、そこから受け取る（https から http へは移らない）。
+
+    受け取れないか、状態が 200 でないか、size_limit バイトを超えれば OSError。
+    """
     if sys.platform != "win32":
         raise OSError("Windows でのみ使用できます")
     api = _load()
@@ -43,14 +53,15 @@ def get(url: str, accept: str, size_limit: int) -> bytes:
         _check(api.WinHttpQueryHeaders(request, QUERY_STATUS_CODE, None, ctypes.byref(status), ctypes.byref(size), None))
         if status.value != 200:
             raise OSError(f"応答がエラーです（HTTP {status.value}）")
-        body, chunk, read = bytearray(), ctypes.create_string_buffer(CHUNK), ctypes.c_uint32()
+        total, chunk, read = 0, ctypes.create_string_buffer(CHUNK), ctypes.c_uint32()
         while True:
             _check(api.WinHttpReadData(request, chunk, CHUNK, ctypes.byref(read)))
             if not read.value:
-                return bytes(body)
-            body += chunk.raw[:read.value]
-            if len(body) > size_limit:
+                return
+            total += read.value
+            if total > size_limit:
                 raise OSError("応答が大きすぎます")
+            write(chunk.raw[:read.value])
 
 
 def _load() -> ctypes.CDLL:

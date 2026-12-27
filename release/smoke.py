@@ -3,12 +3,15 @@
 python release/smoke.py
 """
 import ctypes
+import hashlib
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 import zipfile
+from collections.abc import Callable
 from ctypes import wintypes
 from pathlib import Path
 
@@ -16,12 +19,21 @@ import cv2
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from dondafolio.adapters.update_apply import MANIFEST, WORK  # noqa: E402
+from dondafolio.adapters.update_install import (  # noqa: E402
+    InstallFailed,
+    ReadyToClose,
+    UpdateInstaller,
+    start_updater,
+)
+from dondafolio.domain.release import Release, Version  # noqa: E402
 from tests.synthetic import result_screen  # noqa: E402
 from tests.test_cli import KINDS  # noqa: E402
 
 STAMP = "20260102-030405"
 HEADER = "stamp\tscore\tgood\tok\tbad\tcombo\trenda\tcrown\tcourse\n"
 OPEN_LIMIT = 60  # ウィンドウが開くのを待つ上限（秒）
+UPDATE_LIMIT = 120  # 入れ替えの、それぞれの段階を待つ上限（秒）
 
 
 def main() -> int:
@@ -60,7 +72,7 @@ def main() -> int:
         window = subprocess.Popen([app / "Dondafolio.exe"], cwd=folder)
         try:
             deadline = time.monotonic() + OPEN_LIMIT
-            while not is_open(window.pid):
+            while window.pid not in open_windows():
                 assert window.poll() is None, "ウィンドウが開かずに終わった"
                 assert time.monotonic() < deadline, "ウィンドウが開かない"
                 time.sleep(0.2)
@@ -69,20 +81,94 @@ def main() -> int:
             window.kill()
             window.wait()
         assert files(app) == before, "開いただけで、アプリのフォルダが変わった"
+        check_update(app, broken=True)
+        check_update(app, broken=False)
     print("OK")
     return 0
 
 
-def is_open(pid: int) -> bool:
-    """その exe の、tkinter のウィンドウがあるか。エラーのメッセージは種類が違うので数えない。"""
+def check_update(app: Path, *, broken: bool) -> None:
+    """本物の exe で入れ替える。新しいバージョンの代わりは、部品を 1 つ足した zip。broken なら開かないので、元に戻るはず。"""
+    user = {app / "data" / "plays.tsv": "記録", app / "settings.json": "{}", app / "records" / "plays.tsv": "別の保存先"}
+    for path, text in user.items():
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    before = files(app)
+    package = app.parent / "new.zip"
+    with zipfile.ZipFile(ROOT / "dist" / "Dondafolio.zip") as source, zipfile.ZipFile(package, "w") as target:
+        for name in source.namelist():
+            # 開かないアプリの代わりに、引数が無いとすぐに終わるコマンドのほうを入れる
+            data = source.read("Dondafolio-cli.exe" if broken and name == "Dondafolio.exe" else name)
+            target.writestr(name, data + b"new.txt\n" if name == MANIFEST else data)
+        target.writestr("new.txt", "new")
+    body = package.read_bytes()
+    updaters = []
+
+    def start(root: Path) -> subprocess.Popen:
+        updaters.append(start_updater(root))
+        return updaters[-1]
+
+    installer = UpdateInstaller(app, lambda version, limit, write: write(body), start)
+    version = Version.parse(f"v{tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']}")
+    installer.start(Release(version, False, "", len(body), hashlib.sha256(body).hexdigest()))
+    events = []
+
+    def prepared() -> bool:
+        events.extend(installer.take_events())
+        return any(isinstance(event, ReadyToClose | InstallFailed) for event in events)
+
+    wait_until(prepared, "入れ替えの準備が終わらない")
+    assert events[-1] == ReadyToClose(), events[-1]
+    assert installer.hand_over()
+    updaters[0].stdin.close()  # アプリが閉じた代わり
+    try:
+        wait_until(lambda: windows_of(app), "入れ替えた後に、ウィンドウが開かない")
+        wait_until(lambda: not (app / WORK).exists(), "更新に使ったファイルが片付かない")
+    finally:
+        for pid in windows_of(app):
+            os.kill(pid, 9)
+        updaters[0].wait(UPDATE_LIMIT)
+        updaters[0].stdout.close()
+    wait_until(lambda: not windows_of(app), "アプリが終わらない")
+    assert files(app) == before | (set() if broken else {Path("new.txt")}), "入れ替えた後の部品が違う"
+    assert updaters[0].returncode == (1 if broken else 0)
+    assert {path: path.read_text(encoding="utf-8") for path in user} == user, "記録か設定が変わった"
+    print("開かないバージョンから元に戻った" if broken else "入れ替えて開いた", flush=True)
+
+
+def wait_until(done: Callable[[], object], failure: str) -> None:
+    deadline = time.monotonic() + UPDATE_LIMIT
+    while not done():
+        assert time.monotonic() < deadline, failure
+        time.sleep(0.1)
+
+
+def windows_of(app: Path) -> list[int]:
+    """app の中の exe が開いているウィンドウの、プロセスの番号。ほかの場所の Dondafolio は数えない。"""
+    return [pid for pid in open_windows() if (path := program_of(pid)) and path.is_relative_to(app.resolve())]
+
+
+def program_of(pid: int) -> Path | None:
+    kernel = ctypes.windll.kernel32
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    handle = wintypes.HANDLE(kernel.OpenProcess(0x1000, False, pid))  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    name, size = ctypes.create_unicode_buffer(1024), wintypes.DWORD(1024)
+    found = kernel.QueryFullProcessImageNameW(handle, 0, name, ctypes.byref(size))
+    kernel.CloseHandle(handle)
+    return Path(name.value).resolve() if found else None
+
+
+def open_windows() -> set[int]:
+    """tkinter の Dondafolio のウィンドウを開いているプロセス。エラーのメッセージは種類が違うので数えない。"""
     find = ctypes.windll.user32.FindWindowExW
     find.argtypes, find.restype = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
-    owner, found = wintypes.DWORD(), None
+    owner, found, owners = wintypes.DWORD(), None, set()
     while found := find(None, found, "TkTopLevel", "Dondafolio"):
         ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(found), ctypes.byref(owner))
-        if owner.value == pid:
-            return True
-    return False
+        owners.add(owner.value)
+    return owners
 
 
 def files(folder: Path) -> set[Path]:

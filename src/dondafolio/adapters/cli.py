@@ -2,6 +2,7 @@
 import argparse
 import contextlib
 import sqlite3
+import subprocess
 import sys
 import time
 import unicodedata
@@ -27,7 +28,7 @@ from ..domain.release import Version
 from .gui.preferences import OpenPreferences, default_preferences
 from .gui.presenter import Presenter, Window
 from .monitor import Monitor
-from .program import command, installed_version
+from .program import GUI_EXE, app_root, command, installed_version, separate_environment
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
@@ -43,6 +44,8 @@ from .settings import (
 from .songs import BUNDLED_SONGS
 from .store import AlreadyImportedError, Store
 from .teaching import quoted, teach_title
+from .update_apply import finish_update, run_updater, take_result
+from .update_install import UpdateInstaller
 from .updates import UpdateChecker
 from .vision.feature_reader import BUNDLED_FEATURES
 from .vision.frame import normalize
@@ -65,6 +68,12 @@ def fetch_github_releases() -> bytes:
     from ..infra.github import fetch_releases
 
     return fetch_releases()
+
+
+def download_github_package(version: str, size_limit: int, write: Callable[[bytes], None]) -> None:
+    from ..infra.github import download_package
+
+    download_package(version, size_limit, write)
 
 
 def main(
@@ -154,6 +163,9 @@ def _parser() -> argparse.ArgumentParser:
     )
     teaching.add_argument("--overwrite", action="store_true", help="同じ文字を別の曲名で学習済みの場合に置き換える")
     teaching.set_defaults(run=_teach_title)
+    updating = commands.add_parser("apply-update")  # アプリの更新が使う。人は使わないので、説明は出さない
+    updating.add_argument("root", type=Path)
+    updating.set_defaults(run=_apply_update)
     return parser
 
 
@@ -249,11 +261,13 @@ def _gui(args: argparse.Namespace) -> int:
     except OSError as error:
         window.close()
         return _fail(str(error))
-    failure = ""
+    root = app_root()
+    notices = [take_result(root)] if root else []
     try:
         form = preferences.load()
     except (OSError, ValueError) as error:
-        form, failure = preferences.default, f"設定を読み込めません（初期値を使用）: {error}"
+        form = preferences.default
+        notices.append(f"設定を読み込めません（初期値を使用）: {error}")
     given = {"folder": args.folder, "title": args.window, "templates": args.templates, "songs": args.songs}
     if args.songs == BUNDLED_SONGS:
         given["songs"] = ""
@@ -261,7 +275,11 @@ def _gui(args: argparse.Namespace) -> int:
     monitor = Monitor(args.desktop, args.clock, args.open_ocr)
     try:
         updates = UpdateChecker(args.fetch_releases, Version.parse(installed_version() or ""))
-        Presenter(window, monitor, args.desktop, args.clock, preferences, updates).open(form, failure)
+        installer = UpdateInstaller(root, download_github_package)
+        Presenter(window, monitor, args.desktop, args.clock, preferences, updates, installer).open(
+            form, "\n".join(filter(None, notices)))
+        if root:
+            finish_update(root)
         window.run()
     except KeyboardInterrupt:
         pass  # 利用者が止めた
@@ -270,6 +288,19 @@ def _gui(args: argparse.Namespace) -> int:
         monitor.stop()
         window.close()
     return 0
+
+
+def _apply_update(args: argparse.Namespace) -> int:
+    from ..infra.shell import show_error
+
+    root: Path = args.root
+
+    def launch() -> subprocess.Popen:
+        return subprocess.Popen(
+            [root / GUI_EXE], cwd=root, env=separate_environment(),
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    return run_updater(root, installed_version() or "", sys.stdin, sys.stdout, launch, show_error)
 
 
 def _import_scores(args: argparse.Namespace) -> int:

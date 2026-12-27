@@ -11,15 +11,23 @@ from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui.preferences import Form, Preferences
 from dondafolio.adapters.gui.presenter import Presenter
 from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
+from dondafolio.adapters.update_install import (
+    Downloading,
+    InstallCancelled,
+    InstallFailed,
+    Preparing,
+    ReadyToClose,
+    UpdateInstaller,
+)
 from dondafolio.adapters.updates import CheckFailed, NoUpdate, UpdateFound
 from dondafolio.domain.release import Release, Version
-from tests.test_gui import FakeMonitor, FakeUpdates, FakeWindow
+from tests.test_gui import ALL_OFF, FakeInstaller, FakeMonitor, FakeUpdates, FakeWindow
 from tests.test_watch import FakeDesktop
 
 NOW = datetime(2026, 1, 2, 3, 4, 5)
 STAMP = "2026-01-02 03:04:05 "
 NEW = Release(Version(0, 2, 0), True, "- 変更 1\r\n- 変更 2")
-SHOWN = (NEW, FakeUpdates.current)
+SHOWN = (NEW, FakeUpdates.current, True)
 
 
 class App:
@@ -30,8 +38,10 @@ class App:
         if saved:
             self.preferences.save(replace(self.preferences.default, **saved))
         self.window, self.monitor, self.updates, self.desktop = FakeWindow(), FakeMonitor(), FakeUpdates(), FakeDesktop()
-        Presenter(self.window, self.monitor, self.desktop, lambda: NOW, self.preferences, self.updates).open(
-            replace(self.preferences.load(), **given))
+        self.installer = FakeInstaller()
+        Presenter(
+            self.window, self.monitor, self.desktop, lambda: NOW, self.preferences, self.updates, self.installer,
+        ).open(replace(self.preferences.load(), **given))
         self.actions = self.window.actions
 
     def receive(self, outcome):
@@ -131,7 +141,7 @@ def test_a_skipped_version_is_not_shown_until_a_newer_one(tmp_path):
     assert app.window.updates == [] and app.window.log == []
     newer = replace(NEW, version=Version(0, 2, 1))
     app.receive(UpdateFound(newer))
-    assert app.window.updates == [(newer, FakeUpdates.current)]
+    assert app.window.updates == [(newer, FakeUpdates.current, True)]
 
 
 def test_the_button_also_shows_a_skipped_version(tmp_path):
@@ -181,13 +191,116 @@ def test_a_download_page_that_cannot_open_is_explained(tmp_path):
     assert app.window.log == [f"{STAMP}ダウンロードページを開けません: わざと"]
 
 
+def installing(tmp_path):
+    app = App(tmp_path, AGREED)
+    app.receive(UpdateFound(NEW))
+    app.window.log.clear()
+    app.actions.install_update(NEW)
+    return app
+
+
+def advance(app, *events):
+    app.installer.events = list(events)
+    app.window.tick()
+
+
+def test_the_app_closes_only_after_the_new_version_is_ready(tmp_path):
+    app = installing(tmp_path)
+    assert app.installer.done == [NEW] and app.window.controls == ALL_OFF
+    app.actions.start()
+    app.actions.open_settings()
+    assert app.monitor.started == [] and app.window.dialog is None  # 更新の途中で監視を始めない
+    advance(app, Downloading(0, 58 * 2**20), Downloading(23 * 2**20, 58 * 2**20), Preparing())
+    assert app.window.progress == ["ダウンロード中… 0 / 58 MB", "ダウンロード中… 23 / 58 MB", "更新の準備中…"]
+    assert app.window.closed == 0
+    advance(app, ReadyToClose())
+    assert app.installer.done == [NEW, "hand_over"] and app.window.closed == 1
+
+
+def test_a_failed_update_leaves_the_app_usable(tmp_path):
+    app = installing(tmp_path)
+    advance(app, InstallFailed("わざと"))
+    assert app.window.failure == "更新できませんでした。アプリは元のままです。\nわざと"
+    assert app.window.log[-1] == f"{STAMP}更新に失敗: わざと" and app.window.controls.start
+    app.actions.install_update(NEW)
+    assert app.installer.done == [NEW, NEW]
+
+
+def test_an_update_can_be_cancelled(tmp_path):
+    app = installing(tmp_path)
+    app.actions.cancel_update()
+    assert app.installer.done == [NEW, "cancel"] and app.window.controls == ALL_OFF  # 片付くまで待つ
+    advance(app, InstallCancelled())
+    assert app.window.updates_closed == 1 and app.window.controls.start and app.window.closed == 0
+
+
+def test_the_app_stays_open_when_cancelled_at_the_last_moment(tmp_path):
+    app = installing(tmp_path)
+    app.installer.accepts = False
+    app.actions.cancel_update()
+    advance(app, ReadyToClose(), InstallCancelled())
+    assert app.window.closed == 0 and app.window.controls.start
+
+
+def test_closing_the_app_cancels_the_update(tmp_path):
+    app = installing(tmp_path)
+    app.actions.close()
+    app.change(MonitorStatus.STOPPED)
+    assert app.installer.done == [NEW, "cancel"] and app.window.closed == 1
+
+
+def test_an_update_does_not_start_while_monitoring(tmp_path):
+    app = App(tmp_path, AGREED)
+    app.change(MonitorStatus.RUNNING)
+    app.actions.install_update(NEW)
+    assert app.installer.done == [] and "監視中は更新できません" in app.window.failure
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_real_update_dialog():
+    from dondafolio.adapters.gui.window import TkWindow
+
+    window, done = TkWindow(), []
+
+    class Pressed:
+        def __getattr__(self, name):
+            return lambda *arguments: done.append((name, *arguments))
+
+    try:
+        window.connect(Pressed())
+        window.show_update_progress("まだ開いていない")
+        window.show_update(NEW, FakeUpdates.current, True)
+        dialog = window._update
+        assert dialog.main.cget("text") == "更新"
+        dialog.main.invoke()
+        window.show_update_progress("途中")
+        assert dialog.message.cget("text") == "途中"
+        dialog.dismiss()  # 閉じるボタンも、キャンセルとして扱う
+        assert dialog.is_open() and dialog.cancel.instate(["disabled"])
+        window.show_update_failure("わざと")
+        assert dialog.message.cget("text") == "わざと" and dialog.main.cget("text") == "ダウンロードページを開く"
+        dialog.main.invoke()
+        assert not dialog.is_open()
+        window.show_update(NEW, FakeUpdates.current, True)
+        window.close_update()
+        assert not window._update.is_open()
+    finally:
+        window.close()
+        gc.collect()
+    assert done == [("install_update", NEW), ("cancel_update",), ("open_release", NEW.version)]
+
+
+def test_only_the_distributed_app_can_replace_itself():
+    assert not UpdateInstaller(None, print).available
+
+
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_dialogs(tmp_path):
     from dondafolio.adapters.gui.window import TkWindow
 
     preferences = Preferences(tmp_path / "settings.json", Form(str(tmp_path / "out")))
     body = json.dumps([{"tag_name": "v99.0.0", "draft": False, "prerelease": True, "body": NEW.notes,
-                        "assets": [{"name": "Dondafolio.zip", "state": "uploaded"}]}]).encode()
+                        "assets": [{"name": "Dondafolio.zip", "state": "uploaded", "size": 1}]}]).encode()
     asked, seen, failures = [], [], []
 
     def fetch():
@@ -235,7 +348,7 @@ def test_real_dialogs(tmp_path):
         def second(dialog):
             settings = window._dialog
             seen.append(str(window._root.grab_current()) == str(dialog.window))
-            dialog.download.invoke()
+            dialog.main.invoke()
             seen.append(str(window._root.grab_current()) == str(settings.window))  # 設定をまた操作できる
             close()
 

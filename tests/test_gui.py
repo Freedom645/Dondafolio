@@ -57,7 +57,10 @@ class FakeWindow:
         self.notice = ""
         self.reads = 0  # 一覧を出した回数
         self.questions = 0  # 起動時に更新を確認してよいかを尋ねた回数
-        self.updates = []  # 知らせた新しいバージョンと、今のバージョン
+        self.updates = []  # 知らせた新しいバージョンと、今のバージョン、入れ替えられるか
+        self.progress = []  # 更新のダイアログに出した様子
+        self.failure = None  # 更新のダイアログに出した、できなかった理由
+        self.updates_closed = 0
 
     def connect(self, actions):
         self.actions = actions
@@ -86,8 +89,17 @@ class FakeWindow:
     def ask_about_updates(self):
         self.questions += 1
 
-    def show_update(self, release, current):
-        self.updates.append((release, current))
+    def show_update(self, release, current, installable):
+        self.updates.append((release, current, installable))
+
+    def show_update_progress(self, text):
+        self.progress.append(text)
+
+    def show_update_failure(self, text):
+        self.failure = text
+
+    def close_update(self):
+        self.updates_closed += 1
 
     def show_titles(self, titles):
         self.titles = titles
@@ -162,6 +174,30 @@ class FakeUpdates:
         return outcome
 
 
+class FakeInstaller:
+    """ダウンロードも入れ替えもせず、テストが入れた知らせを渡す。"""
+
+    def __init__(self, available=True):
+        self.available = available
+        self.accepts = True  # 入れ替えを頼めるか
+        self.events = []
+        self.done = []  # 呼ばれたこと
+
+    def start(self, release):
+        self.done.append(release)
+
+    def take_events(self):
+        events, self.events = self.events, []
+        return events
+
+    def cancel(self):
+        self.done.append("cancel")
+
+    def hand_over(self):
+        self.done.append("hand_over")
+        return self.accepts
+
+
 @pytest.fixture(autouse=True)
 def monitoring(monkeypatch):
     """監視を速くし、終わりに監視のスレッドが残らないことを確かめる。"""
@@ -186,7 +222,8 @@ def opened(monitor, form, titles=list, save=lambda form: None, open_language_set
            open_manual=lambda: None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual)
-    Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates()).open(form)
+    Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
+              FakeInstaller()).open(form)
     return window
 
 

@@ -13,7 +13,7 @@ from dondafolio.infra import github
 
 LIMIT = 30  # 待つ上限（秒）
 CURRENT = Version(0, 1, 0)
-PACKAGE = {"name": "Dondafolio.zip", "state": "uploaded"}
+PACKAGE = {"name": "Dondafolio.zip", "state": "uploaded", "size": 58, "digest": f"sha256:{'0a' * 32}"}
 
 
 def release(text, trial=False):
@@ -47,9 +47,12 @@ def test_the_newest_release_is_chosen(releases, found):
 def test_only_usable_releases_are_read():
     body = json.dumps([
         entry("v0.2.0", prerelease=True), entry("v0.3.0", body=None), entry("v0.4.0", draft=True),
-        entry("v0.5.0", assets=[]), entry("v0.6.0", assets=[{"name": "Dondafolio.zip", "state": "starter"}]),
-        entry("nightly")]).encode()
-    assert read_releases(body) == [Release(Version(0, 2, 0), True, "変更点"), Release(Version(0, 3, 0), False, "")]
+        entry("v0.5.0", assets=[]), entry("v0.6.0", assets=[{**PACKAGE, "state": "starter"}]),
+        entry("nightly"), entry("v0.7.0", assets=[{**PACKAGE, "name": "Dondafolio.zip.sha256"}, {**PACKAGE, "digest": None}]),
+    ]).encode()
+    assert read_releases(body) == [
+        Release(Version(0, 2, 0), True, "変更点", 58, "0a" * 32), Release(Version(0, 3, 0), False, "", 58, "0a" * 32),
+        Release(Version(0, 7, 0), False, "変更点", 58, "")]
 
 
 def finish(checker):
@@ -69,7 +72,7 @@ def break_down():
 
 
 @pytest.mark.parametrize(("fetch", "outcome"), [
-    (lambda: json.dumps([entry("v0.2.0")]).encode(), UpdateFound(Release(Version(0, 2, 0), False, "変更点"))),
+    (lambda: json.dumps([entry("v0.2.0")]).encode(), UpdateFound(Release(Version(0, 2, 0), False, "変更点", 58, "0a" * 32))),
     (lambda: b"[]", NoUpdate()),
     (lambda: json.dumps([entry("v0.2.0")]).encode()[:-5], CheckFailed("GitHub の応答の形式が正しくありません")),  # 途中で切れた
     (lambda: b"<html>", CheckFailed("GitHub の応答の形式が正しくありません")),
@@ -193,3 +196,20 @@ def test_only_works_on_windows(monkeypatch):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(OSError, match="Windows でのみ"):
         github.fetch_releases()
+
+
+@windows_only
+def test_a_package_is_received_in_parts(server, monkeypatch):
+    monkeypatch.setattr(github, "PACKAGE_URL", f"http://127.0.0.1:{server.server_port}/v{{version}}/Dondafolio.zip")
+    server.answers, parts = [(200, body := bytes(range(256)) * 1000)], []
+    github.download_package("0.2.0", len(body), parts.append)
+    assert b"".join(parts) == body and len(parts) > 1
+    assert server.requests[0][0] == "/v0.2.0/Dondafolio.zip"
+    server.answers = [(200, body)]
+    with pytest.raises(OSError, match="GitHub: 応答が大きすぎます"):
+        github.download_package("0.2.0", len(body) - 1, parts.append)
+
+
+def test_the_package_comes_from_the_public_releases():
+    assert github.PACKAGE_URL.format(version="0.2.0") == (
+        "https://github.com/Freedom645/Dondafolio/releases/download/v0.2.0/Dondafolio.zip")

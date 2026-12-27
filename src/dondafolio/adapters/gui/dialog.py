@@ -18,8 +18,8 @@ class Dialog:
         window.withdraw()  # 並べている途中を見せない
         window.title(title)
         window.transient(parent)
-        window.bind("<Escape>", lambda event: self.close())
-        window.protocol("WM_DELETE_WINDOW", self.close)
+        window.bind("<Escape>", lambda event: self.dismiss())
+        window.protocol("WM_DELETE_WINDOW", self.dismiss)
         self.page = ttk.Frame(window, padding=PAD * 2)
         self.page.pack(fill="both", expand=True)
         self._before = parent.grab_current()  # 閉じたら操作できるように戻す、先に開いていたダイアログ
@@ -51,6 +51,10 @@ class Dialog:
     def raise_up(self) -> None:
         self.window.lift()
         self.window.focus_set()
+
+    def dismiss(self) -> None:
+        """利用者が、ボタンを押さずに閉じようとした。"""
+        self.close()
 
     def close(self) -> None:
         self.window.destroy()

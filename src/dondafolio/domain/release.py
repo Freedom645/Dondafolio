@@ -29,6 +29,8 @@ class Release:
     version: Version
     trial: bool  # 試用版（GitHub の Pre-release）
     notes: str  # 変更点
+    size: int = 0  # 配布するファイルの大きさ（バイト）
+    sha256: str = ""  # 配布するファイルの SHA-256（16 進の小文字）。分からなければ空
 
 
 def find_update(releases: Iterable[Release], current: Version) -> Release | None:

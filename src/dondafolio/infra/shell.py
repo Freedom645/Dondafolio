@@ -1,4 +1,5 @@
-"""Windows に、「設定」やブラウザを開いてもらう。"""
+"""Windows に、「設定」やブラウザを開いたり、メッセージを出したりしてもらう。"""
+import ctypes
 import os
 import sys
 
@@ -20,6 +21,12 @@ def open_manual() -> None:
 def open_release(version: str) -> None:
     """そのバージョンのダウンロードページを、いつものブラウザで開く。開けなければ OSError。"""
     _open(RELEASE_URL + version)
+
+
+def show_error(text: str) -> None:
+    """メッセージを出し、閉じられるまで待つ。"""
+    if sys.platform == "win32":
+        ctypes.windll.user32.MessageBoxW(None, text, "Dondafolio", 0x10)  # MB_ICONERROR
 
 
 def _open(target: str) -> None:
