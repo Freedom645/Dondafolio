@@ -2,8 +2,17 @@
 import cv2
 import numpy as np
 
+from dondafolio.application.ports import OcrInput
+
 from .frame import normalize
-from .layout import INTRO_HINT, INTRO_HINT_AREA, INTRO_TITLE_AREA, INTRO_TITLE_CENTER
+from .layout import (
+    INTRO_HINT,
+    INTRO_HINT_AREA,
+    INTRO_SUBTITLE_AREA,
+    INTRO_SUBTITLE_MIDDLE,
+    INTRO_TITLE_AREA,
+    INTRO_TITLE_CENTER,
+)
 from .title import TitleArea, find_letters
 from .title_ocr import ResultTitle
 
@@ -18,6 +27,8 @@ TITLE_SCALE = 1 / 1.25
 MARGIN = 5  # 端の字の周りも OCR に渡せるよう、曲名を探す領域より広く切り出す幅。縮めると MARGIN_SMALL になる
 MARGIN_SMALL = 4
 CENTER_SHIFT = 8  # 縮めた後の、曲名の中心の許すずれ。字の形による差で、実測では最大 5
+
+SUBTITLE_DARK_MAX = 120  # 副題の字があるとみなす暗さ。BGR のどれもがこれ以下。背景の柄は、どれかの色が明るい
 
 GAP_MAX = 80  # 縮めた後の、曲名の中で字の無い幅の上限。全角の空白 1 つ（1 字は 48 ほど）より広く取る
 
@@ -36,6 +47,19 @@ class IntroTitleCutter:
         letters = find_letters(band, (MARGIN_SMALL, MARGIN_SMALL, width - 1 - MARGIN_SMALL, height - 1 - MARGIN_SMALL))
         area = None if letters is None else _centered(letters, (INTRO_TITLE_CENTER - x0 + MARGIN) * TITLE_SCALE)
         return None if area is None else ResultTitle(band, area)
+
+    def cut_subtitle(self, image: np.ndarray) -> list[OcrInput] | None:
+        """application の SubtitleCutter を満たす。副題は黒い字に白い縁なので、色を反転して曲名と同じように切り出す。"""
+        screen = normalize(image)
+        if self.cut(screen) is None:  # 曲名が出ていなければ、副題もまだ出ていないかもしれない
+            return None
+        x0, y0, x1, y1 = INTRO_SUBTITLE_MIDDLE
+        if not (screen[y0 : y1 + 1, x0 : x1 + 1].max(axis=2) <= SUBTITLE_DARK_MAX).any():
+            return []
+        inverted = 255 - screen
+        letters = find_letters(inverted, INTRO_SUBTITLE_AREA)
+        area = None if letters is None else _centered(letters, INTRO_TITLE_CENTER)
+        return None if area is None else ResultTitle(inverted, area).ocr_inputs()
 
 
 def is_intro(image: np.ndarray) -> bool:

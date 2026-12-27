@@ -267,10 +267,11 @@ def song_list_screen(sides: tuple[str, ...] = SIDES, glow: tuple[int, int, int] 
     return image
 
 
-def intro_screen(title: str, *, hint: bool = True, characters: bool = True) -> np.ndarray:
+def intro_screen(title: str, *, hint: bool = True, characters: bool = True, subtitle: str = "") -> np.ndarray:
     """曲の始まりの前に曲名を出す画面。曲名の字は、リザルト画面の 1.25 倍。
 
     hint は、いつも同じ場所に出る「ゲームのヒント」の代わりの字。characters は、曲名の横に来る縁のある白い絵。
+    subtitle は、曲名の下に小さく出る、白い縁の付いた黒い字。
     """
     color = (60, 110, 235)
     image = np.zeros((1080, 1920, 3), np.uint8)
@@ -286,6 +287,13 @@ def intro_screen(title: str, *, hint: bool = True, characters: bool = True) -> n
         for x, y in ((1540, 430), (1590, 455), (345, 440)):
             cv2.circle(image, (x, y), 14, (0, 0, 0), -1)
             cv2.circle(image, (x, y), 9, (255, 255, 255), -1)
+    if subtitle:
+        (width, _), _ = cv2.getTextSize(subtitle, cv2.FONT_HERSHEY_SIMPLEX, 1, 3)
+        canvas = np.zeros(image.shape[:2], np.uint8)
+        cv2.putText(canvas, subtitle, (960 - width // 2, 536), cv2.FONT_HERSHEY_SIMPLEX, 1, 255, 3)
+        letters = canvas > 127
+        image[cv2.dilate(letters.astype(np.uint8), np.ones((9, 9), np.uint8)) > 0] = (255, 255, 255)
+        image[letters] = (0, 0, 0)
     if hint:
         x0, y0, x1, y1 = INTRO_HINT_BOX
         letters = np.zeros(image.shape[:2], np.uint8)

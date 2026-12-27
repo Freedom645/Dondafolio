@@ -119,6 +119,17 @@ class TitleCutter(Protocol):
         ...
 
 
+class SubtitleCutter(Protocol):
+    """プレイ開始画面から副題を切り出す。"""
+
+    def cut_subtitle(self, image: np.ndarray) -> Sequence[OcrInput] | None:
+        """同じ副題を、違う整え方で描いた画像。副題が無いと確かに分かれば空。どちらか分からなければ None。
+
+        image は取り込んだままの BGR の画像。使えない大きさや形の画像は ValueError。
+        """
+        ...
+
+
 class TitleMemory(Protocol):
     """覚えた曲名の画像。読み書きに失敗したら、どのメソッドも OSError。"""
 

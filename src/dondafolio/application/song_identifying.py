@@ -1,14 +1,14 @@
 """リザルト画像 1 枚から曲を決める。確かでなければ決めない。"""
 import unicodedata
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 
 from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import SongMatch, match_partial, match_song
+from dondafolio.domain.song_match import SongMatch, match_partial, match_song, match_subtitle
 
-from .ports import CutTitle, TextReader, TitleCutter, TitleMemory
+from .ports import CutTitle, SubtitleCutter, TextReader, TitleCutter, TitleMemory
 
 # 曲名の 1 字あたりの幅の上限（1920×1080 の画素）。実測の 177 曲では 41.7〜61.9。
 # 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
@@ -131,6 +131,46 @@ class SongIdentifier:
     def _give_up(self, reason: str, texts: list[str]) -> None:
         self._log(f"楽曲名不明: {reason}{self._hint}")
         self._detail(f"OCR の認識結果: {texts}")
+
+
+class SubtitleIdentifier:
+    """曲名だけが決まった曲を、プレイ開始画面の副題で見分ける。musics は今の楽曲リスト。"""
+
+    def __init__(self, cutter: SubtitleCutter, ocr: TextReader, musics: Iterable[Music],
+                 log: Callable[[str], object], detail: Callable[[str], object] = lambda text: None) -> None:
+        self._cutter = cutter
+        self._ocr = ocr
+        self._musics = list(musics)
+        self._log = log
+        self._detail = detail
+
+    def complete(self, image: np.ndarray, song: IdentifiedSong) -> IdentifiedSong:
+        """image は song のプレイ開始画面。どの曲か分からなければ、song のまま返す。"""
+        found = [music for music in self._musics if music.title == song.title]
+        if song.music is not None or len(found) < 2:
+            return song
+        sources = self._cutter.cut_subtitle(image)
+        texts: list[str] = []
+        try:
+            for source in sources or []:
+                texts.append(self._ocr.read(source.image))
+        except OSError as error:
+            self._log(f"副題を読めません: {error}")
+            return song
+        if sources is None:
+            music = None
+        elif sources:
+            music = match_subtitle(
+                [title for source, text in zip(sources, texts, strict=True) if (title := source.title_in(text))], found)
+        else:
+            plain = [music for music in found if not music.subtitle.strip()]
+            music = plain[0] if len(plain) == 1 else None
+        if music is None:
+            self._log(f"同じ曲名の曲が複数あり、副題から特定失敗: {song.title}")
+            self._detail(f"副題の OCR の認識結果: {texts}")
+            return song
+        self._log(f"副題から曲を特定: {music.title}（{music.subtitle or '副題なし'}）")
+        return replace(song, music=music)
 
 
 def _is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
