@@ -19,6 +19,7 @@ from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
 from .files import FileOutputs
+from .livestream import LiveStream, OpenServer, open_stream_server
 from .logfile import DailyLog, path_hider
 from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
@@ -164,6 +165,7 @@ class LoggedOutput:
             f"認識用データ: {_templates_name(settings.templates)}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
             *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
+            *([] if settings.stream_port is None else [f"配信: ポート {settings.stream_port}"]),
         ]))
 
     def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
@@ -206,6 +208,33 @@ class LoggedOutput:
                 self._output.log(f"ログファイルの書き込みに失敗: {getattr(error, 'strerror', None) or error}")
         else:
             self._failing = False
+
+
+class StreamedOutput:
+    """output に知らせた後、同じことを配信のページにも送る。"""
+
+    def __init__(self, output: WatchOutput, stream: LiveStream) -> None:
+        self._output = output
+        self._stream = stream
+
+    def state_changed(self, state: ScreenState) -> None:
+        self._output.state_changed(state)
+        self._stream.state_changed(state)
+
+    def play_started(self, payload: dict) -> None:
+        self._output.play_started(payload)
+        self._stream.play_started(payload)
+
+    def result_recorded(self, payload: dict) -> None:
+        streamed = copy.deepcopy(payload)  # 知らせた先は payload を書き換えてよいので、先に写す
+        self._output.result_recorded(payload)
+        self._stream.result_recorded(streamed)
+
+    def ocr_missing(self) -> None:
+        self._output.ocr_missing()
+
+    def log(self, text: str) -> None:
+        self._output.log(text)
 
 
 class StateOutput:
@@ -262,12 +291,15 @@ def watch(
     output: WatchOutput,
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
     should_stop: Callable[[], bool] = lambda: False,
+    open_server: OpenServer = open_stream_server,
 ) -> None:
     """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
     should_stop は、画面を 1 回見て wait を呼ぶたびに確かめる。
     設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は楽曲リストがあるときだけ呼ぶ。
     OCR を使えないときは、settings.ocr_required なら始めない。そうでなければ、知らせてから始める。
+    open_server は、配信する設定のときだけ呼ぶ。配信できなくても、理由を知らせて監視を続ける。
+    clock は、配信するときはサーバのスレッドからも呼ばれる。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
@@ -328,6 +360,13 @@ def watch(
                 intro.learn,
                 log,
             )
+        stream = None
+        if settings.stream_port is not None:
+            stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server)
+            # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
+            cleanup.callback(clean_up, stream.close)
+            stream.start()
+            output = StreamedOutput(logged, stream)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
@@ -359,6 +398,8 @@ def watch(
                 recorder.change_state(state)
 
         def wait_and_retry(seconds: float) -> None:
+            if stream:
+                stream.tick()
             wait(seconds)
             state_output.retry()
 

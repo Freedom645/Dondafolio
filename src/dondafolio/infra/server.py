@@ -20,8 +20,10 @@ asyncio で動くので、記録の同期ループとは**別スレッド**に�
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import io
 import json
+import logging
 import mimetypes
 import os
 import posixpath
@@ -37,6 +39,12 @@ DEFAULT_PORT = 14516
 WS_PATH = "/v1"
 
 INDEX = "index.html"
+
+CLOSE_LIMIT = 2.0   # 止めるとき、つながっている相手の後始末を待つ上限（秒）
+
+# ページを急に閉じられただけでも、websockets は標準エラーに長い例外を出す。それを止める
+_logger = logging.getLogger("dondafolio.stream")
+_logger.addHandler(logging.NullHandler())
 
 # 静的ファイルではなく、その場で作って返すもの。
 # **`browser_source/` の中に同じ名前を置かないこと**（こちらが先に応える）
@@ -116,6 +124,7 @@ class StreamServer:
     エラー応答の組み立てもそちらの仕事**（`adapters/protocol.answer`）。ここは
     運ぶだけで、メッセージの仕様を知らない。
     `snapshot() -> list[dict]` は接続直後に送る現在値。
+    `on_message`・`snapshot`・`log` は、サーバのスレッドからも呼ばれる。
     """
 
     def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, root=None,
@@ -133,6 +142,8 @@ class StreamServer:
         self._thread = None
         self._server = None
         self._ready = threading.Event()
+        self._stopping = threading.Event()  # 起動の途中でも、止める合図を受け取れるようにする
+        self._wake = None                   # 待ち受けているサーバを起こして終わらせる asyncio.Event
         self._error = None
 
     # ---------------------------------------------------------------- 起動
@@ -141,6 +152,8 @@ class StreamServer:
         """サーバスレッドを起こし、待ち受けが始まるまで待つ。"""
         if self._thread is not None:
             raise RuntimeError("すでに起動しています")
+        self._ready, self._stopping = threading.Event(), threading.Event()
+        self._loop = self._error = None
         self._thread = threading.Thread(target=self._run, name="dondafolio-stream",
                                         daemon=True)
         self._thread.start()
@@ -179,11 +192,16 @@ class StreamServer:
         }
 
     def stop(self, timeout=5.0):
-        if self._loop is None or self._thread is None:
+        """待ち受けをやめる。何度呼んでもよく、起動に失敗した後や、起動の途中で呼んでもよい。"""
+        thread, self._thread = self._thread, None
+        if thread is None:
             return
-        self._loop.call_soon_threadsafe(self._loop.stop)
-        self._thread.join(timeout)
-        self._thread = None
+        self._stopping.set()
+        loop = self._loop   # まだ無ければ、`_serve` が合図を見て、待ち受けずに終わる
+        if loop is not None:
+            with contextlib.suppress(RuntimeError):     # すでに終わっている
+                loop.call_soon_threadsafe(self._wake.set)
+        thread.join(timeout)
 
     def _run(self):
         try:
@@ -196,7 +214,10 @@ class StreamServer:
     async def _serve(self):
         from websockets.asyncio.server import serve
 
+        self._wake = asyncio.Event()
         self._loop = asyncio.get_running_loop()
+        if self._stopping.is_set():
+            return
         host, port, kwargs = self.host, self.port, {}
         if port == 0:
             # 許可する Origin に自分のポート番号が要るので、番号お任せのときは
@@ -207,13 +228,21 @@ class StreamServer:
         if self._auto_origins:
             self.origins = default_origins(self.host, self.port)
 
-        async with serve(self._handle, host, port,
-                         origins=self.origins,
-                         process_request=self._http,
-                         ping_interval=20, ping_timeout=20, **kwargs) as server:
+        server = await serve(self._handle, host, port,
+                             origins=self.origins,
+                             process_request=self._http,
+                             logger=_logger,
+                             ping_interval=20, ping_timeout=20, **kwargs)
+        try:
             self._server = server
             self._ready.set()
-            await asyncio.Future()   # stop() がループを止めるまで待つ
+            await self._wake.wait()   # stop() を待つ
+        finally:
+            self._server = None
+            server.close()
+            # 応答しない相手がいても、止めるのを待たせない。残りは asyncio.run が取り消す
+            with contextlib.suppress(asyncio.TimeoutError):
+                await asyncio.wait_for(server.wait_closed(), CLOSE_LIMIT)
 
     # ---------------------------------------------------------------- 配信
 
@@ -234,8 +263,12 @@ class StreamServer:
     def _send_all(self, text):
         from websockets.asyncio.server import broadcast
 
-        if self._server is not None:
+        if self._server is None:
+            return
+        try:
             broadcast(self._server.connections, text)
+        except Exception as e:  # noqa: BLE001 - 送れなくても待ち受けは続ける
+            self.log(f"配信の送信に失敗しました: {e}")
 
     # ---------------------------------------------------------------- 接続
 
