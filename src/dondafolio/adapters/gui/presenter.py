@@ -46,7 +46,7 @@ from ..update_install import (
 from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from .preferences import Form, Preferences
-from .records import PLAY_COLUMNS, Records, read_records
+from .records import PLAY_COLUMNS, Records, read_records, read_tweet
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
@@ -76,6 +76,7 @@ class Controls:
     settings: bool
     name: bool = False  # 「プレイ履歴」の「曲名を入力」
     rename: bool = False  # そのボタンを「曲名を変更」にするか
+    tweet: bool = False  # 「成果をツイート」
     name_intro: bool = False  # 「開始画面」の「曲名を入力」
     stream: bool | None = None  # 「配信ページを開く」。None なら出さない
 
@@ -116,6 +117,10 @@ class Actions(Protocol):
 
     def open_naming(self) -> None:
         """「プレイ履歴」の「曲名を入力」を押した。"""
+        ...
+
+    def open_tweet(self) -> None:
+        """「成果をツイート」を押した。"""
         ...
 
     def select_intro(self, index: int | None) -> None:
@@ -365,6 +370,13 @@ class Presenter:
         except OSError as error:
             self._log(f"配信ページを開けません: {error.strerror or error}")
 
+    def open_tweet(self) -> None:
+        try:
+            if text := read_tweet(Path(self._form.folder)):
+                self._desktop.open_tweet(text)
+        except (OSError, sqlite3.Error) as error:
+            self._log(f"ツイートの画面を開けません: {getattr(error, 'strerror', None) or error}")
+
     def answer_about_updates(self, automatic: bool) -> None:
         self._amend(check_updates=automatic, updates_asked=True)
         if automatic:
@@ -504,12 +516,11 @@ class Presenter:
             return
         self._records_failure = None
         bests, plays = len(records.bests), len(records.plays)
-        limit = f"新しい順に {PLAY_LIMIT} 件まで表示"
-        limit += "。停止中に行を選ぶと、曲名を入力・変更できます" if plays else ""
+        limit = f"最新 {PLAY_LIMIT} 件まで表示"
         self._show_records(
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
-            f"{plays} 件。{limit}" if plays else f"プレイ履歴なし。{limit}",
+            f"{plays} 件（{limit}）。停止中は曲名を入力・変更できます" if plays else f"プレイ履歴なし。{limit}",
             f"{len(records.intros)} 件。演奏の前に曲名が決まらなかった画面です。停止中に選んで曲名を入力できます"
             if records.intros else "演奏の前に曲名が決まらなかった画面なし",
         )
@@ -629,6 +640,7 @@ class Presenter:
             settings=editable,
             name=self._can_name(),
             rename=self._selected is not None and _has_title(self._records.targets[self._selected]),
+            tweet=bool(self._records.plays) and not self._closing,
             name_intro=self._can_name_intro(),
             # ページを出すのは、監視している間だけ
             stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,

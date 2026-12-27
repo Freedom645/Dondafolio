@@ -37,6 +37,8 @@ class RecordTable:
         self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
         self.reload = ttk.Button(page, text="更新")
         self.reload.grid(row=0, column=2, columnspan=2, padx=PAD, pady=PAD)
+        self._buttons = ttk.Frame(page)
+        self._buttons.grid(row=0, column=1)
         self.table = Table(page, [
             Column(name, TEXT_WIDTHS.get(name) or max(70, len(name) * 13 + 20), name in TEXT_WIDTHS) for name in columns])
         down = ttk.Scrollbar(page, command=self.table.yview)
@@ -49,8 +51,8 @@ class RecordTable:
 
     def add_button(self, text: str) -> ttk.Button:
         """「更新」の左に足す。"""
-        button = ttk.Button(self.reload.master, text=text)
-        button.grid(row=0, column=1, padx=PAD, pady=PAD)
+        button = ttk.Button(self._buttons, text=text)
+        button.pack(side="left", padx=PAD, pady=PAD)
         return button
 
     def show(self, rows: Sequence[Row], note: str) -> None:
@@ -125,6 +127,7 @@ class TkWindow:
         self._log.pack(side="left", fill="both", expand=True)
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
+        self._tweet = self._plays.add_button("成果をツイート")
         self._name = self._plays.add_button("曲名を入力")
         self._intros = RecordTable(tabs, "開始画面", INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
@@ -142,6 +145,7 @@ class TkWindow:
         for table in (self._bests, self._plays, self._intros):
             table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
+        self._tweet.configure(command=actions.open_tweet)
         self._plays.table.on_select = actions.select_play
         self._name_intro.configure(command=actions.open_intro_naming)
         self._intros.table.on_select = actions.select_intro
@@ -192,7 +196,7 @@ class TkWindow:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
             (controls.name, self._name), (controls.name_intro, self._name_intro),
-            (controls.stream, self._stream),
+            (controls.stream, self._stream), (controls.tweet, self._tweet),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
         self._name.configure(text="曲名を変更" if controls.rename else "曲名を入力")

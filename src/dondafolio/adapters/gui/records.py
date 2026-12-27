@@ -5,6 +5,7 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
+from ...domain.tweet import tweet_text
 from ..naming import PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
 from ..store import Store
@@ -58,6 +59,13 @@ def read_records(folder: Path, play_limit: int) -> Records:
             [(intro["seen_at"], intro["title"] or "") for intro in intros],
             [UnreadIntro(intro["mask"]) for intro in intros],
         )
+
+
+def read_tweet(folder: Path) -> str | None:
+    """一番新しいプレイ日の成果のツイート文。プレイが無ければ None。読めなければ OSError か sqlite3.Error。"""
+    with closing(Store(folder / DATABASE, existing=True)) as store:
+        day = store.last_day()
+    return tweet_text(day) if day else None
 
 
 def _row(values: Mapping[str, object], columns: Sequence[tuple[str, str]]) -> Row:
