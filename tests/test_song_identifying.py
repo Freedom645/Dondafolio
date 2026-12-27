@@ -141,6 +141,15 @@ def test_a_near_title_is_not_remembered(identify, store):
     assert remembered(store) == LONG
 
 
+@pytest.mark.parametrize(("width", "found"), [(151, False), (152, True), (280, True), (281, False)])
+def test_missing_letters_are_filled_only_when_the_width_fits(identify, store, logs, width, found):
+    songs = musics("架空歌集", LONG)
+    expected = IdentifiedSong("架空歌集", songs[0]) if found else None
+    assert identify(FakeOcr("", "空", "", "Title: 架歌集 is OK."), songs, width) == expected
+    assert remembered(store, width) is None  # 確かではないので覚えない
+    assert (logs == []) == found
+
+
 def test_unreadable_titles_are_not_decided(identify, store, logs, readings):
     # 挟んだ英字が見つからない読みは、曲名と同じでも使わない
     assert identify(FakeOcr("", "読めない", LONG, f"Title: {LONG}"), musics(LONG)) is None

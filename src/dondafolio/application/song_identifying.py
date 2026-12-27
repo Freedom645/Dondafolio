@@ -6,13 +6,14 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import SongMatch, match_song
+from dondafolio.domain.song_match import SongMatch, match_partial, match_song
 
 from .ports import CutTitle, TextReader, TitleCutter, TitleMemory
 
 # 曲名の 1 字あたりの幅の上限（1920×1080 の画素）。実測の 177 曲では 41.7〜61.9。
 # 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
 MAX_LETTER_WIDTH = 70
+MIN_LETTER_WIDTH = 38  # 字の抜けた読みから決めるときだけ使う下限。実測の 191 曲では、狭いもので 41.5
 
 # プレイ開始画面の字を覚えるときに許す、リザルトの字との幅と高さの差。1 字（41 以上）の欠けには気づける広さ。
 # 実測の差は、幅が 440 ほどの曲名で 10、1〜2 字の曲名と高さで 3 まで
@@ -70,8 +71,10 @@ class SongIdentifier:
 
     def _read(self, cut: CutTitle) -> IdentifiedSong | None:
         texts: list[str] = []
+        read: list[str] = []  # 曲名の部分
         matches: list[SongMatch] = []
         too_wide: set[str] = set()
+        width = cut.mask.shape[1]
         for source in cut.ocr_inputs():
             try:
                 text = self._ocr.read(source.image)
@@ -79,10 +82,13 @@ class SongIdentifier:
                 return self._give_up(str(error), texts)
             texts.append(text)
             title = source.title_in(text)
-            match = None if title is None else match_song(title, self._musics)
+            if title is None:
+                continue
+            read.append(title)
+            match = match_song(title, self._musics)
             if match is None:
                 continue
-            if cut.mask.shape[1] > MAX_LETTER_WIDTH * _letter_count(match.title):
+            if width > MAX_LETTER_WIDTH * _letter_count(match.title):
                 too_wide.add(match.title)
             else:
                 matches.append(match)
@@ -91,6 +97,11 @@ class SongIdentifier:
         if len(titles) > 1:
             return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts)
         if not titles:
+            partial = match_partial(
+                read, self._musics,
+                lambda title: MIN_LETTER_WIDTH * _letter_count(title) <= width <= MAX_LETTER_WIDTH * _letter_count(title))
+            if partial is not None:
+                return IdentifiedSong(partial.title, partial.music)
             return self._give_up(
                 f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts)
         # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため

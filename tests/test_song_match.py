@@ -2,7 +2,7 @@
 import pytest
 
 from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import SongMatch, match_song
+from dondafolio.domain.song_match import SongMatch, match_partial, match_song
 
 
 def musics(*titles):
@@ -66,3 +66,43 @@ def test_same_title_with_different_subtitles(text, exact):
     title = "そらとぶ架空のくじら"
     songs = [Music(1, "", title), Music(2, "", title, "別の副題")]
     assert match_song(text, songs) == SongMatch(title, exact, None)
+
+
+@pytest.mark.parametrize("texts", [
+    ["架歌集"],  # 4 字のうち 1 字が抜けた
+    ["", "空", "架歌集"],  # 一番よく読めたもので決める
+])
+def test_missing_letters(texts):
+    songs = musics("まったく別のタイトル", "架空歌集")
+    assert match_partial(texts, songs, lambda title: True) == SongMatch("架空歌集", False, songs[1])
+
+
+def test_missing_letters_and_marks():
+    songs = musics("おどろくパンダのひみつ", "そらとぶ架空のくじら")
+    assert match_partial(["おとろくハンタのひつ"], songs, lambda title: True) == SongMatch(songs[0].title, False, songs[0])
+
+
+def test_songs_with_the_same_title_and_missing_letters():
+    songs = [Music(1, "", "架空歌集"), Music(2, "", "架空歌集", "別の副題")]
+    assert match_partial(["架歌集"], songs, lambda title: True) == SongMatch("架空歌集", False, None)
+
+
+@pytest.mark.parametrize(("text", "titles"), [
+    ("架歌集", ["架空歌集", "架海歌集"]),  # 抜けた字だけが違う
+    ("空歌", ["架空歌"]),  # 2 字しか合わない
+    ("架歌集", ["架空の歌の全集"]),  # 抜けが多い
+    ("架歌集2", ["架空歌集"]),
+    ("架歌集", ["架空歌集2"]),
+    ("カタの歌集", ["ガタの歌集", "カダの歌集"]),  # 濁点を除くと同じ
+    ("！？", ["架空歌集"]),
+    ("", ["架空歌集"]),
+    ("架歌集", []),
+])
+def test_not_decided_from_missing_letters(text, titles):
+    assert match_partial([text], musics(*titles), lambda title: True) is None
+
+
+def test_only_titles_of_the_right_width_are_compared():
+    songs = musics("架空歌集", "架空の歌集")
+    assert match_partial(["架歌集"], songs, lambda title: True) is None
+    assert match_partial(["架歌集"], songs, lambda title: title == "架空歌集") == SongMatch("架空歌集", False, songs[0])
