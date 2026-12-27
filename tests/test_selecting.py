@@ -1,10 +1,13 @@
 """選曲画面の曲名・難易度・★の読み取りと、変わったときだけ知らせる流れ。画像は合成、曲名は架空のもの。"""
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
 from dondafolio.adapters.vision.select import SelectTitleCutter, is_same_letters, read_select
 from dondafolio.application.selecting import SAME_COUNT, SelectedSong, Selection, SelectView
 from dondafolio.application.song_identifying import IdentifiedSong
+from dondafolio.domain.game_best import GameBest
 from dondafolio.domain.records import Music
 from tests.synthetic import (
     course_select_screen,
@@ -198,3 +201,39 @@ def test_an_error_is_logged_and_the_old_song_is_dropped():
     assert "だめ" in screens.logs[0]
     screens.show(view(OTHER, course=1))
     assert screens.told[-1].song is None
+
+
+# ---- 自己ベストの取り込み ----
+
+BEST = GameBest("真打", 900000, 300, 40, 5, 200, 60, 3)
+DECIDED = IdentifiedSong("架空の曲", Music(7, "", "架空の曲"), MASK)
+
+
+def importing(song, imported=True):
+    screens, seen = Screens(song), []
+    screens.selected._import_best = lambda found, course, best: (seen.append((found, course, best)), imported)[1]
+    return screens, seen
+
+
+def test_the_best_is_passed_once_before_telling():
+    screens, seen = importing(DECIDED)
+    screens.show(replace(view(), course=1, best=BEST), SAME_COUNT - 1)
+    assert seen == []
+    screens.show(replace(view(), course=1, best=BEST), 5)
+    assert seen == [(DECIDED, 1, BEST)] and len(screens.told) == 1
+
+
+def test_a_best_that_appears_late_is_told_again_only_when_it_changed():
+    for imported, count in ((True, 2), (False, 1)):
+        screens, seen = importing(DECIDED, imported)
+        screens.show(replace(view(), course=1))
+        screens.show(replace(view(), course=1, best=BEST))
+        assert len(seen) == 1 and len(screens.told) == count
+
+
+@pytest.mark.parametrize("song", [None, IdentifiedSong("架空の曲", None)])
+def test_an_undecided_song_imports_nothing(song):
+    screens, seen = importing(song)
+    screens.selected._complete = lambda image, found: found
+    screens.show(replace(view(), course=1, best=BEST))
+    assert seen == []

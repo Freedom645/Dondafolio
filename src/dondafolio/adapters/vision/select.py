@@ -1,4 +1,4 @@
-"""曲の一覧と難易度の選択から、選んでいる曲の曲名・副題・難易度・★を取り出す。実測は docs/screen-layout.md。"""
+"""曲の一覧と難易度の選択から、選んでいる曲の曲名・副題・難易度・★と、その譜面の自己ベストを取り出す。実測は docs/screen-layout.md。"""
 from dataclasses import dataclass
 
 import cv2
@@ -8,6 +8,7 @@ from dondafolio.application.ports import OcrInput
 from dondafolio.application.selecting import SelectView
 from dondafolio.domain.records import COURSES
 
+from .best_panel import read_best
 from .frame import normalize
 from .layout import (
     COURSE_FRAMES,
@@ -114,7 +115,7 @@ def read_select(image: np.ndarray) -> SelectView | None:
         stars[course] = _count_stars(screen, x, y, pitch)
     course = None if place is None else last if place == len(COURSE_FRAMES) - 1 else place
     subtitle = _subtitle_mask(screen, SELECT_LIST_SUBTITLE if place is None else SELECT_COURSE_SUBTITLE)
-    return SelectView(title.mask, subtitle, course, tuple(stars))
+    return SelectView(title.mask, subtitle, course, tuple(stars), None if place is None else read_best(screen, place))
 
 
 def _subtitle_mask(screen: np.ndarray, box: Box) -> np.ndarray | None:

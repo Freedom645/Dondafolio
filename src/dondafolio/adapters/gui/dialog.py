@@ -71,6 +71,7 @@ class SettingsDialog(Dialog):
         self._form = form
         self._folder = tkinter.StringVar(window, form.folder)
         self._save_images = tkinter.BooleanVar(window, form.save_images)
+        self._import_bests = tkinter.BooleanVar(window, form.import_bests)
         self._title = tkinter.StringVar(window, form.title)
         self._songs = tkinter.StringVar(window, form.songs)
         self._templates = tkinter.StringVar(window, form.templates)
@@ -86,29 +87,31 @@ class SettingsDialog(Dialog):
             ttk.Button(page, text="参照…", command=self._choose_folder))
         ttk.Checkbutton(page, text="リザルト画面の画像を保存する", variable=self._save_images).grid(
             row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        ttk.Checkbutton(page, text="選曲画面に出るゲームの自己ベストを取り込む", variable=self._import_bests).grid(
+            row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         self.stream = ttk.Checkbutton(
             page, text="OBS 用のページを配信する", variable=self._stream, command=self._show_stream)
-        self.stream.grid(row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        self.stream.grid(row=3, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(
             page, text="ほかの PC からも開けるようにする（同じネットワークの誰でもプレイ履歴とログを見られます）",
             variable=self._stream_lan)
-        self.lan.grid(row=3, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.lan.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
             page, text="演奏中に叩いたキーも配信する（キーボードで遊ぶとき）", variable=self._stream_keys, command=self._show_stream)
-        self.keys.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.keys.grid(row=5, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         layout = ttk.Frame(page)
-        layout.grid(row=5, column=1, columnspan=2, sticky="w", padx=(PAD * 12, PAD), pady=PAD)
+        layout.grid(row=6, column=1, columnspan=2, sticky="w", padx=(PAD * 12, PAD), pady=PAD)
         ttk.Label(layout, text="キー（左から カッ・ドン・ドン・カッ）").pack(side="left")
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
         self._show_stream()
         ttk.Checkbutton(page, text="起動時に新しいバージョンを確認する", variable=self._check_updates).grid(
-            row=6, column=1, sticky="w", padx=PAD, pady=PAD)
+            row=7, column=1, sticky="w", padx=PAD, pady=PAD)
         self.check = ttk.Button(page, text="更新を確認", command=actions.check_updates)
-        self.check.grid(row=6, column=2, sticky="ew", padx=PAD, pady=PAD)
+        self.check.grid(row=7, column=2, sticky="ew", padx=PAD, pady=PAD)
 
         developer = ttk.LabelFrame(page, text="開発者向け（通常は変更不要）", padding=PAD)
-        developer.grid(row=7, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
+        developer.grid(row=8, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
         developer.columnconfigure(1, weight=1)
         self.titles = ttk.Combobox(developer, textvariable=self._title)
         self.refresh = ttk.Button(developer, text="更新", command=actions.refresh_titles)
@@ -122,11 +125,11 @@ class SettingsDialog(Dialog):
                 developer, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 
         self.message = ttk.Label(page)
-        self.message.grid(row=8, column=0, columnspan=3, sticky="w", padx=PAD)
+        self.message.grid(row=9, column=0, columnspan=3, sticky="w", padx=PAD)
         self.version = ttk.Label(page, text=f"バージョン {installed_version() or '不明'}")  # 不具合の報告に書いてもらう
-        self.version.grid(row=9, column=0, columnspan=2, sticky="w", padx=PAD)
+        self.version.grid(row=10, column=0, columnspan=2, sticky="w", padx=PAD)
         buttons = ttk.Frame(page)
-        buttons.grid(row=9, column=1, columnspan=2, sticky="e")
+        buttons.grid(row=10, column=1, columnspan=2, sticky="e")
         self.save = ttk.Button(buttons, text="保存", command=lambda: actions.apply_settings(self.form()))
         self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
         for button in (self.save, self.cancel):
@@ -137,6 +140,7 @@ class SettingsDialog(Dialog):
     def form(self) -> Form:
         return replace(
             self._form, folder=self._folder.get(), title=self._title.get(), save_images=self._save_images.get(),
+            import_bests=self._import_bests.get(),
             templates=self._templates.get(), songs=self._songs.get(), check_updates=self._check_updates.get(),
             stream=self._stream.get(), stream_lan=self._stream_lan.get(),
             stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get())

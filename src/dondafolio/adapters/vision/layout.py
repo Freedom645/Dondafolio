@@ -70,6 +70,24 @@ STAR_ROWS = {
     "course": (46.5, 787.2, 17.0),  # COURSE_FRAMES の左端からの距離、y、間隔
     "selected": (42.5, 794.5, 18.0),
 }
+# 難易度の選択の右上に出る自己ベスト。黒い字の右詰めで、桁は等間隔。キーは GameBest の項目名、値は字の上端と下端の y
+BEST_DIGIT_ROWS = {
+    "score": (197, 220),
+    "good": (243, 266),
+    "ok": (286, 309),
+    "bad": (331, 354),
+    "combo": (374, 397),
+    "renda": (417, 440),
+}
+BEST_DIGIT_CENTER = 1469.7  # 右端の桁の、字の中心の x
+BEST_DIGIT_PITCH = 24.6
+BEST_DIGIT_WIDTH = (8, 22)
+BEST_DIGITS_RIGHT = 1488  # 見る領域の右端
+BEST_SCORE_LEFT = 1300  # その左端。スコアの 7 桁が入る
+BEST_OTHERS_LEFT = 1350  # スコア以外の左端。「最大コンボ数」の字を避け、4 桁が入る
+BEST_SCORE_TYPE = (1446, 145, 1487, 185)  # 真打のときだけ「真」の印が出る場所
+# 選んでいる難易度の王冠が出る場所。COURSE_FRAMES の左端からの x と、画面での y
+BEST_CROWN = (95, 434, 152, 485)
 
 # 曲の始まりの前に、曲名と副題を出す画面
 INTRO_HINT = (844, 795, 1075, 826)  # 「ゲームのヒント」の白い部分

@@ -715,6 +715,7 @@ def test_real_window(tmp_path, preferences):
                 window._settings.invoke()  # 取り消した値は残らない
                 seen.append(window._dialog.form())
                 window._dialog._save_images.set(True)
+                window._dialog._import_bests.set(False)
                 dialog = window._dialog
                 for _ in range(2):  # 入れて、公開を選んで、外す
                     dialog.stream.invoke()
@@ -742,7 +743,7 @@ def test_real_window(tmp_path, preferences):
         form, False]
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
     assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
-    assert preferences.load() == replace(form, save_images=True, stream=True, stream_lan=False)
+    assert preferences.load() == replace(form, save_images=True, import_bests=False, stream=True, stream_lan=False)
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")

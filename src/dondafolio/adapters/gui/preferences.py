@@ -31,6 +31,7 @@ class Form:
     stream_lan: bool = False  # 配信するとき、同じネットワークのほかの PC からも開けるようにする
     stream_keys: bool = False  # 配信するとき、演奏中に叩いたキーも送る
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
+    import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
     # ここから下は、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
@@ -64,6 +65,7 @@ class Form:
             templates=Path(self.templates) if self.templates else BUNDLED_FEATURES,
             songs=Path(self.songs) if self.songs else BUNDLED_SONGS,
             save_images=self.save_images,
+            import_bests=self.import_bests,
             ocr_required=False,
             stream_port=STREAM_PORT if self.stream else None,
             stream_lan=self.stream and self.stream_lan,

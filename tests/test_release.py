@@ -43,7 +43,7 @@ def packed(tmp_path):
     """正しい構成の、同梱した `dondafolio` フォルダ。"""
     folder = tmp_path / "dondafolio"
     shutil.copytree(SOURCE / "browser_source", folder / "browser_source")
-    for name in ("data/songs.tsv", "data/features.json", "data/titles.json", "adapters/gui/icon.ico"):
+    for name in ("data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / name).touch()
     return folder

@@ -36,10 +36,10 @@ class Kind:
     margin_min: float  # 二番目に近いものとの差の開きがこれ未満なら読めない
 
 
-_DIGIT = Kind((6, 6), 8, tuple(range(10)), 0.12, 0.03)
+DIGIT = Kind((6, 6), 8, tuple(range(10)), 0.12, 0.03)
 KINDS = {
-    "digit_score": _DIGIT,
-    "digit_small": _DIGIT,
+    "digit_score": DIGIT,
+    "digit_small": DIGIT,
     "crown": Kind((6, 6, 3), 16, CROWNS, 0.12, 0.04),
     "course_text": Kind((3, 12), 16, tuple(course for course in COURSES if course != ONI_URA), 0.06, 0.08),
 }
@@ -59,12 +59,12 @@ def load_features(path: Path) -> Features:
         values = json.loads(path.read_text(encoding="utf-8"))
         if values["format_version"] != FORMAT_VERSION:
             raise ValueError("版が違います")
-        return Features({name: _read_kind(values[name], kind) for name, kind in KINDS.items()})
+        return Features({name: read_kind(values[name], kind) for name, kind in KINDS.items()})
     except (ValueError, KeyError, TypeError) as error:
         raise FeatureFileError(f"認識用データの形式が正しくありません: {path.name}: {error}") from error
 
 
-def _read_kind(values: Mapping[str, list[int]], kind: Kind) -> np.ndarray:
+def read_kind(values: Mapping[str, list[int]], kind: Kind) -> np.ndarray:
     if set(values) != set(map(str, kind.names)):
         raise ValueError("種類が足りないか、多すぎます")
     cells = np.array([values[str(name)] for name in kind.names])
@@ -91,7 +91,7 @@ def make_features(samples: Iterable[tuple[np.ndarray, PlayResult]]) -> str:
             text = "" if getattr(answer, name) is None else str(getattr(answer, name))
             if len(text) == len(masks):
                 for mask, digit in zip(masks, map(int, text), strict=True):
-                    found[f"digit_{DIGIT_SETS[name]}"][digit].append(_digit_cells(mask))
+                    found[f"digit_{DIGIT_SETS[name]}"][digit].append(digit_cells(mask))
         if answer.crown is not None:
             found["crown"][answer.crown].append(_cells(_crown(frame), KINDS["crown"]))
         if answer.course is not None:
@@ -102,10 +102,7 @@ def make_features(samples: Iterable[tuple[np.ndarray, PlayResult]]) -> str:
         raise ValueError(f"画像の無い種類があります: {', '.join(missing)}")
     parts = [f'"format_version": {FORMAT_VERSION}']
     for name, group in found.items():
-        top = KINDS[name].levels - 1
-        rows = [f'  "{number}": {np.rint(np.mean(cells, axis=0) * top).astype(int).ravel().tolist()}'
-                for number, cells in group.items()]
-        parts.append(f'"{name}": {{\n' + ",\n".join(rows) + "\n}")
+        parts.append(f'"{name}": {{\n{average_rows(group, KINDS[name])}\n}}')
     return "{\n" + ",\n".join(parts) + "\n}\n"
 
 
@@ -117,7 +114,7 @@ class FeatureResultReader(FrameReader):
 
     def read_digits(self, name: str, masks: list[np.ndarray]) -> int | None:
         kind = f"digit_{DIGIT_SETS[name]}"
-        digits = [self._nearest(kind, _digit_cells(mask)[np.newaxis]) for mask in masks]
+        digits = [self._nearest(kind, digit_cells(mask)[np.newaxis]) for mask in masks]
         if not digits or None in digits or (len(digits) > 1 and digits[0] == 0):
             return None
         return int("".join(map(str, digits)))
@@ -130,18 +127,28 @@ class FeatureResultReader(FrameReader):
         return course_of(self._nearest("course_text", cells), frame)
 
     def _nearest(self, name: str, cells: np.ndarray) -> int | None:
-        """cells は (位置のずらし方, *升目)。確かに読めたとき以外は None。"""
-        kind = KINDS[name]
-        difference = np.abs(cells[:, np.newaxis] - self._features[name][np.newaxis])
-        differences = difference.reshape(len(cells), len(kind.names), -1).mean(axis=2).min(axis=0)
-        best, second = np.argsort(differences)[:2]
-        if differences[best] > kind.difference_max or differences[second] - differences[best] < kind.margin_min:
-            return None
-        return kind.names[best]
+        return nearest(KINDS[name], self._features[name], cells)
 
 
-def _digit_cells(mask: np.ndarray) -> np.ndarray:
-    return _cells(fit(mask).astype(np.float32) / 255, _DIGIT)
+def nearest(kind: Kind, features: np.ndarray, cells: np.ndarray) -> int | None:
+    """cells は (位置のずらし方, *升目)。確かに読めたとき以外は None。"""
+    difference = np.abs(cells[:, np.newaxis] - features[np.newaxis])
+    differences = difference.reshape(len(cells), len(kind.names), -1).mean(axis=2).min(axis=0)
+    best, second = np.argsort(differences)[:2]
+    if differences[best] > kind.difference_max or differences[second] - differences[best] < kind.margin_min:
+        return None
+    return kind.names[best]
+
+
+def digit_cells(mask: np.ndarray) -> np.ndarray:
+    return _cells(fit(mask).astype(np.float32) / 255, DIGIT)
+
+
+def average_rows(found: Mapping[int, list[np.ndarray]], kind: Kind) -> str:
+    """番号ごとに平均し、ファイルに書く形に丸める。"""
+    return ",\n".join(
+        f'  "{number}": {np.rint(np.mean(cells, axis=0) * (kind.levels - 1)).astype(int).ravel().tolist()}'
+        for number, cells in found.items())
 
 
 def _crown(frame: np.ndarray, margin: int = 0) -> np.ndarray:
