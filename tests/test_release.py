@@ -13,7 +13,7 @@ import pytest
 
 from dondafolio.infra.server import browser_source_root
 from release import smoke
-from release.build import check_data, license_files, needs_license
+from release.build import OWN_DATA, TEXTS, check_data, license_files, needs_license
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "dondafolio"
@@ -60,6 +60,21 @@ def test_an_extra_file_is_found(packed, name):
     (packed / name).touch()
     with pytest.raises(RuntimeError, match=f"足りない \\[\\]、余計 .*'{name}'"):
         check_data(packed, SOURCE)
+
+
+def test_the_data_is_kept_out_of_the_code_license():
+    code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
+    assert code.startswith("MIT License\n") and "データ" not in code
+    assert all(f"| `src/dondafolio/{name}` |" in data for name in OWN_DATA)
+    assert "| `site/images/*.png` |" not in data and "（`site/images/*.png`）は、コードと文書と同じ MIT ライセンスです" in data
+
+
+def test_both_conditions_are_packed_and_reachable():
+    assert {"LICENSE", "DATA-TERMS.md"} <= set(TEXTS.values())
+    guide = (ROOT / TEXTS["README.txt"]).read_text(encoding="utf-8")
+    assert all(name in guide for name in TEXTS if name != "README.txt")
+    readme = (ROOT / "README.md").read_text(encoding="utf-8")
+    assert "](LICENSE)" in readme and "](DATA-TERMS.md)" in readme
 
 
 def test_licenses_are_collected_for_what_is_packed():

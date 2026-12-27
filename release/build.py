@@ -17,6 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 APP = DIST / "Dondafolio"
 ZIP = DIST / "Dondafolio.zip"
+# zip での名前 -> リポジトリでの場所。データの条件の名前に LICENSE を入れると、GitHub が MIT と判定しなくなる
+TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
 USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
 OWN_DATA = {"data/songs.tsv", "data/features.json"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る
@@ -34,8 +36,8 @@ def main(arguments: list[str]) -> int:
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
          "--workpath", str(ROOT / "build"), str(ROOT / "release" / "dondafolio.spec")],
         check=True, cwd=ROOT)
-    shutil.copy(ROOT / "release" / "README.txt", APP / "README.txt")
-    shutil.copy(ROOT / "LICENSE", APP / "LICENSE.txt")
+    for name, source in TEXTS.items():
+        shutil.copy(ROOT / source, APP / name)
     collect_licenses(APP / "licenses")
     check_contents()
     write_manifest()

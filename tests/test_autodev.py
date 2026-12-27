@@ -24,7 +24,8 @@ def test_rejected_paths(path):
 
 
 @pytest.mark.parametrize("path", ["CLAUDE.md", "pyproject.toml", "tests/test_layers.py", "tests/conftest.py",
-                                  "src/CLAUDE.md", "requirements-dev.txt", "scripts/check.py"])
+                                  "src/CLAUDE.md", "requirements-dev.txt", "scripts/check.py", "LICENSE",
+                                  "DATA-TERMS.md"])
 def test_human_paths(path):
     v = check(path)
     assert v.human and not v.reject
@@ -77,7 +78,7 @@ def issue(number, user, *names):
 
 
 def test_choose_order_and_skips():
-    issues = [issue(1, flow.BOT, "autodev", "blocked"), issue(2, flow.BOT, "autodev", "needs-human"),
+    issues = [issue(1, flow.BOT, "autodev", "autodev:blocked"), issue(2, flow.BOT, "autodev", "autodev:needs-human"),
               issue(3, flow.BOT, "autodev"), issue(4, "OWNER", "autodev"), issue(5, "OWNER")]
     assert flow.choose(issues)["number"] == 4
     assert flow.choose(issues[:3])["number"] == 3
@@ -85,7 +86,7 @@ def test_choose_order_and_skips():
 
 
 def test_choose_only_the_requested_issue():
-    issues = [issue(3, "OWNER", "autodev"), issue(4, flow.BOT, "autodev"), issue(5, "OWNER", "autodev", "blocked")]
+    issues = [issue(3, "OWNER", "autodev"), issue(4, flow.BOT, "autodev"), issue(5, "OWNER", "autodev", "autodev:blocked")]
     assert flow.choose(issues, 4)["number"] == 4
     assert flow.choose(issues, 5) is None
     assert flow.choose(issues, 9) is None
@@ -194,7 +195,7 @@ def test_gate_limits_only_scheduled_runs(gate, args, ok):
 
 
 def test_later_issues_of_a_stopped_plan_wait():
-    issues = [issue(1, flow.BOT, "autodev", "needs-human"), issue(2, flow.BOT, "autodev"),
+    issues = [issue(1, flow.BOT, "autodev", "autodev:needs-human"), issue(2, flow.BOT, "autodev"),
               issue(3, flow.BOT, "autodev")]
     for i, plan in zip(issues, (10, 10, 11), strict=True):
         i["body"] = f"b\n\n<!-- plan:{plan} -->"
@@ -204,7 +205,7 @@ def test_later_issues_of_a_stopped_plan_wait():
 
 def test_situation_changes_when_a_stopped_issue_is_resolved(monkeypatch):
     monkeypatch.setattr(flow, "run", lambda *a: "abc\n")
-    stopped, ready = issue(1, flow.BOT, "autodev", "blocked"), issue(1, flow.BOT, "autodev")
+    stopped, ready = issue(1, flow.BOT, "autodev", "autodev:blocked"), issue(1, flow.BOT, "autodev")
     assert flow.situation([stopped]) == flow.situation([stopped])
     assert flow.situation([stopped]) != flow.situation([ready])
 
@@ -285,7 +286,7 @@ def test_refused_merge_is_retried_then_handed_over(repo, monkeypatch, refusals, 
     monkeypatch.setattr(flow.time, "sleep", lambda s: None)
     flow.publish()
     assert ("pulls/99/merge" in hub.paths()) == merged
-    assert (("issues/7/labels", {"labels": ["needs-human"]}) in hub.writes) != merged
+    assert (("issues/7/labels", {"labels": ["autodev:needs-human"]}) in hub.writes) != merged
 
 
 @pytest.mark.parametrize("args", [{"path": "pyproject.toml"}, {"human": True}])
@@ -293,7 +294,7 @@ def test_publish_asks_human_without_merging(repo, args):
     hub = repo(**args)
     flow.publish()
     assert "pulls" in hub.paths() and "pulls/99/merge" not in hub.paths()
-    assert ("issues/7/labels", {"labels": ["needs-human"]}) in hub.writes
+    assert ("issues/7/labels", {"labels": ["autodev:needs-human"]}) in hub.writes
 
 
 @pytest.mark.parametrize("args", [{"approve": False}, {"path": "autodev/x.py"}, {"status": "failed"}])
@@ -314,7 +315,7 @@ def test_third_failure_blocks_the_issue(repo):
     old = {"user": {"login": flow.BOT}, "body": flow.FAILED_MARK}
     hub = repo(approve=False, comments=[old, old])
     flow.publish()
-    assert ("issues/7/labels", {"labels": ["blocked"]}) in hub.writes
+    assert ("issues/7/labels", {"labels": ["autodev:blocked"]}) in hub.writes
 
 
 def test_a_pull_request_opened_meanwhile_is_not_duplicated(repo):

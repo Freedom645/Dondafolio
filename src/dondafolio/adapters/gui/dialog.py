@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from tkinter import filedialog, ttk
 
+from ..program import installed_version
 from .preferences import Form
 from .presenter import Actions
 
@@ -122,8 +123,10 @@ class SettingsDialog(Dialog):
 
         self.message = ttk.Label(page)
         self.message.grid(row=8, column=0, columnspan=3, sticky="w", padx=PAD)
+        self.version = ttk.Label(page, text=f"バージョン {installed_version() or '不明'}")  # 不具合の報告に書いてもらう
+        self.version.grid(row=9, column=0, columnspan=2, sticky="w", padx=PAD)
         buttons = ttk.Frame(page)
-        buttons.grid(row=9, column=0, columnspan=3, sticky="e")
+        buttons.grid(row=9, column=1, columnspan=2, sticky="e")
         self.save = ttk.Button(buttons, text="保存", command=lambda: actions.apply_settings(self.form()))
         self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
         for button in (self.save, self.cancel):

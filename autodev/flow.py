@@ -16,7 +16,7 @@ from pathlib import Path
 from autodev import guard
 
 WORK = Path(".autodev")
-READY, HUMAN, BLOCKED, IDLE = "autodev", "needs-human", "blocked", "goals-done"
+READY, HUMAN, BLOCKED, IDLE = "autodev", "autodev:needs-human", "autodev:blocked", "autodev:goals-done"
 BOT = "github-actions[bot]"
 MAX_ATTEMPTS = 3
 FAILED_MARK = "<!-- autodev:failed -->"
