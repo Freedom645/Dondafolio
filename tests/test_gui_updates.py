@@ -271,7 +271,8 @@ def test_real_update_dialog():
         window.show_update_progress("まだ開いていない")
         window.show_update(NEW, FakeUpdates.current, True)
         dialog = window._update
-        assert dialog.main.cget("text") == "更新"
+        assert [button.cget("text") for button in (dialog.later, dialog.skip, dialog.main)] == ["キャンセル", "スキップ", "更新"]
+        assert len({button.cget("style") for button in (dialog.later, dialog.skip, dialog.main)}) == 3  # 色で見分ける
         dialog.main.invoke()
         window.show_update_progress("途中")
         assert dialog.message.cget("text") == "途中"
@@ -359,6 +360,6 @@ def test_real_dialogs(tmp_path):
     assert main(["gui"], desktop, open_window=open_window, open_preferences=lambda: preferences, fetch_releases=fetch) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける
     assert failures == []
-    assert seen == [0, (True, ["- 変更 1", "- 変更 2"]), False, True, True]
+    assert seen == [0, (True, ["• 変更 1", "• 変更 2"]), False, True, True]
     assert desktop.releases == ["99.0.0"] and len(asked) == 2
     assert preferences.load() == replace(preferences.default, **AGREED, skipped_version="99.0.0")

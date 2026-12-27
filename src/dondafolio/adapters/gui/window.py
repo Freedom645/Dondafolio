@@ -12,6 +12,7 @@ from .naming_dialog import NamingDialog
 from .preferences import Form
 from .presenter import Actions, Controls, NamingView
 from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
+from .table import Column, Table
 from .update_dialog import UpdateDialog, UpdateQuestion
 
 TITLE = "Dondafolio"
@@ -32,16 +33,13 @@ class RecordTable:
         self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
         self.reload = ttk.Button(page, text="更新")
         self.reload.grid(row=0, column=2, columnspan=2, padx=PAD, pady=PAD)
-        self.rows = ttk.Treeview(page, columns=columns, show="headings", selectmode="browse")
-        for column in columns:
-            anchor = "w" if column in TEXT_WIDTHS else "e"
-            width = TEXT_WIDTHS.get(column) or max(70, len(column) * 13 + 20)
-            self.rows.heading(column, text=column, anchor=anchor)
-            self.rows.column(column, width=width, anchor=anchor, stretch=False)  # 縮めずに、横へ動かせるようにする
-        down = ttk.Scrollbar(page, command=self.rows.yview)
-        across = ttk.Scrollbar(page, orient="horizontal", command=self.rows.xview)
-        self.rows.configure(yscrollcommand=down.set, xscrollcommand=across.set)
-        self.rows.grid(row=1, column=0, columnspan=3, sticky="nsew")
+        self.table = Table(page, [
+            Column(name, TEXT_WIDTHS.get(name) or max(70, len(name) * 13 + 20), name in TEXT_WIDTHS) for name in columns])
+        down = ttk.Scrollbar(page, command=self.table.yview)
+        across = ttk.Scrollbar(page, orient="horizontal", command=self.table.xview)
+        self.table.report_yview(down.set)
+        self.table.configure(xscrollcommand=across.set)
+        self.table.grid(row=1, column=0, columnspan=3, sticky="nsew")
         down.grid(row=1, column=3, sticky="ns")
         across.grid(row=2, column=0, columnspan=3, sticky="ew")
 
@@ -51,17 +49,8 @@ class RecordTable:
         button.grid(row=0, column=1, padx=PAD, pady=PAD)
         return button
 
-    def selected(self) -> int | None:
-        """選んでいる行の、上からの位置。"""
-        chosen = self.rows.selection()
-        return self.rows.index(chosen[0]) if chosen else None
-
     def show(self, rows: Sequence[Row], note: str) -> None:
-        top = self.rows.yview()[0]  # 読んでいる途中で新しくなっても、先頭へ戻さない
-        self.rows.delete(*self.rows.get_children())
-        for row in rows:
-            self.rows.insert("", "end", values=row)
-        self.rows.yview_moveto(top)
+        self.table.show(rows)
         self.note.configure(text=note)
 
 
@@ -142,7 +131,7 @@ class TkWindow:
         for table in (self._bests, self._plays):
             table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
-        self._plays.rows.bind("<<TreeviewSelect>>", lambda event: actions.select_play(self._plays.selected()))
+        self._plays.table.on_select = actions.select_play
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
 
     def _open_dialog(self) -> SettingsDialog | None:
