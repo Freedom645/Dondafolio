@@ -89,8 +89,8 @@
 2. `main` に、同じ版のタグを付けて push する
 
    ```
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.1.1
+   git push origin v0.1.1
    ```
 
 3. Actions の `release` が、全テスト、zip の作成、展開して動くかの確認をし、Releases に**下書き**を置く
