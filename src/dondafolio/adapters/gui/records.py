@@ -20,7 +20,7 @@ _CHART = (("難易度", "course_name"), ("★", "star"), ("スコアの種類", 
 _SCORE = (("スコア", "score"), ("王冠", "crown_name"), *_JUDGE)
 _BEST = (("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE, ("記録回数", "play_count"))
 _PLAY = (
-    ("日時", "played_at"), ("曲名", "title"), *_CHART, *_SCORE,
+    ("日時", "played_at"), ("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE,
     ("自己ベスト更新", "new_best"), ("王冠更新", "new_crown"), ("サポート", "support"), ("オート", "auto"),
 )
 _FLAGS = {"new_best", "new_crown", "support", "auto"}  # SQLite では 1 / 0 / NULL

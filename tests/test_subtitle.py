@@ -113,12 +113,14 @@ def play(subtitle, start=True):
 
 @pytest.mark.parametrize(("drawn", "read", "subtitle", "star"), [
     ("Kakuu band", ARTIST.subtitle, ARTIST.subtitle, 7), ("", "", None, 6)])
-def test_the_best_belongs_to_the_song_that_was_played(out, twins, templates, drawn, read, subtitle, star):  # noqa: F811
+def test_the_best_belongs_to_the_song_that_was_played(out, twins, templates, capsys, drawn, read, subtitle, star):  # noqa: F811
     run = SongRecording(out, play(drawn), twins, Reads(DRUM, read), "--templates", templates).run()
     written = run.written()
     assert (written["music"]["title"], written["music"]["subtitle"], written["music"]["star"]) == (DRUM, subtitle, star)
     assert written["new_best"] is True
     assert run.query("SELECT m.subtitle FROM best JOIN music m USING (uid)") == [(subtitle or "",)]
+    [line] = [line for line in capsys.readouterr().out.splitlines() if "スコア " in line]
+    assert (f"  曲名 {DRUM}  副題 {subtitle}  " in line) if subtitle else ("副題" not in line)
     playing = json.loads((out / "playing.json").read_text(encoding="utf-8"))
     assert playing["music"]["subtitle"] == subtitle
 
@@ -141,3 +143,20 @@ def test_a_title_read_only_from_the_result_still_uses_the_subtitle(out, twins, t
 
     run = SongRecording(out, play("Kakuu band"), twins, Late(), "--templates", templates).run()
     assert run.written()["music"]["subtitle"] == ARTIST.subtitle
+
+
+def test_an_unreadable_result_is_not_called_unknown_when_the_intro_was_read(out, twins, templates, capsys):  # noqa: F811
+    """記録には曲名が入るので、認識に失敗したようには見せない。調べるときのために、ログのファイルには残す。"""
+    class Intro(Reads):
+        def read(self, image):
+            return super().read(image) if self.count < 8 else "■"
+
+    images = [*play("Kakuu band")[:-6], *[result_screen(FULL, balloon="normal", title="OTHER")] * 4, song_list_screen()]
+    run = SongRecording(out, images, twins, Intro(DRUM, ARTIST.subtitle), "--templates", templates).run()
+    assert run.written()["music"]["subtitle"] == ARTIST.subtitle
+    err = capsys.readouterr().err
+    assert "楽曲名不明" not in err and "teach-title" not in err
+    assert f"プレイ開始画面の楽曲名を使用: {DRUM}" in err
+    [log] = (out / "logs").iterdir()
+    text = log.read_text(encoding="utf-8")
+    assert "この画面からは曲名を読めず: 楽曲リストから特定失敗" in text and "楽曲名不明" not in text

@@ -524,9 +524,11 @@ class Store:
         return [_music(r) for r in ms], {(r["uid"], r["course"]): _best(r) for r in bs}
 
     def plays(self, limit=500):
+        """履歴を新しい順に。どの曲か決まっていれば、副題も付ける。"""
         with self.lock:
             rows = self.db.execute(
-                "SELECT * FROM play ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+                "SELECT p.*, m.subtitle FROM play p LEFT JOIN music m ON m.uid = p.uid"
+                " ORDER BY p.id DESC LIMIT ?", (limit,)).fetchall()
         out = []
         for r in rows:
             d = dict(r)
