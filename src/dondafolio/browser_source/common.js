@@ -167,6 +167,27 @@
     return (name ? name + " " : "") + "★" + music.star;
   }
 
+  // 幅の狭い一覧で使う、難易度の短い名前。★が分かれば続ける。例: "おに★8"
+  const COURSE_SHORT = ["かんたん", "ふつう", "むず", "おに", "裏"];
+
+  function shortCourse(music) {
+    const name = music && COURSE_SHORT[music.course];
+    if (!name) return "—";
+    return name + (music.star ? "★" + music.star : "");
+  }
+
+  // 全角で max 文字ぶんを超える曲名を「…」で切る。半角は 0.5 文字と数える。
+  function shortTitle(title, max) {
+    let width = 0;
+    let cut = "";
+    for (const c of title || "") {
+      width += /[ -~｡-ﾟ]/.test(c) ? 0.5 : 1;
+      if (width > max) return cut.trimEnd() + "…";
+      cut += c;
+    }
+    return cut || "—";
+  }
+
   // 難易度のセル（色付き）。
   function courseCell(td, music) {
     td.textContent = courseLabel(music);
@@ -235,6 +256,28 @@
     }
     if (e && e.new_best) badge("df-new", "NEW", "自己ベスト更新");
     if (e && e.new_crown) badge("df-new df-new-crown", "王冠", "王冠更新");
+  }
+
+  // 幅 400 ほどに収める一覧の 1 行。王冠とスコアを先に、大きく出す。
+  // 列は 王冠・スコア・更新・難易度・曲名 の 5 つ。
+  const PLAY_COLUMNS = 5;
+  const TITLE_LETTERS = 12;
+
+  function playRow(e, name) {
+    const m = e.music;
+    const tr = document.createElement("tr");
+    tr.setAttribute("data-df", name);
+    tr.dataset.dfNewBest = e.new_best ? "true" : "false";
+    tr.dataset.dfNewCrown = e.new_crown ? "true" : "false";
+    crownCell(cell(tr, "crown"), e.crown);
+    cell(tr, "score", "df-num").textContent = num(e.score);
+    updateCell(cell(tr, "update"), e);
+    const course = cell(tr, "course", m ? courseClass(m.course) : "");
+    course.textContent = shortCourse(m);
+    const title = cell(tr, "title");
+    title.textContent = shortTitle(m && m.title, TITLE_LETTERS);
+    title.title = (m && m.title) || "";
+    return tr;
   }
 
   // 伸びた点数。自己ベスト更新で、前の記録が分かるときだけ出す。
@@ -373,6 +416,10 @@
     courseClass: courseClass,
     courseLabel: courseLabel,
     courseCell: courseCell,
+    shortCourse: shortCourse,
+    shortTitle: shortTitle,
+    PLAY_COLUMNS: PLAY_COLUMNS,
+    playRow: playRow,
     CROWN_CLASS: CROWN_CLASS,
     CROWN_NAMES: CROWN_NAMES,
     crownClass: crownClass,

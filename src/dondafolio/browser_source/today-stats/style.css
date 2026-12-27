@@ -1,6 +1,7 @@
 /* /today-stats/ — 1 日の統計 */
 .df-stats {
-  width: 460px;
+  margin: 8px;
+  max-width: 384px;
 }
 
 .df-stats-head {

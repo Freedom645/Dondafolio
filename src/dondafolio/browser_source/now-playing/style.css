@@ -1,7 +1,7 @@
 /* /now-playing/ — 現在のプレイ楽曲 */
 .df-now-playing {
-  margin: 12px;
-  width: 420px;
+  margin: 8px;
+  max-width: 384px;
 }
 
 .df-title {

@@ -14,7 +14,7 @@
 
   const tbody = document.querySelector('[data-df="today-list"]');
   const tiles = document.querySelector('[data-df="tiles"]');
-  const COLUMNS = 7;
+  const COLUMNS = Dondafolio.PLAY_COLUMNS;
 
   const filter = Dondafolio.query("filter", "all");
   const rows = Dondafolio.intQuery("rows", 30);
@@ -51,20 +51,7 @@
     }
     tbody.textContent = "";
     entries.forEach(function (e) {
-      const m = e.music;
-      const tr = document.createElement("tr");
-      tr.setAttribute("data-df", "today-row");
-      tr.dataset.dfNewBest = e.new_best ? "true" : "false";
-      tr.dataset.dfNewCrown = e.new_crown ? "true" : "false";
-      Dondafolio.cell(tr, "time").textContent = Dondafolio.clockTime(e.time_iso || e.time);
-      Dondafolio.cell(tr, "title").textContent = m ? (m.title || "—") : "—";
-      Dondafolio.courseCell(Dondafolio.cell(tr, "course"), m);
-      // スコア列の NEW は更新列と重なるので、ここでは数字だけ出す
-      Dondafolio.cell(tr, "score", "df-num").textContent = Dondafolio.num(e.score);
-      Dondafolio.cell(tr, "gain", "df-num df-gain").textContent = Dondafolio.gainText(e);
-      Dondafolio.crownCell(Dondafolio.cell(tr, "crown"), e.crown);
-      Dondafolio.updateCell(Dondafolio.cell(tr, "update"), e);
-      tbody.appendChild(tr);
+      tbody.appendChild(Dondafolio.playRow(e, "today-row"));
     });
   }
 
