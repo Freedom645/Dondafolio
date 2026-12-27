@@ -158,7 +158,7 @@ python -m dondafolio check-images local/check local/check/plays.tsv --templates
 **ゲームの画像も、切り抜きも入っていない。** 数字・王冠・難易度の文字の種類ごとに 1 つ、多くの画像の濃さを平均し、
 次の粗さに丸めた数値だけが入っている（全部で 28 種類、約 5 KB）。
 元の画像や、字の細かい輪郭と書体には戻せない。数字は、升目に並べると、何の数字か分かる程度の粗い形が見える。
-MIT ライセンスの対象外。条件と確認の結果は [`LICENSE-DATA.md`](../LICENSE-DATA.md)。
+MIT ライセンスの対象外。条件と確認の結果は [`DATA-TERMS.md`](../DATA-TERMS.md)。
 
 | 項目 | 升目 | 段数 |
 |---|---|---|

@@ -17,8 +17,8 @@ ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 APP = DIST / "Dondafolio"
 ZIP = DIST / "Dondafolio.zip"
-# zip での名前 -> リポジトリでの場所
-TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "LICENSE-DATA.txt": "LICENSE-DATA.md"}
+# zip での名前 -> リポジトリでの場所。データの条件の名前に LICENSE を入れると、GitHub が MIT と判定しなくなる
+TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
 USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
 OWN_DATA = {"data/songs.tsv", "data/features.json"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る

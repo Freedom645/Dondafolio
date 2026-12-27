@@ -63,17 +63,17 @@ def test_an_extra_file_is_found(packed, name):
 
 
 def test_the_data_is_kept_out_of_the_code_license():
-    code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "LICENSE-DATA.md"))
+    code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
     assert code.startswith("MIT License\n") and "データ" not in code
     assert all(f"| `src/dondafolio/{name}` |" in data for name in OWN_DATA) and "| `site/images/*.png` |" in data
 
 
 def test_both_conditions_are_packed_and_reachable():
-    assert {"LICENSE", "LICENSE-DATA.md"} <= set(TEXTS.values())
+    assert {"LICENSE", "DATA-TERMS.md"} <= set(TEXTS.values())
     guide = (ROOT / TEXTS["README.txt"]).read_text(encoding="utf-8")
     assert all(name in guide for name in TEXTS if name != "README.txt")
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
-    assert "](LICENSE)" in readme and "](LICENSE-DATA.md)" in readme
+    assert "](LICENSE)" in readme and "](DATA-TERMS.md)" in readme
 
 
 def test_licenses_are_collected_for_what_is_packed():

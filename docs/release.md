@@ -24,7 +24,7 @@
 | `settings.json` | 設定。保存したときに作る |
 | `_internal/` | アプリの部品。[配信](stream.md)に要る `websockets`・`segno` と、OBS 用のページ（`dondafolio/browser_source/`）も入る |
 | `README.txt` | 始め方 |
-| `LICENSE.txt`・`LICENSE-DATA.txt`・`licenses/` | コードと文書のライセンス、データの利用条件、同梱している部品のライセンス |
+| `LICENSE.txt`・`DATA-TERMS.txt`・`licenses/` | コードと文書のライセンス、データの利用条件、同梱している部品のライセンス |
 
 - フォルダごと移しても、記録と設定が付いてくる
 - Python から動かすときの置き場所は変えない（[`gui.md`](gui.md#設定)）
@@ -36,7 +36,7 @@
 無料で使える。
 
 - コードと文書は MIT ライセンス。全文は [`LICENSE`](../LICENSE)
-- 楽曲リスト、認識用データ、アプリの画面の画像は、MIT ライセンスの対象外。条件と確認の結果は [`LICENSE-DATA.md`](../LICENSE-DATA.md)
+- 楽曲リスト、認識用データ、アプリの画面の画像は、MIT ライセンスの対象外。条件と確認の結果は [`DATA-TERMS.md`](../DATA-TERMS.md)
 - 同梱している部品には、それぞれのライセンスが適用される
 
 ### 更新
