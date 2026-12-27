@@ -82,6 +82,13 @@ def test_missing_letters_and_marks():
     assert match_partial(["おとろくハンタのひつ"], songs, lambda title: True) == SongMatch(songs[0].title, False, songs[0])
 
 
+@pytest.mark.parametrize(("text", "title"), [
+    ("効レの効プセル", "カレのカプセル"), ("架空のりズム", "架空のリズム"), ("架空のノ一ト", "架空のノート")])
+def test_letters_that_ocr_always_misreads(text, title):
+    songs = musics("まったく別のタイトル", title)
+    assert match_partial([text], songs, lambda title: True) == SongMatch(title, False, songs[1])
+
+
 def test_songs_with_the_same_title_and_missing_letters():
     songs = [Music(1, "", "架空歌集"), Music(2, "", "架空歌集", "別の副題")]
     assert match_partial(["架歌集"], songs, lambda title: True) == SongMatch("架空歌集", False, None)

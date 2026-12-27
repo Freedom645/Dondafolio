@@ -107,13 +107,13 @@ def match_partial(texts: Iterable[str], musics: Iterable[Music], fits: Callable[
 
     texts は、同じ曲名を読んだもの。fits は、その曲名が画面の曲名の幅に合うか。
     """
-    reads = [read for read in map(_rough, texts) if read]
+    reads = [read for read in map(_misread, texts) if read]
     by_title: dict[str, list[Music]] = {}
     for music in musics:
         by_title.setdefault(music.title, []).append(music)
     ranked = sorted(
         (max((_overlap(read, form), read) for read in reads) + (form, title)
-         for title in by_title if reads and (form := _rough(title)) and fits(title)), reverse=True)
+         for title in by_title if reads and (form := _misread(title)) and fits(title)), reverse=True)
     if not ranked:
         return None
     (similarity, common), read, form, title = ranked[0]
@@ -193,10 +193,18 @@ def _rough(text: str) -> str:
     return "".join(char for char in letters if char.isalnum())
 
 
+def _misread(text: str) -> str:
+    """OCR がゲームの字を決まって読み違える字も、同じとみなした形。"""
+    return _rough(text).translate(_MISREADS)
+
+
 def _loose(text: str) -> str:
     return _rough(text).translate(_HIRAGANA)
 
 
+# 「カ」「ガ」を「効」、「リ」を「り」、「ー」を「一」と読む。実画像 470 枚で、OCR で決まる画像が 382 から 397 に増え、誤りは 0。
+# ひらがなとカタカナをすべて同じとみなすと、ほかの曲名との差が縮まり、かえって減った
+_MISREADS = str.maketrans("効り一", "カリー")
 _HIRAGANA = {code: code - 0x60 for code in range(ord("ァ"), ord("ヶ") + 1)}
 _SMALL_KANA = str.maketrans("ぁぃぅぇぉっゃゅょァィゥェォッャュョ", "あいうえおつやゆよアイウエオツヤユヨ")
 
