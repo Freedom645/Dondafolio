@@ -335,6 +335,10 @@ def test_settings_that_cannot_be_saved_are_used_until_the_end(tmp_path):
      WatchSettings(Path("live"), f" {TITLE}", True, Path("a.npz"), Path("a.tsv"), False, False)),
     (Form("live", stream=True), WatchSettings(
         Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False, stream_port=STREAM_PORT)),
+    (Form("live", stream=True, stream_lan=True), WatchSettings(
+        Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False, STREAM_PORT, True)),
+    (Form("live", stream_lan=True), WatchSettings(
+        Path("live"), GAME_TITLE, True, BUNDLED_FEATURES, BUNDLED_SONGS, True, False)),
 ])
 def test_values_become_settings(form, settings):
     monitor = FakeMonitor()
@@ -701,7 +705,14 @@ def test_real_window(tmp_path, preferences):
                 window._settings.invoke()  # 取り消した値は残らない
                 seen.append(window._dialog.form())
                 window._dialog._save_images.set(True)
-                window._dialog._stream.set(True)
+                dialog = window._dialog
+                for _ in range(2):  # 入れて、公開を選んで、外す
+                    dialog.stream.invoke()
+                    streams.append((dialog.lan.instate(["!disabled"]), dialog.form().stream_lan))
+                    dialog._stream_lan.set(True)
+                dialog.stream.invoke()
+                streams.append((dialog.lan.instate(["!disabled"]), dialog.form().stream_lan))
+                dialog.lan.invoke()
                 window._dialog.save.invoke()
                 seen.append(window._dialog.is_open())
             finally:  # tkinter は呼び出しの中の例外を外へ出さないので、必ず閉じ、値は外で確かめる
@@ -720,5 +731,5 @@ def test_real_window(tmp_path, preferences):
         True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
         form, False]
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
-    assert streams == [False, (True, False), (True, True)]
-    assert preferences.load() == replace(form, save_images=True, stream=True)
+    assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
+    assert preferences.load() == replace(form, save_images=True, stream=True, stream_lan=False)

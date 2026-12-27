@@ -30,23 +30,25 @@ class Server(Protocol):
         ...
 
 
-# ポート、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ。関数はサーバのスレッドから呼ばれる
+# ポート、ほかの PC からも開けるようにするか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ。関数はサーバのスレッドから呼ばれる
 OpenServer = Callable[
-    [int, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object]], Server]
+    [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object]], Server]
 
 
 def open_stream_server(
     port: int,
+    lan: bool,
     on_message: Callable[[str], list[dict]],
     snapshot: Callable[[], list[dict]],
     log: Callable[[str], object],
 ) -> Server:
-    """この PC の中だけで待ち受ける本物のサーバ。まだ始めない。infra は使うときに読み込む。"""
+    """本物のサーバ。まだ始めない。lan でなければ、この PC の中だけで待ち受ける。infra は使うときに読み込む。"""
+    from ..infra.netinfo import ANY_HOSTS
     from ..infra.server import DEFAULT_HOST, StreamServer, websockets_available
 
     if not websockets_available():
         raise OSError('websockets がありません。pip install -e ".[stream]" で入れてください')
-    return StreamServer(DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log)
+    return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log)
 
 
 class LiveStream:
@@ -56,10 +58,11 @@ class LiveStream:
     """
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
-                 open_server: OpenServer = open_stream_server) -> None:
+                 open_server: OpenServer = open_stream_server, *, lan: bool = False) -> None:
         """database は、すでにある SQLite。clock はローカル時刻で、サーバのスレッドからも呼ばれる。"""
         self._database = database
         self._port = port
+        self._lan = lan
         self._clock = clock
         self._log = log
         self._open_server = open_server
@@ -76,6 +79,7 @@ class LiveStream:
             handler = RequestHandler(self._store, self._clock)
             self._server = self._open_server(
                 self._port,
+                self._lan,
                 lambda text: protocol.answer(text, handler, self._waiting.put),
                 events.snapshot,
                 self._waiting.put,
