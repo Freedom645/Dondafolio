@@ -53,6 +53,13 @@ def main() -> None:
     root = window._root
     root.geometry("860x360+80+80")
     root.attributes("-topmost", True)
+    failures = []
+
+    def fail(kind, error, trace) -> None:  # 既定では、画面を開いたまま止まり続ける
+        failures.append(error)
+        root.destroy()
+
+    root.report_callback_exception = fail
     monitor = ShownMonitor()
     presenter = Presenter(window, monitor, SimpleNamespace(), lambda: datetime(2026, 1, 2, 20, 12, 5), SimpleNamespace(),
                           UpdateChecker(bytes, None), UpdateInstaller(None, print))
@@ -86,7 +93,7 @@ def main() -> None:
         for best in BESTS:
             row = {"スコアの種類": "真打", **dict(zip(NAMES, best, strict=True))}
             rows.append(tuple(str(row.get(column, "")) for column in BEST_COLUMNS))
-        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "")
+        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "", "")
         tabs().select(1)
         grab(root, "bests.png")
         presenter.stop()
@@ -100,6 +107,8 @@ def main() -> None:
 
     root.after(800, shoot_log)
     root.mainloop()
+    if failures:
+        raise failures[0]
 
 
 if __name__ == "__main__":

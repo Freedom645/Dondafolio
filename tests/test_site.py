@@ -38,6 +38,13 @@ def test_images_are_described():
     assert images and all(re.search(r'alt="[^"]+"', image) for image in images)
 
 
+def test_the_page_knows_the_size_of_every_image():
+    """撮り直して大きさが変わると、縦横の比がずれて表示される。"""
+    for name, width, height in re.findall(r'<img src="images/([^"]+)" width="(\d+)" height="(\d+)"', PAGE):
+        header = (SITE / "images" / name).read_bytes()[16:24]
+        assert (int.from_bytes(header[:4], "big"), int.from_bytes(header[4:], "big")) == (int(width), int(height)), name
+
+
 def test_images_have_no_metadata():
     """撮った人や PC の情報を残さない。"""
     for name in SCREENSHOTS:
