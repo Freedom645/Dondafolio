@@ -24,6 +24,11 @@ MIN_PARTIAL_SIMILARITY = Fraction(7, 10)
 MIN_PARTIAL_LEAD = Fraction(3, 10)
 MIN_COMMON_LETTERS = 3
 
+# 同じ曲名の曲を、副題の読みで見分けるための条件。録画 9 本の副題 7 種類では、正しい副題の近さは 0.72 以上で、
+# リストのほかの副題との差は、「学園アイドルマスター」と「アイドルマスター」を除いて 0.26 以上だった
+MIN_SUBTITLE_SIMILARITY = Fraction(6, 10)
+MIN_SUBTITLE_LEAD = Fraction(3, 10)
+
 
 @dataclass(frozen=True)
 class SongMatch:
@@ -100,6 +105,22 @@ def match_partial(texts: Iterable[str], musics: Iterable[Music], fits: Callable[
         return None
     found = by_title[title]
     return SongMatch(title, False, found[0] if len(found) == 1 else None)
+
+
+def match_subtitle(texts: Iterable[str], musics: Iterable[Music]) -> Music | None:
+    """同じ曲名の曲 musics のうち、副題の読み texts に当てはまるもの。確かでなければ None。
+
+    texts は、同じ副題を読んだもの。副題の無い曲には決めない。
+    """
+    reads = [read for read in map(_rough, texts) if read]
+    ranked = sorted(
+        ((max((_overlap(read, _rough(music.subtitle))[0] for read in reads), default=Fraction(0)), index, music)
+         for index, music in enumerate(musics) if _rough(music.subtitle)), key=lambda item: item[:2], reverse=True)
+    if not ranked or ranked[0][0] < MIN_SUBTITLE_SIMILARITY:
+        return None
+    if len(ranked) > 1 and ranked[0][0] - ranked[1][0] < MIN_SUBTITLE_LEAD:
+        return None
+    return ranked[0][2]
 
 
 def match_names(

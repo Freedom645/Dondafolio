@@ -1,5 +1,6 @@
 """曲の始まりの前に出る画面から、これから遊ぶ曲を決めておく。"""
 from collections.abc import Callable
+from dataclasses import replace
 
 import numpy as np
 
@@ -19,12 +20,15 @@ class StartingSong:
         identify_result: Callable[[np.ndarray], IdentifiedSong | None],
         learn_intro: Callable[[np.ndarray, IdentifiedSong], object],
         log: Callable[[str], object],
+        complete: Callable[[np.ndarray, IdentifiedSong], IdentifiedSong] = lambda image, song: song,
     ) -> None:
+        """complete は、曲名だけが決まった曲を、プレイ開始画面の画像で見分ける。"""
         self._is_intro = is_intro
         self._identify_intro = identify_intro
         self._identify_result = identify_result
         self._learn_intro = learn_intro
         self._log = log
+        self._complete = complete
         self._seen = 0  # プレイ開始画面を続けて見た枚数
         self._next: IdentifiedSong | None = None
         self._playing: IdentifiedSong | None = None
@@ -38,9 +42,10 @@ class StartingSong:
             self._seen, self._next, self._unread = 0, None, None
             return
         self._seen += 1
-        if self._next is None and self._seen in ATTEMPTS:
+        if (self._next is None or self._next.music is None) and self._seen in ATTEMPTS:
             try:
-                self._next = self._identify_intro(image)
+                song = self._next or self._identify_intro(image)
+                self._next = song and self._complete(image, song)
             except Exception as error:  # 何が起きても、記録と監視は続ける
                 self._log(f"楽曲名の判定でエラー: {type(error).__name__}: {error}")
             else:
@@ -57,6 +62,8 @@ class StartingSong:
         result, playing = self._identify_result(image), self._playing
         if result is not None and self._playing_unread is not None:
             self._learn_intro(self._playing_unread, result)
+            if result.music is None:
+                result = self._complete(self._playing_unread, result)
             self._playing_unread = None
         if result is None or playing is None:
             if playing is not None:
@@ -65,4 +72,4 @@ class StartingSong:
         if result.title != playing.title:
             self._log(f"楽曲名不明: プレイ開始画面「{playing.title}」とリザルト「{result.title}」が不一致")
             return None
-        return result
+        return result if result.music else replace(result, music=playing.music)

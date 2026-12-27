@@ -14,7 +14,7 @@ import numpy as np
 from ..application.play_start import StartingSong
 from ..application.ports import TextReader, WindowFinder
 from ..application.recording import PlayRecorder
-from ..application.song_identifying import IdentifiedSong, SongIdentifier
+from ..application.song_identifying import IdentifiedSong, SongIdentifier, SubtitleIdentifier
 from ..application.watching import ScreenWatcher
 from ..domain.play import PlayResult
 from ..domain.screen import ScreenState
@@ -355,14 +355,19 @@ def watch(
             if not title_hint and settings.save_images:  # コマンドでの学習には画像が要る
                 title_hint = teaching_hint(folder, settings.songs)
             hint = f"。{title_hint}" if title_hint else ""
-            intro = SongIdentifier(
-                IntroTitleCutter(), store, ocr, musics, lambda text: log(f"プレイ開始画面: {text}"), detail=logged.detail)
+            cutter = IntroTitleCutter()
+
+            def log_intro(text: str) -> None:
+                log(f"プレイ開始画面: {text}")
+
+            intro = SongIdentifier(cutter, store, ocr, musics, log_intro, detail=logged.detail)
             song = StartingSong(
                 is_intro,
                 intro.identify,
                 SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail).identify,
                 intro.learn,
                 log,
+                SubtitleIdentifier(cutter, ocr, musics, log_intro, logged.detail).complete,
             )
         stream = None
         if settings.stream_port is not None:

@@ -98,3 +98,18 @@ def test_an_abandoned_intro_is_not_learned_as_the_next_song(between):
     world.song.start()
     world.song.identify("リザルト")
     assert world.learned == []
+
+
+def test_an_undecided_song_is_tried_again_with_a_later_image():
+    unsure, tried = IdentifiedSong("架空の太鼓", None), []
+
+    def complete(image, song):
+        tried.append(song)
+        return song if len(tried) < 2 else DRUM
+
+    song = StartingSong(lambda image: True, lambda image: unsure, lambda image: unsure, lambda *arguments: None, print, complete)
+    for _ in range(20):
+        song.observe(INTRO)
+    assert song.start() == DRUM
+    assert tried == [unsure] * 2
+    assert song.identify("リザルト") == DRUM  # リザルトでは曲名しか分からない
