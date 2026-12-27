@@ -7,6 +7,8 @@ from .vision.feature_reader import FeatureResultReader, Features, load_features
 from .vision.result_reader import FrameReader, TemplateResultReader, find_missing
 from .vision.templates import Templates, load_templates
 
+STREAM_PORT = 14516  # `infra/server.py` の既定と同じ。配信しないときに infra を読み込まないよう、ここにも置く
+
 
 class InputError(Exception):
     """渡された設定・ファイル・フォルダが使えない。文面は利用者に見せる。"""
@@ -21,6 +23,7 @@ class WatchSettings:
     songs: Path | None = None  # 楽曲リストのファイル。あれば曲名も残す
     save_images: bool = True  # 記録するとき、リザルト画面の画像も残す
     ocr_required: bool = True  # False なら、OCR を使えなくても、楽曲リストを使う監視を始める
+    stream_port: int | None = None  # 配信ページを、この PC の中だけに出すポート。0 なら空いている番号。None なら配信しない
 
 
 def check_settings(settings: WatchSettings) -> None:
@@ -29,6 +32,8 @@ def check_settings(settings: WatchSettings) -> None:
         raise InputError("--templates は --record と一緒に指定してください")
     if settings.songs is not None and not settings.record:
         raise InputError("--songs は --record と一緒に指定してください")
+    if settings.stream_port is not None and not settings.record:
+        raise InputError("--stream は --record と一緒に指定してください")
 
 
 def load_inputs(settings: WatchSettings) -> tuple[Templates | Features | None, SongList | None]:

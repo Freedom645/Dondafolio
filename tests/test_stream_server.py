@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import asyncio
 import json
+import socket
+import threading
 import unittest
 import urllib.error
 import urllib.parse
@@ -241,6 +243,46 @@ class ServerTest(unittest.TestCase):
         html = self.get("/").read().decode("utf-8")
         self.assertIn(server.ADDRESSES_PATH, html)
         self.assertIn(server.QR_PATH, html)
+
+
+@unittest.skipIf(websockets is None, "websockets が入っていません")
+class StopTest(unittest.TestCase):
+
+    def test_stopping_before_the_server_listens_leaves_the_port_free(self):
+        """起動が時間内に終わらなくても、後から待ち受けを始めないこと。"""
+        go_on = threading.Event()
+
+        class Slow(StreamServer):
+            def _run(self):
+                go_on.wait(10)
+                super()._run()
+
+        slow = Slow(port=0)
+        with self.assertRaises(RuntimeError):
+            slow.start(timeout=0.01)
+        thread = slow._thread
+        slow.stop(timeout=0.01)
+        go_on.set()
+        thread.join(10)
+        self.assertFalse(thread.is_alive())
+        self.assertEqual(slow.port, 0)      # 番号が決まる所まで進んでいない
+
+    def test_a_server_can_be_stopped_after_it_failed_to_start(self):
+        with socket.create_server(("127.0.0.1", 0)) as used:
+            failed = StreamServer(port=used.getsockname()[1])
+            with self.assertRaises(OSError):
+                failed.start()
+            failed.stop()
+            failed.stop()
+
+    def test_a_silent_client_does_not_keep_the_server_from_stopping(self):
+        with mock.patch.object(server, "CLOSE_LIMIT", 0.01):
+            stream = StreamServer(port=0).start()
+            thread = stream._thread
+            with socket.create_connection(("127.0.0.1", stream.port), timeout=10):
+                stream.stop(timeout=10)
+                self.assertFalse(thread.is_alive())
+                StreamServer(port=stream.port).start().stop()
 
 
 if __name__ == "__main__":

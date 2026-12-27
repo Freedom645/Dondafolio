@@ -1,4 +1,4 @@
-"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/gui.md・docs/import-scores.md。"""
+"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/stream.md・docs/gui.md・docs/import-scores.md。"""
 import argparse
 import contextlib
 import sqlite3
@@ -31,7 +31,15 @@ from .program import command, installed_version
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
-from .settings import InputError, WatchSettings, check_settings, make_reader, read_songs, read_templates
+from .settings import (
+    STREAM_PORT,
+    InputError,
+    WatchSettings,
+    check_settings,
+    make_reader,
+    read_songs,
+    read_templates,
+)
 from .songs import BUNDLED_SONGS
 from .store import AlreadyImportedError, Store
 from .teaching import quoted, teach_title
@@ -110,6 +118,11 @@ def _parser() -> argparse.ArgumentParser:
     watching.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
     watching.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル。省略すると、表示中のウィンドウの一覧を出力して終了")
     _add_record_options(watching)
+    watching.add_argument(
+        "--stream", type=_port, nargs="?", const=STREAM_PORT, metavar="<ポート>",
+        help="--record の結果などを、OBS のブラウザソース用のページとして、この PC の中だけに配信する。"
+        f"ポートを省略すると {STREAM_PORT}",
+    )
     watching.set_defaults(run=_watch)
     gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
@@ -142,6 +155,16 @@ def _parser() -> argparse.ArgumentParser:
     teaching.add_argument("--overwrite", action="store_true", help="同じ文字を別の曲名で学習済みの場合に置き換える")
     teaching.set_defaults(run=_teach_title)
     return parser
+
+
+def _port(text: str) -> int:
+    try:
+        port = int(text)
+    except ValueError:
+        port = -1
+    if not 0 <= port <= 65535:
+        raise argparse.ArgumentTypeError(f"ポートは 0〜65535 の整数で指定してください: {text}")
+    return port
 
 
 def _add_record_options(parser: argparse.ArgumentParser) -> None:
@@ -200,7 +223,8 @@ def _learn_images(args: argparse.Namespace) -> int:
 
 
 def _watch(args: argparse.Namespace) -> int:
-    settings = WatchSettings(args.folder, args.window or "", args.record, args.templates, args.songs)
+    settings = WatchSettings(
+        args.folder, args.window or "", args.record, args.templates, args.songs, stream_port=args.stream)
     check_settings(settings)  # ウィンドウの一覧を出すより先に断る
     try:
         if not settings.title:

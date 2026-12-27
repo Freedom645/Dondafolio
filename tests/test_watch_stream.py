@@ -1,0 +1,358 @@
+"""watch --stream を、偽の画面・合成画像・本物のサーバとクライアントで確かめる。待つときは必ず上限を付ける。"""
+import contextlib
+import json
+import os
+import re
+import socket
+import sqlite3
+import subprocess
+import sys
+import threading
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+from websockets.sync.client import connect
+
+from dondafolio.adapters.cli import main
+from dondafolio.adapters.livestream import open_stream_server
+from dondafolio.adapters.monitor import Failed, Logged, StateChanged
+from dondafolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
+from dondafolio.adapters.streaming import RequestHandler
+from dondafolio.adapters.watch import watch
+from dondafolio.application import watching
+from dondafolio.domain.screen import ScreenState
+from dondafolio.infra.server import DEFAULT_PORT
+from tests.synthetic import playing_screen, result_screen, song_list_screen
+from tests.test_monitor import LIMIT, watched  # noqa: F401
+from tests.test_watch import TITLE, FakeDesktop, Source
+from tests.test_watch_output import FakeOutput, Stopping, one_play
+from tests.test_watch_record import FULL, START, completed, templates  # noqa: F401
+from tests.test_watch_songs import DRUM, SONGS, FakeOcr
+
+
+@pytest.fixture(scope="module")
+def screens():
+    return {
+        "選曲": song_list_screen(), "演奏": playing_screen(), "完成": completed(FULL),
+        "曲名": result_screen(FULL, balloon="normal", title="Drum gji"),
+    }
+
+
+@pytest.fixture
+def out(tmp_path):
+    return tmp_path / "out"
+
+
+@pytest.fixture(autouse=True)
+def short_interval(monkeypatch):
+    monkeypatch.setattr(watching, "CAPTURE_INTERVAL", 0.001)
+
+
+class Client:
+    """配信のページの代わり。"""
+
+    def __init__(self, ws):
+        self.ws = ws
+
+    def read(self):
+        return json.loads(self.ws.recv(timeout=LIMIT))
+
+    def wait_for(self, type_name, **values):
+        """payload に values を持つものが届くまで読む。届いた種別の並びと payload を返す。"""
+        types = []
+        while True:
+            message = self.read()
+            types.append(message["type"])
+            payload = message["payload"]
+            if message["type"] == type_name and all(payload[name] == value for name, value in values.items()):
+                return types, payload
+
+    def ask(self, type_name, **payload):
+        self.ws.send(json.dumps({"type": type_name, "payload": payload}))
+        return self.wait_for(type_name.replace(".request", ".response"))[1]
+
+
+@contextlib.contextmanager
+def client(port):
+    with connect(f"ws://127.0.0.1:{port}/v1", open_timeout=LIMIT, close_timeout=LIMIT) as ws:
+        yield Client(ws)
+
+
+def port_of(texts):
+    [port] = [int(found.group(1)) for text in texts if (found := re.search(r"ws://127\.0\.0\.1:(\d+)/v1", text))]
+    return port
+
+
+def is_free(port):
+    try:
+        socket.create_connection(("127.0.0.1", port), timeout=LIMIT).close()
+    except ConnectionRefusedError:
+        return True
+    return False
+
+
+def start(run, out, port=0, **files):
+    """始めて、始めの `待機` まで待つ。待ち受けているポートを返す。"""
+    before = len(run.events)
+    assert run.monitor.start(WatchSettings(out, TITLE, record=True, stream_port=port, **files))
+    run.wait_for(StateChanged(ScreenState.IDLE))
+    return port_of([event.text for event in run.events[before:] if isinstance(event, Logged)])
+
+
+def log_lines(out):
+    text = "".join(path.read_text(encoding="utf-8") for path in (out / "logs").iterdir())
+    return text.splitlines()
+
+
+def test_a_play_reaches_the_page_and_can_be_asked_for(out, tmp_path, screens, templates, watched):  # noqa: F811
+    songs = tmp_path / "songs.tsv"
+    songs.write_text(SONGS, encoding="utf-8")
+    source = Source()
+    run = watched(FakeDesktop(source), clock=lambda: START, open_ocr=FakeOcr)
+    port = start(run, out, templates=templates, songs=songs)
+    with client(port) as page:
+        assert page.read()["payload"]["state"] == "待機"
+        source.images += [screens["演奏"]] * 2
+        types, _ = page.wait_for("state.changed", state="プレイ中")
+        assert types[-2:] == ["play.started", "state.changed"]
+        source.images += [screens["曲名"]] * 5
+        _, result = page.wait_for("result.recorded")
+        assert result["score"] == FULL.score and result["music"]["title"] == DRUM
+        [entry] = page.ask("recent.request")["entries"]
+        assert (entry["stamp"], entry["music"]["title"]) == (result["stamp"], DRUM)
+        day = page.ask("day.request")
+        assert [entry["stamp"] for entry in day["results"]] == [result["stamp"]]
+        assert day["summary"]["plays"] == 1
+    # 途中からつなぐと、今の状態と曲が最初に届く
+    with client(port) as page:
+        first, second = page.read(), page.read()
+        assert (first["type"], first["payload"]["state"]) == ("state.changed", "プレイ終了")
+        assert (second["type"], second["payload"]["music"]["title"]) == ("result.recorded", DRUM)
+    run.stop()
+    assert run.of(Failed) == []
+
+
+def test_the_last_result_is_sent_before_stopping(out, screens, watched):  # noqa: F811
+    source = Source(*[screens["演奏"]] * 2, *[screens["完成"]] * 2)
+    run = watched(FakeDesktop(source))
+    port = start(run, out)
+    run.wait_for(StateChanged(ScreenState.RESULT))
+    with client(port) as page:
+        page.wait_for("play.started")
+        run.monitor.stop()
+        page.wait_for("result.recorded")
+        page.wait_for("state.changed", state="待機")
+        run.wait_until_stopped()
+
+
+def test_the_same_port_can_be_used_again(out, watched):  # noqa: F811
+    run = watched(FakeDesktop())
+    port = start(run, out)
+    for _ in range(2):
+        with client(port) as page:
+            page.read()
+            run.stop()  # ページを開いたまま止める
+        assert is_free(port)
+        assert start(run, out, port) == port
+    run.stop()
+    assert is_free(port)
+
+
+def test_the_port_is_freed_after_an_error(out):
+    output = FakeOutput()
+
+    def fail(seconds):
+        assert not is_free(port_of(output.of("ログ")))
+        raise RuntimeError("わざと")
+
+    with pytest.raises(RuntimeError, match="わざと"):
+        watch(WatchSettings(out, TITLE, record=True, stream_port=0), FakeDesktop(), fail, lambda: START, output)
+    assert is_free(port_of(output.of("ログ")))
+
+
+def test_a_new_day_is_told_once(out):
+    sent, now = [], [datetime(2026, 1, 2, 5, 59, 59)]
+
+    class Keeping(NoServer):
+        def broadcast(self, message):
+            sent.append(message["type"])
+
+    waits = []
+
+    def wait(seconds):
+        waits.append(seconds)
+        now[0] = datetime(2026, 1, 2, 6)
+
+    watch(WatchSettings(out, TITLE, record=True, stream_port=0), FakeDesktop(), wait, lambda: now[0], FakeOutput(),
+          should_stop=lambda: len(waits) >= 3, open_server=Keeping)
+    assert sent == ["state.changed", "day.rolled"]
+
+
+# ---- 配信の失敗 ----
+
+class NoServer:
+    """何もしないサーバ。"""
+
+    def __init__(self, port, on_message, snapshot, log):
+        self.stopped = 0
+
+    def start(self):
+        pass
+
+    def stop(self):
+        self.stopped += 1
+
+    def broadcast(self, message):
+        pass
+
+
+class NeverReady(NoServer):
+    def start(self):
+        raise RuntimeError("WebSocket サーバの起動が終わりません")
+
+
+class NotSending(NoServer):
+    def broadcast(self, message):
+        raise ValueError("送れない")
+
+
+def recorded_with(out, screens, templates, port=0, open_server=open_stream_server):  # noqa: F811
+    """1 回のプレイを最後まで見せる。記録が残ったことを確かめ、出たログを返す。"""
+    run = Stopping(out, one_play(screens), templates=templates, stream_port=port)
+    watch(run.settings, FakeDesktop(run.source), run._wait, run._clock, run.output, FakeOcr,
+          lambda: len(run.states) >= run.steps, open_server)
+    assert list(run.answers().values()) == [FULL]
+    assert run.query("SELECT score FROM play") == [(FULL.score,)]
+    assert run.state() == "待機"
+    texts = run.output.of("ログ")
+    for text in texts:
+        assert sum(line.endswith(text) for line in log_lines(out)) == 1
+    return texts
+
+
+def test_a_used_port_does_not_stop_recording(out, screens, templates):  # noqa: F811
+    with socket.create_server(("127.0.0.1", 0)) as used:
+        port = used.getsockname()[1]
+        assert recorded_with(out, screens, templates, port) == [
+            f"配信を開始できません（監視は続けます）: ポート {port} は使用中です"]
+
+
+def test_missing_websockets_does_not_stop_recording(out, screens, templates, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(sys.modules, "websockets", None)
+    [text] = recorded_with(out, screens, templates)
+    assert 'pip install -e ".[stream]"' in text
+
+
+@pytest.mark.parametrize(("server", "reason"), [(NeverReady, "起動が終わりません"), (NotSending, "送れない")])
+def test_a_failing_server_does_not_stop_recording(out, screens, templates, server, reason):  # noqa: F811
+    made = []
+
+    def open_server(*args):
+        made.append(server(*args))
+        return made[-1]
+
+    [text] = recorded_with(out, screens, templates, open_server=open_server)
+    assert reason in text
+    assert [item.stopped for item in made] == [1]
+
+
+def test_logs_from_the_server_are_written_by_the_watching_thread(out, monkeypatch):
+    def broken(self, message):
+        raise sqlite3.OperationalError(f"わざと {threading.current_thread().name}")
+
+    monkeypatch.setattr(RequestHandler, "__call__", broken)
+    threads = []
+
+    class Output(FakeOutput):
+        def log(self, text):
+            super().log(text)
+            threads.append(threading.current_thread())
+
+    output, stop, asked = Output(), threading.Event(), []
+
+    def wait(seconds):
+        if not asked:  # 答えが返った後はもう待たないので、片付けのときに残りが書かれる
+            with client(port_of(output.of("ログ"))) as page:
+                page.ws.send(json.dumps({"type": "recent.request"}))
+                asked.append(page.wait_for("error"))
+        stop.set()
+
+    watch(WatchSettings(out, TITLE, record=True, stream_port=0), FakeDesktop(), wait, lambda: START, output,
+          should_stop=stop.is_set)
+    [failure] = [text for text in output.of("ログ") if "わざと" in text]
+    assert "dondafolio-stream" in failure  # 失敗したのはサーバのスレッド
+    assert set(threads) == {threading.current_thread()}
+    assert sum("わざと" in line for line in log_lines(out)) == 1
+
+
+# ---- 引数 ----
+
+def test_the_command_streams_only_while_it_runs(out, capsys):
+    ports = []
+
+    def wait(seconds):
+        ports.append(port_of(capsys.readouterr().err.splitlines()))
+        with client(ports[0]) as page:
+            assert page.read()["type"] == "state.changed"
+        raise KeyboardInterrupt
+
+    assert main(["watch", str(out), "--window", TITLE, "--record", "--stream", "0"], FakeDesktop(), wait) == 0
+    assert is_free(ports[0])
+
+
+def test_the_port_can_be_omitted(out, monkeypatch):
+    seen = []
+    monkeypatch.setattr("dondafolio.adapters.cli.watch", lambda settings, *rest: seen.append(settings.stream_port))
+    command = ["watch", str(out), "--window", TITLE, "--record"]
+    for options in ([], ["--stream"], ["--stream", "65535"]):
+        assert main([*command, *options], FakeDesktop()) == 0
+    assert seen == [None, STREAM_PORT, 65535]
+    assert STREAM_PORT == DEFAULT_PORT
+
+
+@pytest.mark.parametrize("port", ["-1", "65536", "abc", "1.5"])
+def test_an_impossible_port_is_refused(out, capsys, port):
+    with pytest.raises(SystemExit) as stopped:
+        main(["watch", str(out), "--window", TITLE, "--record", f"--stream={port}"], FakeDesktop())
+    assert stopped.value.code == 2
+    assert "0〜65535" in capsys.readouterr().err
+
+
+def test_streaming_needs_recording(out, capsys):
+    assert main(["watch", str(out), "--window", TITLE, "--stream"], FakeDesktop()) == 2
+    assert capsys.readouterr().err == "--stream は --record と一緒に指定してください\n"
+    assert not out.exists()
+    with pytest.raises(InputError):
+        check_settings(WatchSettings(out, TITLE, stream_port=0))
+
+
+def test_nothing_is_opened_or_loaded_without_the_option(out):
+    def refuse(*args):
+        raise AssertionError("サーバを作った")
+
+    waits = []
+    watch(WatchSettings(out, TITLE, record=True), FakeDesktop(), waits.append, lambda: START, FakeOutput(),
+          should_stop=lambda: bool(waits), open_server=refuse)
+
+    code = """
+import sys
+from datetime import datetime
+from pathlib import Path
+from dondafolio.adapters.cli import main
+
+class Desktop:
+    def finder(self, title):
+        return self
+    def find(self):
+        return None
+
+def wait(seconds):
+    raise KeyboardInterrupt
+
+assert main(["watch", sys.argv[1], "--window", "x", "--record"], Desktop(), wait) == 0
+sys.exit(any(name.startswith(("dondafolio.infra", "websockets")) for name in sys.modules))
+"""
+    source = Path(__file__).resolve().parents[1] / "src"
+    env = {**os.environ, "PYTHONPATH": str(source), "PYTHONIOENCODING": "utf-8"}
+    assert subprocess.run([sys.executable, "-c", code, str(out)], env=env, timeout=LIMIT).returncode == 0

@@ -86,7 +86,10 @@ class Monitor:
         clock: Callable[[], datetime] = datetime.now,
         open_ocr: Callable[[], TextReader] = open_windows_ocr,
     ) -> None:
-        """省けば、本物の画面・時計・OCR を使う。どれも監視のスレッドから呼ばれる。clock はローカル時刻。"""
+        """省けば、本物の画面・時計・OCR を使う。どれも監視のスレッドから呼ばれる。
+
+        clock はローカル時刻で、配信するときはサーバのスレッドからも呼ばれる。
+        """
         self._desktop = desktop or WindowsDesktop()
         self._clock = clock
         self._open_ocr = open_ocr
