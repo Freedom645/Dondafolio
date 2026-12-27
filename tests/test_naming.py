@@ -18,7 +18,7 @@ from dondafolio.adapters.files import append_play, correct_plays
 from dondafolio.adapters.gui.preferences import Form
 from dondafolio.adapters.gui.presenter import NAMING, NAMING_WITHOUT_PICTURE, NamingView, Presenter
 from dondafolio.adapters.monitor import TITLE_HINT, MonitorStatus, StatusChanged
-from dondafolio.adapters.naming import THREAD_NAME, Named, UnnamedPlay, name_play, title_picture, to_unnamed
+from dondafolio.adapters.naming import THREAD_NAME, Named, PlayToName, name_play, title_picture, to_play
 from dondafolio.adapters.recorder import _best_scores, database_payload, result_payload, save_shot
 from dondafolio.adapters.samples import read_image
 from dondafolio.adapters.settings import InputError
@@ -78,7 +78,7 @@ class Folder:
                 shot = f"shots/{payload['stamp']}.png"
                 save_shot(self.path / shot, screen(drawn))
                 store.set_shot(recorded.play_id, shot)
-        return UnnamedPlay(recorded.play_id, payload["stamp"], bool(drawn))
+        return PlayToName(recorded.play_id, payload["stamp"], bool(drawn), title)
 
     def name(self, play, title=DRUM):
         return name_play(self.path, play, title, self.songs)
@@ -209,8 +209,67 @@ def test_a_wrongly_learned_title_is_replaced(folder):
 
 def test_a_known_title_is_never_changed(folder):
     play = folder.record(FULL, FLUTE)
-    assert folder.name(play).count == 0
+    assert folder.name(replace(play, title=None)).count == 0  # 表に出した後に、曲名が決まっていた
     assert folder.titles() == [FLUTE]
+
+
+@pytest.mark.parametrize("seed", range(12))
+def test_changing_a_title_is_as_if_it_had_been_right(tmp_path, seed):
+    chance = random.Random(seed)
+    wrong, right = Folder(tmp_path / "wrong"), Folder(tmp_path / "right")
+    plays = []
+    for _ in range(10):
+        result = replace(
+            FULL, score=chance.choice([None, 100, 200, 300]), crown=chance.choice([None, 0, 2, 3]),
+            course=chance.choice([None, 2, 3, 3, 3]), score_type=chance.choice(["通常", "真打", "真打", None]),
+            support=chance.choice([False, False, False, None, True]), good=chance.randrange(500))
+        title = chance.choice([FLUTE, DRUM])
+        play = wrong.record(result, FLUTE)
+        right.record(result, title)
+        if title == DRUM:
+            plays.append(play)
+    chance.shuffle(plays)
+    for play in plays:
+        wrong.name(play)
+    assert wrong.judged() == right.judged()
+
+
+def test_changing_a_title_takes_the_same_picture_along(folder):
+    first = folder.record(replace(FULL, score=900000), FLUTE, drawn="Drum gji")
+    folder.record(replace(FULL, score=800000), FLUTE, drawn="Drum gji")
+    folder.record(replace(FULL, score=700000), FLUTE, drawn="FLUTE")  # 本当にこの曲のもの
+    folder.record(FULL, drawn="Drum gji")  # 曲名の無い行は、ここでは変えない
+    with closing(Store(folder.database)) as store:
+        store.remember_title(FLUTE, extract_title(screen("Drum gji")))
+    assert folder.name(first) == Named(DRUM, 2, True, 0, True)
+    assert folder.titles() == [DRUM, DRUM, FLUTE, None]
+    assert folder.query("SELECT m.title, score, play_count FROM best JOIN music m USING (uid) ORDER BY score") == [
+        (FLUTE, 700000, 1), (DRUM, 900000, 2)]
+    assert [(row["title"], row["best_before"], row["new_best"]) for row in folder.rows()] == [
+        (DRUM, "", "1"), (DRUM, "900000", "0"), (FLUTE, "", "1"), ("", "", "")]
+    assert folder.query("SELECT title FROM title_image") == [(DRUM,)]
+
+
+def test_a_title_can_be_changed_to_one_of_several_songs(folder):
+    folder.name(folder.record(FULL, DRUM), TWIN)
+    assert folder.query(f"SELECT uid, title, star, {', '.join(JUDGED)} FROM play") == [(None, TWIN, None, *(None,) * 5)]
+    assert folder.query("SELECT * FROM best") == []
+
+
+def test_a_mixed_best_is_not_guessed(folder):
+    [_, drum, *_] = load_songs(folder.songs).songs
+    with closing(Store(folder.database)) as store:
+        store.import_bests([drum], [(drum, Best(0, 3, score=500000, crown=2, score_type="真打"))], ["真打"])
+    play = folder.record(FULL, DRUM)
+    before = folder.judged()
+    with pytest.raises(InputError, match="取り込んだ値"):
+        folder.name(play, FLUTE)
+    assert folder.judged() == before
+
+
+def test_the_same_title_is_refused(folder):
+    with pytest.raises(InputError, match="今と同じ曲名"):
+        folder.name(folder.record(FULL, DRUM))
 
 
 def test_nothing_changes_when_a_file_cannot_be_written(folder, monkeypatch):
@@ -250,7 +309,7 @@ def test_a_missing_tsv_is_not_made(folder):
 
 def test_images_outside_the_folder_are_never_read(folder):
     save_shot(folder.path / "secret.png", screen("Drum gji"))
-    assert title_picture(folder.path, UnnamedPlay(1, "../secret", True)) is None
+    assert title_picture(folder.path, PlayToName(1, "../secret", True)) is None
 
 
 def test_the_picture_is_only_the_title(folder, tmp_path):
@@ -301,12 +360,12 @@ def test_naming_from_the_window(folder):
     folder.record(FULL, FLUTE)
     folder.record(FULL, drawn="Drum gji")
     window = show(folder)
-    assert "曲名が空欄の行" in window.notes[1]
+    assert "曲名を入力・変更できます" in window.notes[1]
     enabled = []
     for index in (0, 1, 2, None):
         window.actions.select_play(index)
-        enabled.append(window.controls.name)
-    assert enabled == [True, False, True, False]
+        enabled.append((window.controls.name, window.controls.rename))
+    assert enabled == [(True, False), (True, True), (True, False), (False, False)]
     window.actions.open_naming()
     assert window.naming is None  # 選んでいない
 
@@ -330,8 +389,21 @@ def test_naming_from_the_window(folder):
     window.wait_until(lambda: window.naming is None)
     assert window.controls.start and not window.controls.name
     assert [row[1] for row in window.records.plays] == [DRUM, FLUTE, DRUM]
-    assert "曲名が空欄の行" not in window.notes[1]
     assert window.log[-1].endswith(f"曲名を記録: {DRUM}（2 件）。次から自動で決まります")
+
+
+def test_changing_a_title_from_the_window(folder):
+    folder.record(FULL, FLUTE)
+    window = show(folder)
+    window.actions.select_play(0)
+    window.actions.open_naming()
+    assert window.naming.heading == "曲名を変更" and window.naming.summary.endswith(f"今の曲名 {FLUTE}")
+    window.actions.name_play(FLUTE)
+    window.wait_until(lambda: window.controls.start)
+    assert "今と同じ曲名" in window.naming_message
+    window.actions.name_play(DRUM)
+    window.wait_until(lambda: window.naming is None)
+    assert folder.titles() == [DRUM] and [row[0] for row in window.records.bests] == [DRUM]
 
 
 def test_a_failure_can_be_tried_again(folder):
@@ -401,8 +473,8 @@ def test_real_naming_dialog(folder):
         for row in (named, unnamed):
             table.select(row)
             window._root.update()
-            states.append(window._name.instate(["!disabled"]))
-        assert states == [False, True]
+            states.append((window._name.instate(["!disabled"]), window._name.cget("text")))
+        assert states == [(True, "曲名を変更"), (True, "曲名を入力")]
         window._name.invoke()
         dialog = window._naming
         assert dialog.picture.width() > 50
@@ -432,7 +504,7 @@ def test_real_naming_dialog(folder):
 
 
 def test_play_rows_tell_whether_there_is_an_image():
-    assert to_unnamed({"id": 3, "stamp": None, "shot": None}) == UnnamedPlay(3, "", False)
+    assert to_play({"id": 3, "stamp": None, "shot": None, "title": None}) == PlayToName(3, "", False)
 
 
 def test_the_log_of_the_window_points_to_the_button(tmp_path):

@@ -2,10 +2,10 @@
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
-from ..naming import UnnamedPlay, UnreadIntro, to_unnamed
+from ..naming import PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
 from ..store import Store
 
@@ -36,7 +36,7 @@ class Records:
 
     bests: Sequence[Row] = ()
     plays: Sequence[Row] = ()
-    unnamed: Mapping[int, UnnamedPlay] = field(default_factory=dict)  # 曲名の分からない記録。plays での位置から引く
+    targets: Sequence[PlayToName] = ()  # plays と同じ順
     intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面。INTRO_COLUMNS の順
     unread: Sequence[UnreadIntro] = ()  # intros と同じ順
 
@@ -54,7 +54,7 @@ def read_records(folder: Path, play_limit: int) -> Records:
         return Records(
             [_row(best, _BEST) for best in store.bests()],
             [_row(play, _PLAY) for play in plays],
-            {index: to_unnamed(play) for index, play in enumerate(plays) if play["title"] is None},
+            [to_play(play) for play in plays],
             [(intro["seen_at"], intro["title"] or "") for intro in intros],
             [UnreadIntro(intro["mask"]) for intro in intros],
         )
