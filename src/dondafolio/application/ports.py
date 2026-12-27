@@ -142,6 +142,14 @@ class TitleMemory(Protocol):
         ...
 
 
+class TitleHints(Protocol):
+    """アプリに同梱した、曲名の粗い特徴。"""
+
+    def near_titles(self, mask: np.ndarray) -> list[str]:
+        """字の形 mask に近い曲名の全部。字の幅は確かめていない。"""
+        ...
+
+
 class TextReader(Protocol):
     """画像の文字を読む（OCR）。"""
 
