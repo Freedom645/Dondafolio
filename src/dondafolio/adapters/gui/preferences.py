@@ -32,6 +32,7 @@ class Form:
     stream_keys: bool = False  # 配信するとき、演奏中に叩いたキーも送る
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
     import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
+    chart_table: str = ""  # 難易度表のファイル。空なら使わない
     # ここから下は、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
@@ -47,6 +48,7 @@ class Form:
             title=self.title if self.title.strip() else GAME_TITLE,
             templates=_absolute(self.templates),
             songs=_absolute(self.songs),
+            chart_table=_absolute(self.chart_table),
             stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
             stream_keys=self.stream and self.stream_keys,
             key_layout="".join(self.key_layout.split()).upper() or DEFAULT_KEYS,

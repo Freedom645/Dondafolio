@@ -51,6 +51,17 @@ def test_streaming_is_off_until_it_is_chosen(tmp_path, preferences):
     assert preferences.load().stream_lan is False
 
 
+def test_the_chart_table_is_remembered(tmp_path, preferences, monkeypatch):
+    write(preferences, '{"save_images": false}')  # この項目が無かったころの設定
+    assert preferences.load().chart_table == ""
+    monkeypatch.chdir(tmp_path)
+    form = Form(str(tmp_path), chart_table=" 表.tsv ").normalized()
+    assert form.chart_table == str(tmp_path / "表.tsv")
+    preferences.save(form)
+    assert preferences.load() == form
+    assert Form("out", chart_table=" ").normalized().chart_table == ""
+
+
 def test_other_computers_are_shut_out_when_streaming_is_turned_off():
     assert Form("out", stream=True, stream_lan=True).normalized().stream_lan is True
     assert Form("out", stream=False, stream_lan=True).normalized().stream_lan is False
