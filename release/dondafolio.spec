@@ -4,11 +4,12 @@ from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules, copy_metadata
 
 HERE = Path(SPECPATH)
+ICON = HERE.parent / "src" / "dondafolio" / "adapters" / "gui" / "icon.ico"
 analysis = Analysis(
     [str(HERE / "gui.py"), str(HERE / "cli.py")],
     pathex=[str(HERE.parent / "src")],
     datas=[
-        *collect_data_files("dondafolio", includes=["data/*", "browser_source/**/*"]), *copy_metadata("dondafolio")],
+        *collect_data_files("dondafolio", includes=["data/*", "adapters/gui/icon.ico", "browser_source/**/*"]), *copy_metadata("dondafolio")],
     # 使うときに名前で読み込まれるので、自動では見つからない
     hiddenimports=[*collect_submodules("winrt"), *collect_submodules("websockets")],
     excludes=["pytest", "ruff"],
@@ -24,7 +25,8 @@ analysis.datas = [entry for entry in analysis.datas if not entry[0].endswith("di
 def exe(script, name, console):
     # 2 つの入口のうち、script だけを動かす。ほかは PyInstaller が足した準備のスクリプト
     scripts = [entry for entry in analysis.scripts if entry[0] == script or entry[0] not in ("gui", "cli")]
-    return EXE(PYZ(analysis.pure), scripts, name=name, console=console, exclude_binaries=True, upx=False)
+    return EXE(PYZ(analysis.pure), scripts, name=name, console=console, exclude_binaries=True, upx=False,
+               icon=str(ICON))
 
 
 COLLECT(

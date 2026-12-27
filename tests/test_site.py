@@ -22,13 +22,13 @@ def test_the_contents_list_every_section_by_its_heading():
 
 def test_nothing_is_loaded_from_outside():
     loaded = re.findall(r'<(?:img|script|link|iframe)\b[^>]*?\b(?:src|href)="([^"]+)"', PAGE)
-    assert sorted(loaded) == sorted(["data:,", "style.css", *(f"images/{name}" for name in SCREENSHOTS)])
+    assert sorted(loaded) == sorted(["favicon.ico", "style.css", *(f"images/{name}" for name in SCREENSHOTS)])
     assert not re.search(r"url\(|@import", (SITE / "style.css").read_text(encoding="utf-8"))
 
 
-def test_only_screenshots_of_the_app_are_published():
+def test_only_the_icon_and_screenshots_of_the_app_are_published():
     files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
-    assert files == {"index.html", "style.css", *(f"images/{name}" for name in SCREENSHOTS)}
+    assert files == {"index.html", "style.css", "favicon.ico", *(f"images/{name}" for name in SCREENSHOTS)}
 
 
 def test_images_are_described():
