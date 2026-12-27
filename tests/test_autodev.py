@@ -24,7 +24,8 @@ def test_rejected_paths(path):
 
 
 @pytest.mark.parametrize("path", ["CLAUDE.md", "pyproject.toml", "tests/test_layers.py", "tests/conftest.py",
-                                  "src/CLAUDE.md", "requirements-dev.txt", "scripts/check.py"])
+                                  "src/CLAUDE.md", "requirements-dev.txt", "scripts/check.py", "LICENSE",
+                                  "DATA-TERMS.md"])
 def test_human_paths(path):
     v = check(path)
     assert v.human and not v.reject

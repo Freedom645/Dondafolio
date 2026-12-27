@@ -18,6 +18,7 @@
   - 太鼓ミュージックパス楽曲リスト: https://dondafulfestival-20th.taiko-ch.net/music/musicpass_list.php
   - 個別販売曲: https://dondafulfestival-20th.taiko-ch.net/music/dlc.php
 - 太鼓の達人シリーズの権利は Bandai Namco Entertainment Inc. に、各曲の権利はそれぞれの権利者にある。このツールは公式のものではない
+- **MIT ライセンスの対象外。** 条件と確認の結果は [`DATA-TERMS.md`](../DATA-TERMS.md)
 - ふりがなは除いた。Nintendo Switch だけの曲は入れていない。2 つのページで添え書きだけが違う同じ曲は 1 つにまとめた
 - **公式サイトに載っていない曲は入っていない。** 隠し曲などを遊ぶと、曲名が入らないか、似た曲と間違えることがある
 - 新しい曲が出たら、上のページを見て直す。曲名と副題を書き換えると、ツールは別の曲とみなして新しい番号を振る。

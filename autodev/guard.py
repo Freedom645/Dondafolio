@@ -12,7 +12,7 @@ REJECT_PATHS = re.compile(r"^(\.github/|\.claude/|autodev/|GOALS\.md$|\.gitattri
 HUMAN_PATHS = re.compile(
     r"(^|/)(CLAUDE(\.local)?\.md|conftest\.py)$"
     r"|^(pyproject\.toml|setup\.(py|cfg)|\.gitignore|scripts/check\.py|tests/test_(layers|autodev)\.py"
-    r"|(pytest|ruff|tox)\.(ini|toml)|\.ruff\.toml|LICENSE.*|.*requirements.*\.txt|.*\.lock)$"
+    r"|(pytest|ruff|tox)\.(ini|toml)|\.ruff\.toml|LICENSE.*|DATA-TERMS\.md|.*requirements.*\.txt|.*\.lock)$"
 )
 BINARY = re.compile(
     r"\.(png|jpe?g|bmp|gif|webp|ico|npy|npz|pkl|pickle|onnx|wav|ogg|mp3|mp4|ttf|otf|woff2?|exe|dll|pyd|zip|sqlite3?)$",
