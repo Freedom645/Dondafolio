@@ -5,7 +5,7 @@
 """
 import re
 import unicodedata
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -16,6 +16,13 @@ from .records import Music
 MIN_SIMILARITY = Fraction(8, 10)  # 一番近い曲名の近さ
 MIN_LEAD = Fraction(2, 10)        # 2 番目に近い別の曲名との差
 MIN_LENGTH = 5                    # そろえた後の字数
+
+# 字の抜けた読みから決めるための条件。曲名の幅が合う曲だけを比べる。
+# 実画像 372 枚（191 曲）で、決まる画像が 259 から 308 に増え、誤りは 0。近さと差を 0.6 と 0.2 まで緩めると、
+# 遊んだ曲がリストに無いときに、似た曲へ間違えるものが増えた
+MIN_PARTIAL_SIMILARITY = Fraction(7, 10)
+MIN_PARTIAL_LEAD = Fraction(3, 10)
+MIN_COMMON_LETTERS = 3
 
 
 @dataclass(frozen=True)
@@ -54,6 +61,30 @@ def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
         return None
     found = by_title[title]
     return SongMatch(title, bool(same), found[0] if len(found) == 1 else None)
+
+
+def match_partial(texts: Iterable[str], musics: Iterable[Music], fits: Callable[[str], bool]) -> SongMatch | None:
+    """字の抜けや、濁点の読み違いのある読み texts から決めた曲名。確かでなければ None。
+
+    texts は、同じ曲名を読んだもの。fits は、その曲名が画面の曲名の幅に合うか。
+    """
+    reads = [read for read in map(_rough, texts) if read]
+    by_title: dict[str, list[Music]] = {}
+    for music in musics:
+        by_title.setdefault(music.title, []).append(music)
+    ranked = sorted(
+        (max((_overlap(read, form), read) for read in reads) + (form, title)
+         for title in by_title if reads and (form := _rough(title)) and fits(title)), reverse=True)
+    if not ranked:
+        return None
+    (similarity, common), read, form, title = ranked[0]
+    lead = similarity - (ranked[1][0][0] if len(ranked) > 1 else 0)
+    if similarity < MIN_PARTIAL_SIMILARITY or lead < MIN_PARTIAL_LEAD or common < MIN_COMMON_LETTERS:
+        return None
+    if _numbers(read) != _numbers(form):
+        return None
+    found = by_title[title]
+    return SongMatch(title, False, found[0] if len(found) == 1 else None)
 
 
 def match_names(
@@ -99,6 +130,26 @@ def _closest(read: str, forms: dict[str, str]) -> str | None:
     if _numbers(read) != _numbers(forms[title]):  # 「2」などの続編と取り違えない
         return None
     return title
+
+
+def _rough(text: str) -> str:
+    """OCR が間違えやすい濁点・半濁点・小さい仮名の違いと、記号を除いた形。"""
+    letters = unicodedata.normalize("NFD", normalize(text)).translate(_SMALL_KANA)
+    return "".join(char for char in letters if char.isalnum())
+
+
+_SMALL_KANA = str.maketrans("ぁぃぅぇぉっゃゅょァィゥェォッャュョ", "あいうえおつやゆよアイウエオツヤユヨ")
+
+
+def _overlap(a: str, b: str) -> tuple[Fraction, int]:
+    """順番どおりに共通する字の、割合と数。"""
+    previous = [0] * (len(b) + 1)
+    for x in a:
+        current = [0]
+        for j, y in enumerate(b):
+            current.append(previous[j] + 1 if x == y else max(previous[j + 1], current[j]))
+        previous = current
+    return Fraction(2 * previous[-1], len(a) + len(b)), previous[-1]
 
 
 def _numbers(text: str) -> list[str]:
