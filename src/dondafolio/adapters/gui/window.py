@@ -8,8 +8,9 @@ from tkinter import ttk
 
 from ...domain.release import Release, Version
 from .dialog import PAD, Dialog, SettingsDialog
+from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import Actions, Controls
+from .presenter import Actions, Controls, NamingView
 from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
 from .update_dialog import UpdateDialog, UpdateQuestion
 
@@ -30,7 +31,7 @@ class RecordTable:
         self.note = ttk.Label(page)
         self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
         self.reload = ttk.Button(page, text="更新")
-        self.reload.grid(row=0, column=1, columnspan=2, padx=PAD, pady=PAD)
+        self.reload.grid(row=0, column=2, columnspan=2, padx=PAD, pady=PAD)
         self.rows = ttk.Treeview(page, columns=columns, show="headings", selectmode="browse")
         for column in columns:
             anchor = "w" if column in TEXT_WIDTHS else "e"
@@ -40,9 +41,20 @@ class RecordTable:
         down = ttk.Scrollbar(page, command=self.rows.yview)
         across = ttk.Scrollbar(page, orient="horizontal", command=self.rows.xview)
         self.rows.configure(yscrollcommand=down.set, xscrollcommand=across.set)
-        self.rows.grid(row=1, column=0, columnspan=2, sticky="nsew")
-        down.grid(row=1, column=2, sticky="ns")
-        across.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.rows.grid(row=1, column=0, columnspan=3, sticky="nsew")
+        down.grid(row=1, column=3, sticky="ns")
+        across.grid(row=2, column=0, columnspan=3, sticky="ew")
+
+    def add_button(self, text: str) -> ttk.Button:
+        """「更新」の左に足す。"""
+        button = ttk.Button(self.reload.master, text=text)
+        button.grid(row=0, column=1, padx=PAD, pady=PAD)
+        return button
+
+    def selected(self) -> int | None:
+        """選んでいる行の、上からの位置。"""
+        chosen = self.rows.selection()
+        return self.rows.index(chosen[0]) if chosen else None
 
     def show(self, rows: Sequence[Row], note: str) -> None:
         top = self.rows.yview()[0]  # 読んでいる途中で新しくなっても、先頭へ戻さない
@@ -62,6 +74,7 @@ class TkWindow:
             raise OSError(f"ウィンドウを開けません: {error}") from error
         self._open = True
         self._dialog: SettingsDialog | None = None
+        self._naming: NamingDialog | None = None
         self._update: Dialog | None = None  # 更新について尋ねるか、知らせるもの
         self._root.title(TITLE)
         self._status = tkinter.StringVar(self._root)
@@ -115,6 +128,7 @@ class TkWindow:
         self._log.pack(side="left", fill="both", expand=True)
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
+        self._name = self._plays.add_button("曲名を入力")
 
     # Window として presenter から呼ばれる
 
@@ -127,6 +141,8 @@ class TkWindow:
         self._open_language.configure(command=actions.open_language_settings)
         for table in (self._bests, self._plays):
             table.reload.configure(command=actions.reload_records)
+        self._name.configure(command=actions.open_naming)
+        self._plays.rows.bind("<<TreeviewSelect>>", lambda event: actions.select_play(self._plays.selected()))
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
 
     def _open_dialog(self) -> SettingsDialog | None:
@@ -154,7 +170,7 @@ class TkWindow:
 
     def show_update(self, release: Release, current: Version | None, installable: bool) -> None:
         self.close_update()
-        dialog = self._open_dialog()
+        dialog = self._open_dialog() or self._open_naming()
         parent = dialog.window if dialog else self._root
         self._update = UpdateDialog(parent, release, current, installable, self._actions)
 
@@ -173,6 +189,7 @@ class TkWindow:
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
+            (controls.name, self._name),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
 
@@ -205,6 +222,25 @@ class TkWindow:
     def show_records(self, records: Records, best_note: str, play_note: str) -> None:
         self._bests.show(records.bests, best_note)
         self._plays.show(records.plays, play_note)
+
+    def _open_naming(self) -> NamingDialog | None:
+        return self._naming if self._naming is not None and self._naming.is_open() else None
+
+    def show_naming(self, view: NamingView) -> None:
+        self.close_naming()
+        self._naming = NamingDialog(self._root, view, self._actions)
+
+    def show_title_choices(self, titles: list[str]) -> None:
+        if dialog := self._open_naming():
+            dialog.show_choices(titles)
+
+    def show_naming_message(self, text: str) -> None:
+        if dialog := self._open_naming():
+            dialog.message.configure(text=text)
+
+    def close_naming(self) -> None:
+        if dialog := self._open_naming():
+            dialog.close()
 
     def call_later(self, milliseconds: int, callback: Callable[[], None]) -> None:
         self._root.after(milliseconds, callback)

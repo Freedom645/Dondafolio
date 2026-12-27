@@ -10,6 +10,7 @@ from typing import Protocol
 
 from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
+from ...domain.song_match import search_titles
 from ..monitor import (
     Failed,
     Logged,
@@ -22,6 +23,8 @@ from ..monitor import (
     StateChanged,
     StatusChanged,
 )
+from ..naming import Named, Namer, NamingFailed, UnnamedPlay, title_picture
+from ..settings import InputError, read_songs
 from ..update_install import (
     Downloading,
     InstallCancelled,
@@ -34,13 +37,22 @@ from ..update_install import (
 from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from .preferences import Form, Preferences
-from .records import Records, read_records
+from .records import PLAY_COLUMNS, Records, read_records
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
+
+NAMING = (
+    "画像と同じ曲名を選んでください。同じ曲の過去の記録と自己ベストも直し、次から自動で決まるようにします。\n"
+    "記録した曲名は、後から変更できません。"
+)
+NAMING_WITHOUT_PICTURE = (
+    "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。\n"
+    "記録した曲名は、後から変更できません。"
+)
 
 
 @dataclass(frozen=True)
@@ -50,6 +62,17 @@ class Controls:
     start: bool
     stop: bool
     settings: bool
+    name: bool = False  # 「曲名を入力」
+
+
+@dataclass(frozen=True)
+class NamingView:
+    """曲名を入力するダイアログに出すもの。"""
+
+    summary: str  # どの記録か
+    picture: bytes | None  # 画面の曲名の部分の PNG
+    explanation: str
+    titles: list[str]  # 選べる曲名
 
 
 class Actions(Protocol):
@@ -70,6 +93,20 @@ class Actions(Protocol):
     def refresh_titles(self) -> None: ...
 
     def reload_records(self) -> None: ...
+
+    def select_play(self, index: int | None) -> None:
+        """プレイ履歴の上から index 番目（0 から）を選んだ。選んでいなければ None。"""
+        ...
+
+    def open_naming(self) -> None:
+        """「曲名を入力」を押した。"""
+        ...
+
+    def search_titles(self, text: str) -> None: ...
+
+    def name_play(self, title: str | None) -> None:
+        """ダイアログで「記録」を押した。title は一覧で選んだ曲名。"""
+        ...
 
     def open_language_settings(self) -> None: ...
 
@@ -145,6 +182,20 @@ class Window(Protocol):
         """自己ベストとプレイ履歴の行をすべて入れ替え、それぞれの表に添える文を出す。"""
         ...
 
+    def show_naming(self, view: NamingView) -> None:
+        """曲名を入力するダイアログを開く。"""
+        ...
+
+    def show_title_choices(self, titles: list[str]) -> None:
+        """曲名を入力するダイアログの一覧を入れ替える。"""
+        ...
+
+    def show_naming_message(self, text: str) -> None:
+        """曲名を入力するダイアログに 1 行を出す。開いていなければ何もしない。"""
+        ...
+
+    def close_naming(self) -> None: ...
+
     def call_later(self, milliseconds: int, callback: Callable[[], None]) -> None: ...
 
     def run(self) -> None:
@@ -162,6 +213,7 @@ class Presenter:
     def __init__(
         self, window: Window, monitor: Monitor, desktop: Desktop, clock: Callable[[], datetime],
         preferences: Preferences, updates: UpdateChecker, installer: UpdateInstaller,
+        namer: Namer | None = None,
     ) -> None:
         self._window = window
         self._monitor = monitor
@@ -170,6 +222,12 @@ class Presenter:
         self._preferences = preferences
         self._updates = updates
         self._installer = installer
+        self._namer = namer or Namer()
+        self._naming = False  # 曲名を記録していて、結果を待っている
+        self._records = Records()  # 表に出しているもの
+        self._selected: int | None = None  # プレイ履歴で選んでいる位置
+        self._target: tuple[Path, UnnamedPlay] | None = None  # 曲名を入力しているプレイと、その保存先
+        self._titles: list[str] = []  # 入力できる曲名
         self._installing = False
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
         self._new_release: Release | None = None  # 見つけたが、まだ見せていない
@@ -285,6 +343,9 @@ class Presenter:
             self._log(f"ダウンロードページを開けません: {error.strerror or error}")
 
     def install_update(self, release: Release) -> None:
+        if self._naming:
+            self._window.show_update_failure("曲名を記録しています。終わってからやり直してください")
+            return
         if not self._is_editable():
             self._window.show_update_failure("監視中は更新できません。「停止」を押してからやり直してください")
             return
@@ -296,6 +357,67 @@ class Presenter:
     def cancel_update(self) -> None:
         if self._installing:
             self._installer.cancel()
+
+    def select_play(self, index: int | None) -> None:
+        self._selected = index
+        self._refresh()
+
+    def open_naming(self) -> None:
+        if not self._can_name():
+            return
+        try:
+            songs = read_songs(self._form.settings().songs).songs
+        except InputError as error:
+            self._log(f"曲名を入力できません: {error}")
+            return
+        play, folder = self._records.unnamed[self._selected], Path(self._form.folder)
+        self._target = folder, play
+        self._titles = sorted({music.title for music in songs})
+        picture = title_picture(folder, play)
+        row = dict(zip(PLAY_COLUMNS, self._records.plays[self._selected], strict=True))
+        shown = [row["日時"], row["難易度"], f"スコア {row['スコア'] or '不明'}", row["王冠"]]
+        self._window.show_naming(NamingView(
+            "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING, self._titles))
+
+    def search_titles(self, text: str) -> None:
+        found = search_titles(text, self._titles)
+        self._window.show_title_choices(found)
+        self._window.show_naming_message("" if found else "該当する曲がありません。楽曲リストに無い曲は記録できません")
+
+    def name_play(self, title: str | None) -> None:
+        if self._naming or self._target is None:
+            return
+        if not self._is_editable():
+            self._window.show_naming_message("監視中は曲名を入力できません")
+            return
+        if title is None:
+            self._window.show_naming_message("一覧から曲名を選んでください")
+            return
+        self._naming = True
+        self._refresh()
+        self._window.show_naming_message("記録しています…")
+        self._namer.start(*self._target, title, self._form.settings().songs)
+
+    def _take_named(self) -> None:
+        outcome = self._namer.take() if self._naming else None
+        if outcome is None:
+            return
+        self._naming = False
+        match outcome:
+            case Named():
+                self._target = None
+                self._log(_named_line(outcome))
+                if not self._closing:
+                    self._window.close_naming()
+                    self.reload_records()
+            case NamingFailed(reason):
+                self._log(f"曲名を記録できません: {reason}")
+                if not self._closing:
+                    self._window.show_naming_message(f"記録できませんでした。{reason}")
+        self._refresh()
+
+    def _can_name(self) -> bool:
+        return self._is_editable() and self._selected in self._records.unnamed
 
     def _amend(self, **values: str | bool) -> None:
         self._form = replace(self._form, **values)
@@ -314,19 +436,28 @@ class Presenter:
                 self._records_failure = failure
                 self._log(f"記録の読み込みに失敗: {failure[1]}")
             note = "記録の読み込みに失敗（詳細は「ログ」タブ）"
-            self._window.show_records(Records(), note, note)
+            self._show_records(Records(), note, note)
             return
         self._records_failure = None
         bests, plays = len(records.bests), len(records.plays)
         limit = f"新しい順に {PLAY_LIMIT} 件まで表示"
-        self._window.show_records(
+        if records.unnamed:
+            limit += "。曲名が空欄の行は、停止中に選んで曲名を入力できます"
+        self._show_records(
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
             f"{plays} 件。{limit}" if plays else f"プレイ履歴なし。{limit}",
         )
 
+    def _show_records(self, records: Records, best_note: str, play_note: str) -> None:
+        self._records = records
+        self._selected = None  # 行が入れ替わり、選択は消える
+        self._window.show_records(records, best_note, play_note)
+        self._refresh()
+
     def _poll(self) -> None:
         try:
+            self._take_named()
             self._take_events()
             self._take_update()
         finally:  # 途中で失敗しても、ウィンドウを閉じられなくならないように続ける
@@ -421,7 +552,7 @@ class Presenter:
         self._window.show_controls(self._controls())
 
     def _is_editable(self) -> bool:
-        return self._status == MonitorStatus.STOPPED and not self._closing and not self._installing
+        return self._status == MonitorStatus.STOPPED and not (self._closing or self._installing or self._naming)
 
     def _controls(self) -> Controls:
         editable = self._is_editable()
@@ -429,6 +560,7 @@ class Presenter:
             start=editable,
             stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
             settings=editable,
+            name=self._can_name(),
         )
 
     def _log(self, text: str) -> None:
@@ -438,3 +570,14 @@ class Presenter:
         removed = max(0, self._log_count + len(added) - LOG_LINES)
         self._log_count += len(added) - removed
         self._window.update_log(removed, added)
+
+
+def _named_line(named: Named) -> str:
+    parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
+    if named.learned:
+        parts.append("次から自動で決まります")
+    if not named.unique:
+        parts.append("同じ曲名の曲が 2 つ以上あるため、自己ベストには入りません")
+    if named.unread:
+        parts.append(f"画像を読み込めず、同じ曲か調べられなかった記録が {named.unread} 件あります")
+    return "。".join(parts)

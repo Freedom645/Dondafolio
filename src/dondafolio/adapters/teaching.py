@@ -35,7 +35,7 @@ def teach_title(folder: Path, stamp: str, text: str, songs: Path, *, overwrite: 
     if not STAMP.fullmatch(stamp):
         raise InputError(f"stamp の形式が正しくありません。20260102-030405 のように、拡張子なしで入力してください: {stamp}")
     title = _decide_title(text, songs)
-    mask = _read_mask(folder / SHOTS / f"{stamp}.png")
+    mask = read_mask(folder / SHOTS / f"{stamp}.png")
     database = folder / DATABASE
     try:
         with closing(Store(database, existing=True)) as store:
@@ -71,7 +71,8 @@ def _decide_title(text: str, songs: Path) -> str:
     return found[0]
 
 
-def _read_mask(shot: Path) -> np.ndarray:
+def read_mask(shot: Path) -> np.ndarray:
+    """リザルト画像の曲名の形。読めなければ InputError。"""
     try:
         cut = ResultTitleCutter().cut(read_image(shot))
     except ImageFileError as error:

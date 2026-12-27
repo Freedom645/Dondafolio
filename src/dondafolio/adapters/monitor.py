@@ -11,6 +11,7 @@ from .settings import InputError, WatchSettings
 from .watch import Desktop, WindowsDesktop, open_windows_ocr, watch
 
 THREAD_NAME = "dondafolio-monitor"
+TITLE_HINT = "監視を停止すると、「プレイ履歴」のタブで曲名を入力できます"
 
 
 class MonitorStatus(StrEnum):
@@ -139,7 +140,8 @@ class Monitor:
     def _run(self, settings: WatchSettings, stop: threading.Event) -> None:
         try:
             # ウィンドウを探すもの、取り込み元、OCR、SQLite は、すべて watch の中で作られて片付けられる
-            watch(settings, self._desktop, stop.wait, self._clock, self, self._open_ocr, stop.is_set)
+            watch(settings, self._desktop, stop.wait, self._clock, self, self._open_ocr, stop.is_set,
+                  title_hint=TITLE_HINT)
         except (InputError, OSError) as error:
             self._add(Failed(str(error) or type(error).__name__))
         except BaseException as error:  # 何が起きても、黙って消えずに理由を届ける
