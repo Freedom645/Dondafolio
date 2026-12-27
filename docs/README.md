@@ -1,0 +1,44 @@
+# 開発者向けの文書
+
+アプリの使い方は、[使い方のページ](https://freedom645.github.io/Dondafolio/)を見てください。
+ここにあるのは、コマンドでの使い方、作り、出力の形、運用の説明です。
+
+## 開発を始める
+
+Python 3.11 以降が要ります。リポジトリの直下で次を打つと、部品を入れて、すべての検査とテストを行います。
+
+```
+python -m pip install -e ".[dev]"
+python scripts/check.py
+```
+
+守ることと作りは [`CLAUDE.md`](../CLAUDE.md) にあります。
+
+## 機能ごとの説明
+
+どこまで実機で確かめたかも、それぞれの文書に書いてあります。
+
+| 文書 | 内容 |
+|---|---|
+| [watch.md](watch.md) | 画面を見続けて `state.txt` を書き、リザルトを記録する |
+| [gui.md](gui.md) | ウィンドウのボタンで監視を始めて止め、自己ベストとプレイ履歴を表で見る |
+| [stream.md](stream.md) | いまの曲、直近の履歴、本日の成果などを OBS に出す |
+| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む |
+
+## データと画像認識
+
+| 文書 | 内容 |
+|---|---|
+| [file-output.md](file-output.md) | 出力ファイルの形。ほかのツールから読むための約束 |
+| [song-list.md](song-list.md) | 楽曲リストの形と出どころ、曲名の決め方 |
+| [screen-layout.md](screen-layout.md) | ゲームの画面の座標 |
+| [check-images.md](check-images.md) | 手元のスクリーンショットで読み取りを確かめる。認識用データの作り方 |
+
+## 配布と運用
+
+| 文書 | 内容 |
+|---|---|
+| [release.md](release.md) | 配布する zip の中身、版の上げ方、公開の手順 |
+| [`CHANGELOG.md`](../CHANGELOG.md) | 版ごとの、利用者に関係する変更。書き方と時期は release.md |
+| [maintainer/autodev.md](maintainer/autodev.md) | GitHub Actions による自動開発の仕組みと止め方。所有者向け |
+| [`GOALS.md`](../GOALS.md) | 自動開発に渡す目標。人間が書く |

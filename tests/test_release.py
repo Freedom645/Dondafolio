@@ -24,6 +24,12 @@ def test_the_tag_in_the_steps_is_the_current_version():
     assert re.findall(r"git \S+ .*?(v\d\S*)", (ROOT / "docs/release.md").read_text(encoding="utf-8")) == [f"v{version}"] * 2
 
 
+def test_the_changelog_starts_with_the_unreleased_changes_and_the_current_version():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    unreleased, current = re.findall(r"^## (.+)$", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)[:2]
+    assert unreleased == "未公開" and re.fullmatch(rf"{re.escape(version)}（\d{{4}}-\d\d-\d\d）", current)
+
+
 def test_only_the_draft_job_can_write():
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     before, draft = workflow.split("\n  draft:\n")
