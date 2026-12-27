@@ -395,11 +395,11 @@ def test_real_naming_dialog(folder):
         presenter = Presenter(window, FakeMonitor(), SimpleNamespace(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form(str(folder.path), songs=str(folder.songs), updates_asked=True))
-        table = window._plays.rows
-        named, unnamed = table.get_children()
+        table = window._plays.table
+        named, unnamed = range(len(table.rows))
         states = []
         for row in (named, unnamed):
-            table.selection_set(row)
+            table.select(row)
             window._root.update()
             states.append(window._name.instate(["!disabled"]))
         assert states == [False, True]
@@ -418,7 +418,7 @@ def test_real_naming_dialog(folder):
             assert time.monotonic() < deadline
             window._root.update()
             time.sleep(0.01)
-        assert window._plays.rows.item(window._plays.rows.get_children()[1], "values")[1] == DRUM
+        assert window._plays.table.rows[1][1] == DRUM
         window.show_naming(NamingView("", None, "", ["1", "{2}"]))
         window._naming.choices.selection_set(1)
         assert window._naming.chosen() == "{2}"

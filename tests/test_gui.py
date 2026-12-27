@@ -608,7 +608,7 @@ def test_real_window(tmp_path, preferences):
         window = TkWindow()
 
         def count():
-            counts.append([len(table.rows.get_children()) for table in (window._bests, window._plays)])
+            counts.append([len(table.table.rows) for table in (window._bests, window._plays)])
 
         def use():
             try:
