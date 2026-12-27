@@ -103,7 +103,7 @@ class SongIdentifier:
             match = self._match(title, cut.mask)
             if match is None:
                 continue
-            if width > MAX_LETTER_WIDTH * _letter_count(match.title):
+            if width > MAX_LETTER_WIDTH * letter_count(match.title):
                 too_wide.add(match.title)
             else:
                 matches.append(match)
@@ -250,9 +250,9 @@ def count_numeral_lines(mask: np.ndarray) -> int:
 
 def _fits(title: str, width: int) -> bool:
     """曲名の字数と、画面の字の幅が合うか。"""
-    return MIN_LETTER_WIDTH * _letter_count(title) <= width <= MAX_LETTER_WIDTH * _letter_count(title)
+    return MIN_LETTER_WIDTH * letter_count(title) <= width <= MAX_LETTER_WIDTH * letter_count(title)
 
 
-def _letter_count(title: str) -> float:
+def letter_count(title: str) -> float:
     """全角を 1、半角を 0.5 と数えた字数。"""
     return sum(1 if unicodedata.east_asian_width(char) in "WF" else 0.5 for char in title)

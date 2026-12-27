@@ -63,9 +63,13 @@ def make_title_features(samples: Iterable[tuple[str, np.ndarray]]) -> str:
     few = sorted(title for title, cells in found.items() if len(cells) < IMAGES_MIN)
     if few:
         raise ValueError(f"画像が {IMAGES_MIN} 枚に足りない曲があります: {', '.join(few)}")
-    rows = [f"  {json.dumps(title, ensure_ascii=False)}: "
-            f"{np.rint(np.mean(cells, axis=0) * (LEVELS - 1)).astype(int).ravel().tolist()}"
-            for title, cells in sorted(found.items())]
+    return write_titles({title: np.rint(np.mean(cells, axis=0) * (LEVELS - 1)).astype(int).ravel().tolist()
+                         for title, cells in found.items()})
+
+
+def write_titles(titles: Mapping[str, list[int]]) -> str:
+    """曲名ごとの 36 個の数値から、ファイルの中身を作る。"""
+    rows = [f"  {json.dumps(title, ensure_ascii=False)}: {cells}" for title, cells in sorted(titles.items())]
     return f'{{\n"format_version": {FORMAT_VERSION},\n"titles": {{\n' + ",\n".join(rows) + "\n}\n}\n"
 
 
