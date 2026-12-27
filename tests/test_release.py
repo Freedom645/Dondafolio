@@ -43,9 +43,9 @@ def packed(tmp_path):
     """正しい構成の、同梱した `dondafolio` フォルダ。"""
     folder = tmp_path / "dondafolio"
     shutil.copytree(SOURCE / "browser_source", folder / "browser_source")
-    (folder / "data").mkdir()
-    for name in ("songs.tsv", "features.json"):
-        (folder / "data" / name).touch()
+    for name in ("data/songs.tsv", "data/features.json", "adapters/gui/icon.ico"):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).touch()
     return folder
 
 
@@ -71,7 +71,9 @@ def test_an_extra_file_is_found(packed, name):
 def test_the_data_is_kept_out_of_the_code_license():
     code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
     assert code.startswith("MIT License\n") and "データ" not in code
-    assert all(f"| `src/dondafolio/{name}` |" in data for name in OWN_DATA)
+    terms = data.split("\n\n## ")[0]
+    assert all(f"| `src/dondafolio/{name}`" in terms for name in OWN_DATA)
+    assert all(f"`{name}`" in terms for name in ("site/favicon.ico", "assets/icon.svg", "assets/icon.png"))
     assert "| `site/images/*.png` |" not in data and "（`site/images/*.png`）は、コードと文書と同じ MIT ライセンスです" in data
 
 
