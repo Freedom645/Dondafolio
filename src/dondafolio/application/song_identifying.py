@@ -15,12 +15,12 @@ from dondafolio.domain.song_match import (
     numbered_titles,
 )
 
-from .ports import CutTitle, SubtitleCutter, TextReader, TitleCutter, TitleMemory
+from .ports import CutTitle, SubtitleCutter, TextReader, TitleCutter, TitleHints, TitleMemory
 
 # 曲名の 1 字あたりの幅の上限（1920×1080 の画素）。実測の 177 曲では 41.7〜61.9。
 # 字が読み落とされると、残った字と同じ名前の別の曲に完全に一致することがあり、幅でしか気づけない
 MAX_LETTER_WIDTH = 70
-MIN_LETTER_WIDTH = 38  # 字の抜けた読みから決めるときだけ使う下限。実測の 191 曲では、狭いもので 41.5
+MIN_LETTER_WIDTH = 38  # 字の抜けた読みか、標準の曲名データから決めるときだけ使う下限。実測の 191 曲では、狭いもので 41.5
 
 # プレイ開始画面の字を覚えるときに許す、リザルトの字との幅と高さの差。1 字（41 以上）の欠けには気づける広さ。
 # 実測の差は、幅が 440 ほどの曲名で 10、1〜2 字の曲名と高さで 3 まで
@@ -41,11 +41,11 @@ class IdentifiedSong:
 
 
 class SongIdentifier:
-    """覚えた曲名の画像で引き、引けなければ OCR で読む。musics は今の楽曲リスト。"""
+    """覚えた曲名の画像で引き、引けなければ OCR で読む。それでも決まらなければ hints で探す。musics は今の楽曲リスト。"""
 
     def __init__(self, cutter: TitleCutter, memory: TitleMemory, ocr: TextReader,
                  musics: Iterable[Music], log: Callable[[str], object], hint: str = "",
-                 detail: Callable[[str], object] = lambda text: None) -> None:
+                 detail: Callable[[str], object] = lambda text: None, hints: TitleHints | None = None) -> None:
         """hint は、画面に曲名の字はあるのに決まらなかったとき、ログの最後に足す案内。
 
         detail には、不具合を調べるときだけ要ること（OCR の読み）を渡す。
@@ -57,6 +57,7 @@ class SongIdentifier:
         self._log = log
         self._hint = hint
         self._detail = detail
+        self._hints = hints
 
     def identify(self, image: np.ndarray, known: bool = False) -> IdentifiedSong | None:
         """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
@@ -110,11 +111,12 @@ class SongIdentifier:
         if len(titles) > 1:
             return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts, known)
         if not titles:
-            partial = match_partial(
-                read, self._musics,
-                lambda title: MIN_LETTER_WIDTH * _letter_count(title) <= width <= MAX_LETTER_WIDTH * _letter_count(title))
+            partial = match_partial(read, self._musics, lambda title: _fits(title, width))
             if partial is not None and self._numbered(partial.title, cut.mask) == partial.title:
                 return IdentifiedSong(partial.title, partial.music)
+            guessed = self._guess(cut.mask)
+            if guessed is not None:
+                return guessed
             return self._give_up(
                 f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts, known)
         # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため
@@ -122,6 +124,20 @@ class SongIdentifier:
         if exact:
             self._remember(matches[0].title, cut.mask)
         return IdentifiedSong(matches[0].title, matches[0].music, cut.mask if exact else None)
+
+    def _guess(self, mask: np.ndarray) -> IdentifiedSong | None:
+        """同梱した粗い特徴から決めた曲。誤りを固定しないよう、字の形は覚えない。"""
+        if self._hints is None:
+            return None
+        near = {title for title in self._hints.near_titles(mask) if _fits(title, mask.shape[1])}
+        if len(near) != 1:
+            return None
+        title = near.pop()
+        found = [music for music in self._musics if music.title == title]
+        if not found or self._numbered(title, mask) != title:
+            return None
+        self._detail(f"標準の曲名データから特定: {title}")
+        return IdentifiedSong(title, found[0] if len(found) == 1 else None)
 
     def _match(self, text: str, mask: np.ndarray) -> SongMatch | None:
         """読み text から決めた曲名。Ⅰ・Ⅱ・Ⅲ だけが違う曲があれば、OCR ではなく字の形で見分ける。"""
@@ -229,6 +245,11 @@ def count_numeral_lines(mask: np.ndarray) -> int:
             break
         count, left = count + 1, start
     return count
+
+
+def _fits(title: str, width: int) -> bool:
+    """曲名の字数と、画面の字の幅が合うか。"""
+    return MIN_LETTER_WIDTH * _letter_count(title) <= width <= MAX_LETTER_WIDTH * _letter_count(title)
 
 
 def _letter_count(title: str) -> float:

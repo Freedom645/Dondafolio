@@ -273,3 +273,54 @@ def test_a_numeral_remembered_wrongly_is_not_used(store, logs):
 def test_a_numeral_without_similar_songs_is_read_as_before(store, logs):
     songs = musics("架空の世界 Ⅱ", "まったく別のタイトル")
     assert SongIdentifier(LinesCutter(0), store, FakeOcr(*["架空の世界 Ⅱ"] * 4), songs, logs.append).identify(IMAGE).title == "架空の世界 Ⅱ"
+
+
+# ---- 標準の曲名データ ----
+
+class FakeHints:
+    def __init__(self, *titles):
+        self.titles = list(titles)
+
+    def near_titles(self, mask):
+        return self.titles
+
+
+@pytest.fixture
+def hinted(store, logs):
+    def run(songs, *near, width=200, ocr=None):
+        return SongIdentifier(FakeCutter(width), store, ocr or FakeOcr(), songs, logs.append,
+                              hints=FakeHints(*near)).identify(IMAGE)
+
+    return run
+
+
+def test_the_bundled_data_decides_when_ocr_does_not(hinted, store, logs):
+    songs = musics("架空の歌", "架空の笛")
+    assert hinted(songs, "架空の歌") == IdentifiedSong("架空の歌", songs[0])
+    assert remembered(store, 200) is None  # 誤りだったときに固定しないよう、覚えない
+    assert logs == []
+
+
+def test_ocr_goes_before_the_bundled_data(hinted):
+    assert hinted(musics("架空の歌", "架空の笛"), "架空の笛", ocr=FakeOcr(*["架空の歌"] * 4)).title == "架空の歌"
+
+
+@pytest.mark.parametrize("near, width", [
+    ([], 200),
+    (["架空の歌", "架空の笛"], 200),  # 1 つに決まらない
+    (["リストに無い"], 300),
+    (["架空の歌"], 281),  # 字数と幅が合わない
+    (["架空の歌"], 151),
+])
+def test_the_bundled_data_leaves_doubtful_songs_empty(hinted, near, width):
+    assert hinted(musics("架空の歌", "架空の笛"), *near, width=width) is None
+
+
+def test_the_bundled_data_does_not_settle_ocr_that_disagrees(hinted):
+    ocr = FakeOcr("架空の歌", "架空の笛", "", "")
+    assert hinted(musics("架空の歌", "架空の笛"), "架空の歌", ocr=ocr) is None
+
+
+def test_the_bundled_data_leaves_songs_with_the_same_title_undecided(hinted):
+    songs = [Music(1, "", "架空の歌", subtitle="一"), Music(2, "", "架空の歌", subtitle="二")]
+    assert hinted(songs, "架空の歌") == IdentifiedSong("架空の歌", None)

@@ -30,10 +30,11 @@ from .settings import WatchSettings, load_inputs, make_reader
 from .store import Store
 from .streaming import LOG_LINES
 from .teaching import teaching_hint
-from .vision.feature_reader import BUNDLED_FEATURES
+from .vision.feature_reader import BUNDLED_FEATURES, FeatureFileError
 from .vision.intro import IntroTitleCutter, is_intro
 from .vision.screen_reader import LayoutScreenReader
 from .vision.select import SelectTitleCutter, is_same_letters, read_select
+from .vision.title_features import TitleFeatures, load_title_features
 from .vision.title_ocr import ResultTitleCutter
 
 
@@ -411,7 +412,8 @@ def watch(
             song = StartingSong(
                 is_intro,
                 intro.identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail).identify,
+                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail,
+                               _title_hints(log)).identify,
                 intro.learn,
                 log,
                 SubtitleIdentifier(cutter, ocr, musics, log_intro, logged.detail).complete,
@@ -503,6 +505,15 @@ def _selected_song(stream: LiveStream, store: Store, ocr: TextReader, musics: li
     identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log)
     return SelectedSong(read_select, is_same_letters, identifier.identify,
                         SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log)
+
+
+def _title_hints(log: Callable[[str], object]) -> TitleFeatures | None:
+    """標準の曲名データ。使えなくても、OCR と覚えた字だけで続ける。"""
+    try:
+        return load_title_features()
+    except (OSError, FeatureFileError) as error:
+        log(f"標準の曲名データを使えません: {error}")
+        return None
 
 
 def _templates_name(path: Path | None) -> str:
