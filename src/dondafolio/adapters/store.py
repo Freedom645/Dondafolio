@@ -106,7 +106,8 @@ CREATE TABLE IF NOT EXISTS unread_intro (
     play_id INTEGER,            -- 同じプレイの履歴。リザルトが無ければ NULL
     width   INTEGER NOT NULL,
     height  INTEGER NOT NULL,
-    bits    BLOB    NOT NULL    -- title_image と同じ
+    bits    BLOB    NOT NULL,   -- title_image と同じ
+    learned INTEGER NOT NULL    -- 1 なら、title_image から曲名が 1 つに決まる。一覧を出すたびに比べると遅いので残す
 );
 """
 
@@ -404,6 +405,7 @@ class Store:
             if title in self._titles_like(mask):
                 return False
             self._put_title(title, mask)
+            self._judge_intros([mask])
             return True
 
     @_as_os_error("曲名を学習できません")
@@ -427,6 +429,7 @@ class Store:
         added = all(row["title"] != title for row in known)
         if added:
             self._put_title(title, mask)
+        self._judge_intros([mask, *(_title_mask(row) for row in known if row["title"] != title)])
         return added, others
 
     def _put_title(self, title, mask):
@@ -469,8 +472,19 @@ class Store:
                 return known[0]["id"]
             height, width = mask.shape
             return self.db.execute(
-                "INSERT INTO unread_intro (seen_at, width, height, bits) VALUES (?,?,?,?)",
-                (seen_at, width, height, np.packbits(mask > 0).tobytes())).lastrowid
+                "INSERT INTO unread_intro (seen_at, width, height, bits, learned) VALUES (?,?,?,?,?)",
+                (seen_at, width, height, np.packbits(mask > 0).tobytes(), self._is_learned(mask))).lastrowid
+
+    def _judge_intros(self, masks):
+        """masks の形で覚えた曲名を変えた後に、同じ形のプレイ開始画面の learned を直す。トランザクションの中で呼ぶ。"""
+        if not self._columns("unread_intro"):  # 表を足す前の古いデータベースに、コマンドで教えた
+            return
+        rows = {row["id"]: row for mask in masks for row in self._rows_like("unread_intro", mask)}
+        self.db.executemany("UPDATE unread_intro SET learned=? WHERE id=?",
+                            [(self._is_learned(_title_mask(row)), number) for number, row in rows.items()])
+
+    def _is_learned(self, mask):
+        return len(self._titles_like(mask)) == 1
 
     @_as_os_error("プレイ開始画面の曲名を保存できません")
     def link_intro(self, intro_id, play_id):
@@ -495,11 +509,10 @@ class Store:
                 return []
             rows = self.db.execute(
                 "SELECT i.*, p.title FROM unread_intro i LEFT JOIN play p ON p.id = i.play_id"
-                " ORDER BY i.seen_at DESC, i.id DESC").fetchall()
-            masks = [(row, _title_mask(row)) for row in rows]
-            # 残した後に、リザルトやほかのプレイから覚えたものは除く
-            return [{"id": row["id"], "seen_at": row["seen_at"], "title": row["title"], "mask": mask}
-                    for row, mask in masks if mask is not None and len(self._titles_like(mask)) != 1]
+                " WHERE i.learned = 0 ORDER BY i.seen_at DESC, i.id DESC").fetchall()
+        masks = [(row, _title_mask(row)) for row in rows]
+        return [{"id": row["id"], "seen_at": row["seen_at"], "title": row["title"], "mask": mask}
+                for row, mask in masks if mask is not None]
 
     # ---- セッション ----
 

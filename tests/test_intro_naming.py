@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from dondafolio.adapters import store as store_module
 from dondafolio.adapters.gui.preferences import Form
 from dondafolio.adapters.gui.presenter import NAMING_INTRO, Presenter
 from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
@@ -123,6 +124,41 @@ def test_an_intro_of_another_size_is_not_taught_with_the_record(folder):
     folder.name(record)
     [intro] = unread(folder)
     assert intro["title"] == DRUM and intro["mask"].shape == part.shape
+
+
+def test_the_list_follows_what_is_learned_without_comparing(folder, mask, monkeypatch):
+    def listed():
+        with monkeypatch.context() as patch:  # 覚えた曲名が増えるほど、一覧が遅くならないように
+            patch.setattr(store_module, "is_same_title", lambda *masks: pytest.fail("一覧を出すときに比べた"))
+            return len(unread(folder))
+
+    keep(folder, mask)
+    assert listed() == 1
+    with closing(Store(folder.database)) as store:
+        store.remember_title(DRUM, mask)
+        assert listed() == 0
+        store.remember_title(FLUTE, mask)  # 2 つの曲名が当てはまり、決まらない
+        assert listed() == 1
+        store.teach_title(FLUTE, mask, overwrite=True)
+        assert listed() == 0
+    keep(folder, mask)  # もう一度見ても、学習済みのまま
+    assert listed() == 0
+
+
+def test_an_intro_already_learned_is_not_listed(folder, mask):
+    with closing(Store(folder.database)) as store:
+        store.teach_title(DRUM, mask)
+    keep(folder, mask)
+    assert unread(folder) == []
+
+
+def test_a_database_without_the_table_can_still_be_taught(folder, mask):
+    with closing(Store(folder.database)):
+        pass
+    folder.query("DROP TABLE unread_intro")
+    with closing(Store(folder.database, existing=True)) as store:
+        assert store.teach_title(DRUM, mask) == (True, [])
+        assert store.find_title(mask) == DRUM
 
 
 def test_unusable_inputs_teach_nothing(folder, mask, tmp_path):
