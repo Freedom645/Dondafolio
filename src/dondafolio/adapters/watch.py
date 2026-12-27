@@ -50,6 +50,10 @@ class Desktop(Protocol):
         """使い方のページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_stream(self) -> None:
+        """配信ページの入口をブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
     def open_release(self, version: str) -> None:
         """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -77,6 +81,11 @@ class WindowsDesktop:
         from ..infra.shell import open_manual
 
         open_manual()
+
+    def open_stream(self) -> None:
+        from ..infra.shell import open_stream
+
+        open_stream()
 
     def open_release(self, version: str) -> None:
         from ..infra.shell import open_release

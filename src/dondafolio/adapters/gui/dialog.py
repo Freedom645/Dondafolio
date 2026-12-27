@@ -74,6 +74,7 @@ class SettingsDialog(Dialog):
         self._songs = tkinter.StringVar(window, form.songs)
         self._templates = tkinter.StringVar(window, form.templates)
         self._check_updates = tkinter.BooleanVar(window, form.check_updates)
+        self._stream = tkinter.BooleanVar(window, form.stream)
 
         page.columnconfigure(1, weight=1)
         self._place(
@@ -81,13 +82,15 @@ class SettingsDialog(Dialog):
             ttk.Button(page, text="参照…", command=self._choose_folder))
         ttk.Checkbutton(page, text="リザルト画面の画像を保存する", variable=self._save_images).grid(
             row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        ttk.Checkbutton(page, text="OBS 用のページを配信する（この PC の中だけ）", variable=self._stream).grid(
+            row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         ttk.Checkbutton(page, text="起動時に新しいバージョンを確認する", variable=self._check_updates).grid(
-            row=2, column=1, sticky="w", padx=PAD, pady=PAD)
+            row=3, column=1, sticky="w", padx=PAD, pady=PAD)
         self.check = ttk.Button(page, text="更新を確認", command=actions.check_updates)
-        self.check.grid(row=2, column=2, sticky="ew", padx=PAD, pady=PAD)
+        self.check.grid(row=3, column=2, sticky="ew", padx=PAD, pady=PAD)
 
         developer = ttk.LabelFrame(page, text="開発者向け（通常は変更不要）", padding=PAD)
-        developer.grid(row=3, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
+        developer.grid(row=4, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
         developer.columnconfigure(1, weight=1)
         self.titles = ttk.Combobox(developer, textvariable=self._title)
         self.refresh = ttk.Button(developer, text="更新", command=actions.refresh_titles)
@@ -101,9 +104,9 @@ class SettingsDialog(Dialog):
                 developer, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 
         self.message = ttk.Label(page)
-        self.message.grid(row=4, column=0, columnspan=3, sticky="w", padx=PAD)
+        self.message.grid(row=5, column=0, columnspan=3, sticky="w", padx=PAD)
         buttons = ttk.Frame(page)
-        buttons.grid(row=5, column=0, columnspan=3, sticky="e")
+        buttons.grid(row=6, column=0, columnspan=3, sticky="e")
         self.save = ttk.Button(buttons, text="保存", command=lambda: actions.apply_settings(self.form()))
         self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
         for button in (self.save, self.cancel):
@@ -114,7 +117,8 @@ class SettingsDialog(Dialog):
     def form(self) -> Form:
         return replace(
             self._form, folder=self._folder.get(), title=self._title.get(), save_images=self._save_images.get(),
-            templates=self._templates.get(), songs=self._songs.get(), check_updates=self._check_updates.get())
+            templates=self._templates.get(), songs=self._songs.get(), check_updates=self._check_updates.get(),
+            stream=self._stream.get())
 
     @staticmethod
     def _place(page: ttk.Widget, row: int, name: str, field: ttk.Widget, button: ttk.Button) -> None:

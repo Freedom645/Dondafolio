@@ -6,7 +6,7 @@ from pathlib import Path
 
 from ..files import write_bytes_atomic
 from ..program import app_root
-from ..settings import WatchSettings
+from ..settings import STREAM_PORT, WatchSettings
 from ..songs import BUNDLED_SONGS
 from ..vision.feature_reader import BUNDLED_FEATURES
 
@@ -26,6 +26,7 @@ class Form:
     templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
+    stream: bool = False  # OBS 用のページを、この PC の中だけに配信する
     # ここから下は、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
@@ -52,6 +53,7 @@ class Form:
             songs=Path(self.songs) if self.songs else BUNDLED_SONGS,
             save_images=self.save_images,
             ocr_required=False,
+            stream_port=STREAM_PORT if self.stream else None,
         )
 
 
