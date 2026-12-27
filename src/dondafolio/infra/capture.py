@@ -1,4 +1,4 @@
-"""Windows Graphics Capture で、タイトルで指定したウィンドウ 1 つだけを取り込む。
+"""Windows Graphics Capture で、タイトルで指定したウィンドウ 1 つだけを取り込む。枠を消せない Windows では画面を写す。
 
 application の WindowFinder と CaptureSource を満たす（import はできないので形だけ合わせる）。
 """
@@ -11,27 +11,19 @@ from contextlib import closing
 
 import numpy as np
 
-from .windows import WindowsApi, content_area, find_window
+from .screen_copy import ScreenApi, ScreenCopy
+from .windows import WindowsApi, bgr_from_bgra, content_area, find_window
 from .winrt_calls import explained, prepare_threads, wait_for
 
 FRAME_BUFFERS = 2
 COPY_TIMEOUT = 2.0  # GPU から画像を写すのを待つ上限（秒）
+BORDERLESS_BUILD = 20348  # 取り込んでいる印の枠を消せる、最初の Windows のビルド番号。Windows 10 はすべてこれより小さい
 
 D3D_DRIVER_TYPE_HARDWARE = 1
 D3D_DRIVER_TYPE_WARP = 5  # GPU を使わない、OS 付属のソフトウェア描画
 D3D11_CREATE_DEVICE_BGRA_SUPPORT = 0x20
 D3D11_SDK_VERSION = 7
 IID_IDXGI_DEVICE = uuid.UUID("54ec77fa-1377-44e6-8c32-88fd5f44c84c")
-
-
-def bgr_from_bgra(data, start: int, width: int, height: int, stride: int) -> np.ndarray:
-    """1 行が stride バイトの BGRA の並びから、BGR の画像の写しを作る。"""
-    size = memoryview(data).nbytes
-    if (min(width, height) <= 0 or start < 0 or stride < width * 4
-            or start + stride * (height - 1) + width * 4 > size):
-        raise OSError(f"取り込んだ画像の並びがおかしい: {width}×{height}、1 行 {stride}、全体 {size} バイト")
-    pixels = np.ndarray((height, width, 4), np.uint8, buffer=data, offset=start, strides=(stride, 4, 1))
-    return pixels[:, :, :3].copy()
 
 
 class GraphicsApi:
@@ -59,6 +51,10 @@ class GraphicsApi:
         self._wrap_device = create_direct3d11_device_from_dxgi_device
         self._read_mode = BitmapBufferAccessMode.READ
         self._bitmaps = SoftwareBitmap
+
+    def can_hide_border(self) -> bool:
+        """取り込んでいる印の枠を消せる Windows か。"""
+        return sys.getwindowsversion().platform_version[2] >= BORDERLESS_BUILD
 
     def is_supported(self) -> bool:
         return self._sessions.is_supported()
@@ -227,16 +223,19 @@ class WindowCapture:
 class TitledWindowFinder:
     """タイトルが完全に一致するウィンドウを探して、取り込みを始める。Windows 以外で作ると OSError。"""
 
-    def __init__(self, title: str, windows=None, graphics=None) -> None:
+    def __init__(self, title: str, windows=None, graphics=None, screen=None) -> None:
         self._title = title
         self._windows = WindowsApi() if windows is None else windows
         self._graphics = GraphicsApi() if graphics is None else graphics
+        self._screen = ScreenApi() if screen is None else screen
 
-    def find(self) -> WindowCapture | None:
+    def find(self) -> WindowCapture | ScreenCopy | None:
         """ウィンドウが無ければ None。同じタイトルのウィンドウが複数あるか、始められなければ OSError。"""
         window = find_window(self._windows, self._title)
         if window is None:
             return None
+        if not self._graphics.can_hide_border():
+            return ScreenCopy(window.handle, self._windows, self._screen)
         with explained("画面キャプチャの対応状況を確認できません"):
             supported = self._graphics.is_supported()
         if not supported:

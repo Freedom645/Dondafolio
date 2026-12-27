@@ -11,9 +11,9 @@ from dondafolio.infra.capture import (
     GraphicsApi,
     TitledWindowFinder,
     WindowCapture,
-    bgr_from_bgra,
 )
-from dondafolio.infra.windows import Rect, Window
+from dondafolio.infra.screen_copy import ScreenCopy
+from dondafolio.infra.windows import Rect, Window, bgr_from_bgra
 
 on_windows = pytest.mark.skipif(sys.platform != "win32", reason="winrt は Windows にしか無い")
 
@@ -70,7 +70,7 @@ class FakeGraphics:
         self.error = error or OSError("boom")
         self.device, self.pool, self.session = Resource(), Pool(), Session()
         self.handles, self.recreated = [], []
-        self.supported = True
+        self.supported = self.borderless = True
         if fail == "start":
             self.session.start_error = self.error
 
@@ -78,6 +78,9 @@ class FakeGraphics:
         if self.fail == name:
             raise self.error
         return result
+
+    def can_hide_border(self):
+        return self.borderless
 
     def is_supported(self):
         return self._do("supported", self.supported)
@@ -262,7 +265,7 @@ def test_failure_while_receiving_frames_closes_the_received_one(capture, graphic
 
 
 def test_finder_captures_only_the_titled_window(graphics):
-    finder = TitledWindowFinder("架空のウィンドウ", FakeWindows(["別のウィンドウ", "架空のウィンドウ"]), graphics)
+    finder = TitledWindowFinder("架空のウィンドウ", FakeWindows(["別のウィンドウ", "架空のウィンドウ"]), graphics, "screen")
     assert isinstance(finder.find(), WindowCapture)
     assert graphics.handles == [8]
     assert graphics.session.started
@@ -270,20 +273,26 @@ def test_finder_captures_only_the_titled_window(graphics):
 
 @pytest.mark.parametrize("titles", [[], ["別のウィンドウ"]])
 def test_finder_without_the_window(graphics, titles):
-    assert TitledWindowFinder("架空のウィンドウ", FakeWindows(titles), graphics).find() is None
+    assert TitledWindowFinder("架空のウィンドウ", FakeWindows(titles), graphics, "screen").find() is None
     assert graphics.handles == []
 
 
 def test_finder_does_not_choose_from_many(graphics):
     with pytest.raises(OSError, match="2 個"):
-        TitledWindowFinder("架空のウィンドウ", FakeWindows(["架空のウィンドウ"] * 2), graphics).find()
+        TitledWindowFinder("架空のウィンドウ", FakeWindows(["架空のウィンドウ"] * 2), graphics, "screen").find()
+    assert graphics.handles == []
+
+
+def test_finder_copies_the_screen_when_the_border_cannot_be_hidden(windows, graphics):
+    graphics.borderless = graphics.supported = False
+    assert isinstance(TitledWindowFinder("架空のウィンドウ", windows, graphics, "screen").find(), ScreenCopy)
     assert graphics.handles == []
 
 
 def test_finder_on_an_unsupported_windows(windows, graphics):
     graphics.supported = False
     with pytest.raises(OSError, match="対応していません"):
-        TitledWindowFinder("架空のウィンドウ", windows, graphics).find()
+        TitledWindowFinder("架空のウィンドウ", windows, graphics, "screen").find()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
