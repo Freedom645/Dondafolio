@@ -29,6 +29,10 @@ MIN_COMMON_LETTERS = 3
 MIN_SUBTITLE_SIMILARITY = Fraction(6, 10)
 MIN_SUBTITLE_LEAD = Fraction(3, 10)
 
+NUMERALS = ("Ⅰ", "Ⅱ", "Ⅲ")  # 終わりの字だけが違う曲があり、OCR は取り違える。1 から順
+MIN_NUMBERED_STEM = 3  # 終わりの字を除いた曲名の、そろえた後の字数
+MAX_NUMERAL_READ = 3  # 終わりの字を読んだ字数。「III」のこともある
+
 
 @dataclass(frozen=True)
 class SongMatch:
@@ -81,6 +85,21 @@ def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
         return None
     found = by_title[title]
     return SongMatch(title, bool(same), found[0] if len(found) == 1 else None)
+
+
+def numbered_titles(text: str, titles: Iterable[str]) -> dict[int, str]:
+    """終わりが Ⅰ・Ⅱ・Ⅲ の曲名のうち、その前までが読み text と同じもの。番号ごとに返す。終わりの字の読みは信じない。"""
+    read = normalize(text)
+    found: dict[int, str] = {}
+    others = []
+    for title in dict.fromkeys(titles):
+        stem = normalize(title[:-1])
+        if title.endswith(NUMERALS) and len(stem) >= MIN_NUMBERED_STEM and read.startswith(stem):
+            if len(read) - len(stem) <= MAX_NUMERAL_READ:
+                found[NUMERALS.index(title[-1]) + 1] = title
+        else:
+            others.append(normalize(title))
+    return {} if any(form == read for form in others) else found
 
 
 def match_partial(texts: Iterable[str], musics: Iterable[Music], fits: Callable[[str], bool]) -> SongMatch | None:
