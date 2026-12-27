@@ -15,8 +15,12 @@ class World:
         self.intro, self.result = list(intro), result
         self.logs, self.tried, self.learned = [], 0, []
         self.song = StartingSong(
-            lambda image: image == INTRO, self._identify, lambda image: self.result,
+            lambda image: image == INTRO, self._identify, self._read_result,
             lambda image, song: self.learned.append((image, song)), self.logs.append)
+
+    def _read_result(self, image, known):
+        self.known = known
+        return self.result
 
     def _identify(self, image):
         self.tried += 1
@@ -107,9 +111,17 @@ def test_an_undecided_song_is_tried_again_with_a_later_image():
         tried.append(song)
         return song if len(tried) < 2 else DRUM
 
-    song = StartingSong(lambda image: True, lambda image: unsure, lambda image: unsure, lambda *arguments: None, print, complete)
+    song = StartingSong(lambda image: True, lambda image: unsure, lambda image, known: unsure, lambda *arguments: None, print, complete)
     for _ in range(20):
         song.observe(INTRO)
     assert song.start() == DRUM
     assert tried == [unsure] * 2
     assert song.identify("リザルト") == DRUM  # リザルトでは曲名しか分からない
+
+
+@pytest.mark.parametrize(("intro", "known"), [(DRUM, True), (None, False)])
+def test_the_result_is_told_whether_the_title_is_already_known(intro, known):
+    world = World(intro, intro).see(*[INTRO] * 10)
+    world.song.start()
+    world.song.identify("リザルト")
+    assert world.known is known

@@ -110,7 +110,7 @@ def test_the_song_is_recorded_everywhere_and_the_uid_only_in_sqlite(out, songs, 
     assert run.query("SELECT uid, title FROM music ORDER BY uid") == [(1, FLUTE), (2, DRUM)]
     assert list(run.answers().values()) == [FULL]
     [line], err = spoken(capsys)
-    assert line.startswith(f"{written['stamp']}  曲名 {DRUM}  スコア 876540  ")
+    assert line.startswith(f"{written['stamp']}  曲名 {DRUM}  副題 架空の副題  スコア 876540  ")
     assert err == ""
 
 

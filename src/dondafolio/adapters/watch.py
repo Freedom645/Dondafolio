@@ -423,7 +423,10 @@ def _templates_name(path: Path | None) -> str:
 def result_line(payload: dict, *, with_title: bool) -> str:
     """`result.json` と同じ形の値を、人が読む 1 行にする。"""
     play = payload["play"]
-    values = {"曲名": payload["music"]["title"]} if with_title else {}
+    music = payload["music"]
+    values = {"曲名": music["title"]} if with_title else {}
+    if with_title and music["subtitle"]:  # 無い曲と、どの曲か決まらないときは出さない
+        values["副題"] = music["subtitle"]
     values |= {
         "スコア": play["score"],
         "良": play["good"],

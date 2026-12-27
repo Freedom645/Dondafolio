@@ -17,12 +17,15 @@ class StartingSong:
         self,
         is_intro: Callable[[np.ndarray], bool],
         identify_intro: Callable[[np.ndarray], IdentifiedSong | None],
-        identify_result: Callable[[np.ndarray], IdentifiedSong | None],
+        identify_result: Callable[[np.ndarray, bool], IdentifiedSong | None],
         learn_intro: Callable[[np.ndarray, IdentifiedSong], object],
         log: Callable[[str], object],
         complete: Callable[[np.ndarray, IdentifiedSong], IdentifiedSong] = lambda image, song: song,
     ) -> None:
-        """complete は、曲名だけが決まった曲を、プレイ開始画面の画像で見分ける。"""
+        """identify_result には、プレイ開始画面で曲名が決まっているかも渡す。
+
+        complete は、曲名だけが決まった曲を、プレイ開始画面の画像で見分ける。
+        """
         self._is_intro = is_intro
         self._identify_intro = identify_intro
         self._identify_result = identify_result
@@ -59,7 +62,8 @@ class StartingSong:
 
     def identify(self, image: np.ndarray) -> IdentifiedSong | None:
         """リザルト画像から曲を決める。読めなければプレイ開始画面の曲を使い、曲名が食い違えば決めない。"""
-        result, playing = self._identify_result(image), self._playing
+        playing = self._playing
+        result = self._identify_result(image, playing is not None)
         if result is not None and self._playing_unread is not None:
             self._learn_intro(self._playing_unread, result)
             if result.music is None:

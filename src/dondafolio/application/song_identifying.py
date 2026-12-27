@@ -47,16 +47,18 @@ class SongIdentifier:
         self._hint = hint
         self._detail = detail
 
-    def identify(self, image: np.ndarray) -> IdentifiedSong | None:
+    def identify(self, image: np.ndarray, known: bool = False) -> IdentifiedSong | None:
         """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
+
+        known は、別の画面で曲名が決まっているか。そのときは記録に曲名が入るので、理由は detail にだけ渡す。
 
         使えない大きさや形の画像は ValueError。
         """
         cut = self._cutter.cut(image)
         if cut is None:
-            self._log("楽曲名不明: 曲名の検出に失敗")
+            self._report("曲名の検出に失敗", known)
             return None
-        return self._recall(cut.mask) or self._read(cut)
+        return self._recall(cut.mask) or self._read(cut, known)
 
     def _recall(self, mask: np.ndarray) -> IdentifiedSong | None:
         try:
@@ -69,7 +71,7 @@ class SongIdentifier:
             return None
         return IdentifiedSong(title, found[0] if len(found) == 1 else None, mask)
 
-    def _read(self, cut: CutTitle) -> IdentifiedSong | None:
+    def _read(self, cut: CutTitle, known: bool) -> IdentifiedSong | None:
         texts: list[str] = []
         read: list[str] = []  # 曲名の部分
         matches: list[SongMatch] = []
@@ -79,7 +81,7 @@ class SongIdentifier:
             try:
                 text = self._ocr.read(source.image)
             except OSError as error:
-                return self._give_up(str(error), texts)
+                return self._give_up(str(error), texts, known)
             texts.append(text)
             title = source.title_in(text)
             if title is None:
@@ -95,7 +97,7 @@ class SongIdentifier:
 
         titles = {match.title for match in matches}
         if len(titles) > 1:
-            return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts)
+            return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts, known)
         if not titles:
             partial = match_partial(
                 read, self._musics,
@@ -103,7 +105,7 @@ class SongIdentifier:
             if partial is not None:
                 return IdentifiedSong(partial.title, partial.music)
             return self._give_up(
-                f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts)
+                f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts, known)
         # 近い曲名に決まっただけのときは覚えない。誤りだったときに、それを固定してしまうため
         exact = any(match.exact for match in matches)
         if exact:
@@ -128,8 +130,14 @@ class SongIdentifier:
             self._log(f"文字の学習に失敗: {error}")
             return False
 
-    def _give_up(self, reason: str, texts: list[str]) -> None:
-        self._log(f"楽曲名不明: {reason}{self._hint}")
+    def _report(self, reason: str, known: bool, hint: str = "") -> None:
+        if known:
+            self._detail(f"この画面からは曲名を読めず: {reason}")
+        else:
+            self._log(f"楽曲名不明: {reason}{hint}")
+
+    def _give_up(self, reason: str, texts: list[str], known: bool) -> None:
+        self._report(reason, known, self._hint)
         self._detail(f"OCR の認識結果: {texts}")
 
 

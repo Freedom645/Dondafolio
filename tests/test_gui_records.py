@@ -60,12 +60,12 @@ def test_columns_and_order(tmp_path):
         ("架空の曲", "架空の副題", *chart, "通常", "1000", "未クリア", *judge, "1"),
     ]
     assert PLAY_COLUMNS == (
-        "日時", "曲名", "難易度", "★", "スコアの種類", "スコア", "王冠", "良", "可", "不可", "最大コンボ", "連打",
+        "日時", "曲名", "副題", "難易度", "★", "スコアの種類", "スコア", "王冠", "良", "可", "不可", "最大コンボ", "連打",
         "自己ベスト更新", "王冠更新", "サポート", "オート")
     assert window.records.plays == [
-        (TIME, "架空の曲", *chart, "真打", "0", "フルコンボ", *judge[:4], "0", "－", "－", "－", "－"),
-        (TIME, "架空の曲", *chart, "通常", "1000", "未クリア", *judge, "○", "－", "－", "－"),
-        (TIME, "架空の曲", *chart, "真打", "876540", "フルコンボ", *judge, "○", "○", "－", "－"),
+        (TIME, "架空の曲", "架空の副題", *chart, "真打", "0", "フルコンボ", *judge[:4], "0", "－", "－", "－", "－"),
+        (TIME, "架空の曲", "架空の副題", *chart, "通常", "1000", "未クリア", *judge, "○", "－", "－", "－"),
+        (TIME, "架空の曲", "架空の副題", *chart, "真打", "876540", "フルコンボ", *judge, "○", "○", "－", "－"),
     ]
     assert window.notes[0].startswith("2 件") and "500 件まで" in window.notes[1]
     assert window.log == []
@@ -75,7 +75,7 @@ def test_unknown_values_are_blank(tmp_path):
     record(tmp_path, PlayResult(), song=None)
     record(tmp_path, replace(FULL, bad=None, renda=0), song=replace(SONG, stars=(0,) * 5))
     window = show(tmp_path)
-    assert window.records.plays[1] == (TIME, *[""] * 15)
+    assert window.records.plays[1] == (TIME, *[""] * 16)
     assert plays(window, "★", "不可", "連打")[0] == ("", "", "0")
     assert bests(window, "★", "不可", "連打") == [("", "", "0")]
 
