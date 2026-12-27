@@ -733,3 +733,26 @@ def test_real_window(tmp_path, preferences):
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
     assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
     assert preferences.load() == replace(form, save_images=True, stream=True, stream_lan=False)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+@pytest.mark.parametrize("version, shown", [("1.2.3", "バージョン 1.2.3"), (None, "バージョン 不明")])
+def test_the_version_is_shown_without_monitoring(monkeypatch, version, shown):
+    from dondafolio.adapters.gui import dialog
+    from dondafolio.adapters.gui.window import TkWindow
+
+    monkeypatch.setattr(dialog, "installed_version", lambda: version)
+    window = TkWindow()
+    try:
+        presenter = Presenter(window, FakeMonitor(), SimpleNamespace(), lambda: NOW, SimpleNamespace(),
+                              FakeUpdates(), FakeInstaller())
+        presenter.open(Form("out", updates_asked=True))
+        window._settings.invoke()
+        window._root.update()
+        label, save = window._dialog.version, window._dialog.save
+        assert label.cget("text") == shown and label.winfo_ismapped()
+        assert label.winfo_rootx() + label.winfo_width() <= save.winfo_rootx()  # ボタンに重ならない
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける

@@ -1,0 +1,25 @@
+name: 要望
+description: 欲しい機能、変えてほしいところ
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## ⚠️ 書いた内容は誰でも見られます
+
+        ログには曲名やウィンドウタイトルが、リザルトの画像にはプレイヤー名が入っています。付けるときは、投稿する前に内容を確認し、見せたくない部分は消してください。
+  - type: textarea
+    id: want
+    attributes:
+      label: したいこと
+      placeholder: "例: 自己ベストの表を、難易度で絞り込みたい"
+    validations:
+      required: true
+  - type: textarea
+    id: trouble
+    attributes:
+      label: 困っていること
+      description: 今はどうしていて、何が不便かを書いてください。
+      placeholder: "例: 曲が多くて、おにだけを見たいときに探しにくい"
+    validations:
+      required: true
