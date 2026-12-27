@@ -22,7 +22,7 @@
 | `Dondafolio-cli.exe` | `teach-title` や `import-scores` などのコマンド。アプリのフォルダで `.\Dondafolio-cli.exe <コマンド>` と打つ |
 | `data/` | 記録。監視を始めたときに作る |
 | `settings.json` | 設定。保存したときに作る |
-| `_internal/` | アプリの部品 |
+| `_internal/` | アプリの部品。[配信](stream.md)に要る `websockets`・`segno` と、OBS 用のページ（`dondafolio/browser_source/`）も入る |
 | `README.txt`・`LICENSE.txt`・`licenses/` | 始め方、利用条件、同梱している部品のライセンス |
 
 - フォルダごと移しても、記録と設定が付いてくる
@@ -98,7 +98,13 @@
 
 試用版（Pre-release）として作る。正式に公開するときに外す。
 
-## 手元で作る
+## zip の作成と確認
+
+zip は Windows でしか作れない。**Windows での zip の作成と確認は、Actions の `release` を手動で動かして行う**
+（「Run workflow」で、確かめるブランチを選ぶ）。タグを付けずに動かすと、Releases に下書きを置かない。
+できた zip は、その実行のページの Artifacts から 7 日間ダウンロードできる。
+
+Windows の PC があれば、手元でも作れる。
 
 ```
 python -m pip install -e ".[dev,release]"
@@ -106,5 +112,5 @@ python release/build.py
 python release/smoke.py
 ```
 
-`dist/Dondafolio.zip` ができる。`smoke.py` は、展開したアプリが動くこと、入れ替えられること、開かない版から元に戻ることを確かめる。
-ゲームの画像、作った PC のフォルダの場所、利用者の記録が混ざると止まる。
+`dist/Dondafolio.zip` ができる。`smoke.py` は、展開したアプリが動くこと、配信のページと WebSocket が答えること、入れ替えられること、開かない版から元に戻ることを確かめる。
+`build.py` は、ゲームの画像、作った PC のフォルダの場所、利用者の記録が混ざるか、配信のページが足りないと止まる。

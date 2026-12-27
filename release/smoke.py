@@ -4,18 +4,22 @@ python release/smoke.py
 """
 import ctypes
 import hashlib
+import json
 import os
+import socket
 import subprocess
 import sys
 import tempfile
 import time
 import tomllib
+import urllib.request
 import zipfile
 from collections.abc import Callable
 from ctypes import wintypes
 from pathlib import Path
 
 import cv2
+from websockets.sync.client import ClientConnection, connect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -34,6 +38,9 @@ STAMP = "20260102-030405"
 HEADER = "stamp\tscore\tgood\tok\tbad\tcombo\trenda\tcrown\tcourse\n"
 OPEN_LIMIT = 60  # ウィンドウが開くのを待つ上限（秒）
 UPDATE_LIMIT = 120  # 入れ替えの、それぞれの段階を待つ上限（秒）
+STREAM_LIMIT = 60  # 配信の、それぞれの段階を待つ上限（秒）
+# 最後の 1 つは、QR コードの部品（segno）が入っているかを見る
+PAGES = ("/", "/now-playing/", "/recent/", "/today/", "/today-stats/", "/qr.svg?d=test")
 
 
 def main() -> int:
@@ -42,10 +49,10 @@ def main() -> int:
         with zipfile.ZipFile(ROOT / "dist" / "Dondafolio.zip") as archive:
             archive.extractall(app)
         before = files(app)
+        # 開発用の Python が混ざらないよう、見える場所を減らす
+        clean = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
 
         def cli(*arguments: object) -> str:
-            # 開発用の Python が混ざらないよう、見える場所を減らす
-            clean = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
             done = subprocess.run(
                 [app / "Dondafolio-cli.exe", *map(str, arguments)], cwd=app, env=clean, capture_output=True, timeout=120)
             text = (done.stdout + done.stderr).decode("mbcs", errors="replace")
@@ -67,6 +74,7 @@ def main() -> int:
             "title\tsubtitle\tcourse\tscore\tgood\tok\tbad\tcombo\trenda\tcrown\tscore_type\n"
             f"{title[0]}\t{title[1]}\t3\t1000\t1\t1\t1\t1\t1\t2\t通常\n", encoding="utf-8")
         cli("import-scores", Path(folder) / "imported", scores)  # SQLite と、標準の楽曲リスト
+        check_stream([app / "Dondafolio-cli.exe"], Path(folder), clean)
         assert files(app) == before, "使っただけで、アプリのフォルダが変わった"
 
         window = subprocess.Popen([app / "Dondafolio.exe"], cwd=folder)
@@ -85,6 +93,52 @@ def main() -> int:
         check_update(app, broken=False)
     print("OK")
     return 0
+
+
+def check_stream(command: list[object], folder: Path, env: dict[str, str]) -> None:
+    """command で配信を始め、ページと WebSocket が答えるか確かめる。保存先は folder の中。失敗しても、止めてから戻る。"""
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    log = folder / "stream.log"  # パイプにすると、読まない間に詰まることがある
+    with log.open("wb") as output:
+        process = subprocess.Popen(
+            [*map(str, command), "watch", str(folder / "streamed"), "--window", "架空の ウィンドウ",
+             "--record", "--stream", str(port)],
+            cwd=folder, env=env, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT)
+
+    def listening() -> bool:
+        assert process.poll() is None, "配信が始まらずに終わった"
+        try:
+            socket.create_connection(("127.0.0.1", port), timeout=1).close()
+        except OSError:
+            return False
+        return True
+
+    try:
+        wait_until(listening, "配信が始まらない", STREAM_LIMIT)
+        for page in PAGES:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{page}", timeout=STREAM_LIMIT) as response:
+                assert response.status == 200 and response.read(), page
+        with connect(f"ws://127.0.0.1:{port}/v1", open_timeout=STREAM_LIMIT, close_timeout=STREAM_LIMIT) as client:
+            receive(client, "state.changed")
+            client.send(json.dumps({"type": "recent.request", "payload": {"request_id": "smoke"}}))
+            assert receive(client, "recent.response")["request_id"] == "smoke"
+    except BaseException:
+        print(log.read_bytes().decode("mbcs" if os.name == "nt" else "utf-8", errors="replace"), flush=True)
+        raise
+    finally:
+        process.kill()
+        process.wait(STREAM_LIMIT)
+    print("配信のページと WebSocket が答えた", flush=True)
+
+
+def receive(client: ClientConnection, type_name: str) -> dict:
+    """type_name のメッセージが届くまで読み、payload を返す。上限まで待っても届かなければ TimeoutError。"""
+    deadline = time.monotonic() + STREAM_LIMIT
+    while True:
+        message = json.loads(client.recv(timeout=max(0, deadline - time.monotonic())))
+        if message["type"] == type_name:
+            return message["payload"]
 
 
 def check_update(app: Path, *, broken: bool) -> None:
@@ -136,8 +190,8 @@ def check_update(app: Path, *, broken: bool) -> None:
     print("開かないバージョンから元に戻った" if broken else "入れ替えて開いた", flush=True)
 
 
-def wait_until(done: Callable[[], object], failure: str) -> None:
-    deadline = time.monotonic() + UPDATE_LIMIT
+def wait_until(done: Callable[[], object], failure: str, limit: float = UPDATE_LIMIT) -> None:
+    deadline = time.monotonic() + limit
     while not done():
         assert time.monotonic() < deadline, failure
         time.sleep(0.1)

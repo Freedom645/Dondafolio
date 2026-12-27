@@ -7,9 +7,11 @@ HERE = Path(SPECPATH)
 analysis = Analysis(
     [str(HERE / "gui.py"), str(HERE / "cli.py")],
     pathex=[str(HERE.parent / "src")],
-    datas=[*collect_data_files("dondafolio", includes=["data/*"]), *copy_metadata("dondafolio")],
-    hiddenimports=collect_submodules("winrt"),  # 使うときに名前で読み込まれるので、自動では見つからない
-    excludes=["pytest", "ruff", "websockets", "segno"],
+    datas=[
+        *collect_data_files("dondafolio", includes=["data/*", "browser_source/**/*"]), *copy_metadata("dondafolio")],
+    # 使うときに名前で読み込まれるので、自動では見つからない
+    hiddenimports=[*collect_submodules("winrt"), *collect_submodules("websockets")],
+    excludes=["pytest", "ruff"],
 )
 # 動画を扱う部品。使わず、大きいうえに、ライセンスも別（LGPL）なので入れない
 analysis.binaries = [entry for entry in analysis.binaries if "videoio_ffmpeg" not in entry[0].lower()]

@@ -1,9 +1,22 @@
 """配布の決まりのうち、zip を作らなくても確かめられるもの。"""
+import ast
+import importlib.metadata
+import os
 import re
+import shutil
+import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
+from dondafolio.infra.server import browser_source_root
+from release import smoke
+from release.build import check_data, license_files, needs_license
+
 ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "src" / "dondafolio"
 
 
 def test_the_tag_in_the_steps_is_the_current_version():
@@ -15,3 +28,110 @@ def test_only_the_draft_job_can_write():
     workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
     before, draft = workflow.split("\n  draft:\n")
     assert "write" not in before and "--draft" in draft and "if: github.ref_type == 'tag'" in draft
+
+
+# ---- zip に入れるもの ----
+
+@pytest.fixture
+def packed(tmp_path):
+    """正しい構成の、同梱した `dondafolio` フォルダ。"""
+    folder = tmp_path / "dondafolio"
+    shutil.copytree(SOURCE / "browser_source", folder / "browser_source")
+    (folder / "data").mkdir()
+    for name in ("songs.tsv", "features.json"):
+        (folder / "data" / name).touch()
+    return folder
+
+
+def test_the_right_contents_pass(packed):
+    check_data(packed, SOURCE)
+
+
+@pytest.mark.parametrize("name", ["browser_source/recent/app.js", "browser_source/common.js", "data/songs.tsv"])
+def test_a_missing_file_is_found(packed, name):
+    (packed / name).unlink()
+    with pytest.raises(RuntimeError, match=f"足りない .*'{name}'.*余計 \\[\\]"):
+        check_data(packed, SOURCE)
+
+
+@pytest.mark.parametrize("name", ["browser_source/other/app.js", "browser_source/songs.tsv", "data/plays.tsv", "app.js"])
+def test_an_extra_file_is_found(packed, name):
+    (packed / name).parent.mkdir(exist_ok=True)
+    (packed / name).touch()
+    with pytest.raises(RuntimeError, match=f"足りない \\[\\]、余計 .*'{name}'"):
+        check_data(packed, SOURCE)
+
+
+def test_licenses_are_collected_for_what_is_packed():
+    names = ["websockets", "segno", "numpy", "opencv-python-headless", "winrt-runtime", "pyinstaller", "pytest", "ruff"]
+    assert [name for name in names if not needs_license(name)] == ["pytest", "ruff"]
+
+
+@pytest.mark.parametrize("name", ["websockets", "segno"])
+def test_the_streaming_parts_have_license_files(name):
+    files = license_files(importlib.metadata.distribution(name))
+    assert files and all(file.is_file() for file in files)
+
+
+def test_the_streaming_parts_are_not_excluded():
+    spec = (ROOT / "release/dondafolio.spec").read_text(encoding="utf-8")
+    [excludes] = re.findall(r"excludes=(\[.*?\])", spec, re.DOTALL)
+    assert not {"websockets", "segno"} & set(ast.literal_eval(excludes))
+    assert 'collect_submodules("websockets")' in spec and '"browser_source/**/*"' in spec
+
+
+def test_the_packed_pages_are_used(packed, monkeypatch):
+    monkeypatch.setattr(sys, "_MEIPASS", str(packed.parent), raising=False)
+    assert Path(browser_source_root()) == packed / "browser_source"
+
+
+# ---- zip を確かめる側。exe の代わりに、偽の画面を見るコマンドを動かす ----
+
+WATCH = """
+import sys
+from dondafolio.adapters.cli import main
+
+class Desktop:
+    def finder(self, title):
+        return self
+    def find(self):
+        return None
+
+sys.exit(main(sys.argv[1:], Desktop()))
+"""
+
+
+@pytest.fixture
+def started(monkeypatch):
+    """smoke が始めたプロセス。"""
+    processes, popen = [], subprocess.Popen
+
+    def keep(*args, **options):
+        processes.append(popen(*args, **options))
+        return processes[-1]
+
+    monkeypatch.setattr(subprocess, "Popen", keep)
+    return processes
+
+
+def check_stream(folder, code):
+    smoke.check_stream([sys.executable, "-c", code], folder, {**os.environ, "PYTHONPATH": str(ROOT / "src")})
+
+
+def test_the_streaming_check_passes_and_stops_the_process(tmp_path, started):
+    check_stream(tmp_path, WATCH)
+    [process] = started
+    assert process.poll() is not None
+
+
+def test_the_streaming_check_stops_the_process_after_a_failure(tmp_path, started, monkeypatch):
+    monkeypatch.setattr(smoke, "PAGES", ("/no-such-page/",))
+    with pytest.raises(OSError, match="404"):
+        check_stream(tmp_path, WATCH)
+    [process] = started
+    assert process.poll() is not None
+
+
+def test_the_streaming_check_fails_if_the_app_ends(tmp_path):
+    with pytest.raises(AssertionError, match="始まらずに終わった"):
+        check_stream(tmp_path, "pass")
