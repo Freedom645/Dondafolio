@@ -1,10 +1,6 @@
 """配信ページの問い合わせに答え、監視で起きたことをメッセージにする。
 
-ここは通信をしない。サーバ（`infra/server.py`）へのつなぎ込みは、使う側が次のように行う。
-
-    on_message  lambda text: protocol.answer(text, RequestHandler(store, clock))
-    send        server.broadcast
-    snapshot    LiveEvents.snapshot
+ここは通信をしない。サーバ（`infra/server.py`）へは `livestream.py` がつなぐ。
 """
 import copy
 import threading
