@@ -37,7 +37,7 @@ jobs:
             dist/Dondafolio.zip
             dist/Dondafolio.zip.sha256
           if-no-files-found: error
-          retention-days: 7
+          retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
 
   draft:
     if: github.ref_type == 'tag'
