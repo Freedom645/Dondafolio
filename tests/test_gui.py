@@ -61,6 +61,7 @@ class FakeWindow:
         self.progress = []  # 更新のダイアログに出した様子
         self.failure = None  # 更新のダイアログに出した、できなかった理由
         self.updates_closed = 0
+        self.naming = None  # 曲名を入力するダイアログに出しているもの
 
     def connect(self, actions):
         self.actions = actions
@@ -111,6 +112,18 @@ class FakeWindow:
     def show_records(self, records, best_note, play_note):
         self.reads += 1
         self.records, self.notes = records, (best_note, play_note)
+
+    def show_naming(self, view):
+        self.naming, self.choices, self.naming_message = view, view.titles, ""
+
+    def show_title_choices(self, titles):
+        self.choices = titles
+
+    def show_naming_message(self, text):
+        self.naming_message = text
+
+    def close_naming(self):
+        self.naming = None
 
     def call_later(self, milliseconds, callback):
         assert milliseconds > 0 and self.later is None and not self.closed

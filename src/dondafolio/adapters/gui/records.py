@@ -2,9 +2,10 @@
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
+from ..naming import UnnamedPlay, to_unnamed
 from ..recorder import DATABASE
 from ..store import Store
 
@@ -34,6 +35,7 @@ class Records:
 
     bests: Sequence[Row] = ()
     plays: Sequence[Row] = ()
+    unnamed: Mapping[int, UnnamedPlay] = field(default_factory=dict)  # 曲名の分からない記録。plays での位置から引く
 
 
 def read_records(folder: Path, play_limit: int) -> Records:
@@ -44,9 +46,11 @@ def read_records(folder: Path, play_limit: int) -> Records:
     except (FileNotFoundError, NotADirectoryError):
         return Records()
     with closing(Store(path, existing=True)) as store:
+        plays = store.plays(play_limit)
         return Records(
             [_row(best, _BEST) for best in store.bests()],
-            [_row(play, _PLAY) for play in store.plays(play_limit)],
+            [_row(play, _PLAY) for play in plays],
+            {index: to_unnamed(play) for index, play in enumerate(plays) if play["title"] is None},
         )
 
 

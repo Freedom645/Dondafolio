@@ -292,6 +292,7 @@ def watch(
     open_ocr: Callable[[], TextReader] = open_windows_ocr,
     should_stop: Callable[[], bool] = lambda: False,
     open_server: OpenServer = open_stream_server,
+    title_hint: str = "",
 ) -> None:
     """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
@@ -300,6 +301,7 @@ def watch(
     OCR を使えないときは、settings.ocr_required なら始めない。そうでなければ、知らせてから始める。
     open_server は、配信する設定のときだけ呼ぶ。配信できなくても、理由を知らせて監視を続ける。
     clock は、配信するときはサーバのスレッドからも呼ばれる。
+    title_hint は、曲名が分からなかったときのログに足す案内。省けば、コマンドでの学習方法。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
@@ -350,7 +352,9 @@ def watch(
                 raise OSError(f"楽曲リストをデータベースに登録できません: {folder}: {error}") from error
             if songs.untitled_rows:
                 log(f"楽曲リストの title が空の行をスキップ: {songs.untitled_rows} 行")
-            hint = f"。{teaching_hint(folder, settings.songs)}" if settings.save_images else ""  # 学習には画像が要る
+            if not title_hint and settings.save_images:  # コマンドでの学習には画像が要る
+                title_hint = teaching_hint(folder, settings.songs)
+            hint = f"。{title_hint}" if title_hint else ""
             intro = SongIdentifier(
                 IntroTitleCutter(), store, ocr, musics, lambda text: log(f"プレイ開始画面: {text}"), detail=logged.detail)
             song = StartingSong(

@@ -43,6 +43,21 @@ def same_titles(text: str, musics: Iterable[Music]) -> list[str]:
     return [title for title in dict.fromkeys(music.title for music in musics) if read and normalize(title) == read]
 
 
+def search_titles(text: str, titles: Iterable[str]) -> list[str]:
+    """利用者が打った text を含む曲名。同じもの、text で始まるもの、ほかの順。text が空ならすべて。
+
+    ひらがなとカタカナ、濁点の有無、記号の違いは区別しない。
+    """
+    exact, loose = normalize(text), _loose(text)
+    found = []
+    for title in titles:
+        form, loose_form = normalize(title), _loose(title)
+        if exact in form or (loose and loose in loose_form):
+            order = 0 if exact == form else 1 if form.startswith(exact) else 2
+            found.append((order, title))
+    return [title for _, title in sorted(found, key=lambda item: item[0])]
+
+
 def match_song(text: str, musics: Iterable[Music]) -> SongMatch | None:
     """text が表す曲名。確かでなければ None。"""
     read = normalize(text)
@@ -138,6 +153,11 @@ def _rough(text: str) -> str:
     return "".join(char for char in letters if char.isalnum())
 
 
+def _loose(text: str) -> str:
+    return _rough(text).translate(_HIRAGANA)
+
+
+_HIRAGANA = {code: code - 0x60 for code in range(ord("ァ"), ord("ヶ") + 1)}
 _SMALL_KANA = str.maketrans("ぁぃぅぇぉっゃゅょァィゥェォッャュョ", "あいうえおつやゆよアイウエオツヤユヨ")
 
 

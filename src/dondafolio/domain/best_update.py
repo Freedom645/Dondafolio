@@ -1,6 +1,7 @@
 """自己ベストを更新する規則。約束は docs/file-output.md。"""
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from .play import SCORE_TYPES, PlayResult
@@ -16,6 +17,29 @@ class BestUpdate:
     new_best: bool | None
     new_crown: bool | None
     first_play: bool
+
+
+@dataclass(frozen=True)
+class Judgment:
+    """履歴 1 件に残す判定。スコアは、その譜面の前後の自己ベスト。判定できなかったものは None。"""
+
+    best_before: int | None = None
+    best_after: int | None = None
+    new_best: bool | None = None
+    new_crown: bool | None = None
+    first_play: bool | None = None
+
+
+@dataclass(frozen=True)
+class JudgedPlay:
+    result: PlayResult
+    judgment: Judgment
+    added: bool  # 後から曲が分かり、まだ自己ベストに入っていないか
+
+
+def judge(update: BestUpdate) -> Judgment:
+    return Judgment(update.before.score if update.before else None, update.best.score,
+                    update.new_best, update.new_crown, update.first_play)
 
 
 def is_eligible(uid: int | None, result: PlayResult) -> bool:
@@ -37,6 +61,55 @@ def update_best(before: Best | None, uid: int | None, result: PlayResult) -> Bes
         new_crown = False
     updated = replace(_take_better(best, result), play_count=best.play_count + 1)
     return BestUpdate(before, updated, new_best, new_crown, first)
+
+
+def rejudge(
+    current: Best | None, uid: int, plays: Sequence[JudgedPlay], *, imported: bool,
+) -> tuple[Best | None, list[Judgment]]:
+    """後から曲が分かったプレイを自己ベストに入れ、その譜面の判定を直す。判定は plays と同じ順に返す。
+
+    plays は、同じ譜面・同じスコアの種類の、対象になる結果のすべて。古い順。
+    imported は、取り込んだ自己ベストが current に混ざっているおそれがあるか。
+    """
+    known, _ = _replay(uid, [play.result for play in plays if not play.added])
+    if current == known and (current is None or not imported):
+        return _replay(uid, [play.result for play in plays])
+
+    # 取り込んだ値が分からず、始めからはやり直せない。確かに言えることだけを直す
+    best, judgments = current, []
+    scores: list[int] = []  # ここまでに足したプレイの値
+    crowns: list[int] = []
+    added = False
+    for play in plays:
+        if play.added:
+            best = update_best(best, uid, play.result).best
+            judgments.append(Judgment())
+            added = True
+            scores += [] if play.result.score is None else [play.result.score]
+            crowns += [] if play.result.crown is None else [play.result.crown]
+        else:
+            judgments.append(_lower(play, scores, crowns) if added else play.judgment)
+    return best, judgments
+
+
+def _replay(uid: int, results: Sequence[PlayResult]) -> tuple[Best | None, list[Judgment]]:
+    best, judgments = None, []
+    for result in results:
+        update = update_best(best, uid, result)
+        best = update.best
+        judgments.append(judge(update))
+    return best, judgments
+
+
+def _lower(play: JudgedPlay, scores: list[int], crowns: list[int]) -> Judgment:
+    """前に scores と crowns のプレイがあったと分かったときの、play の判定。更新でなかったものは、更新にはならない。"""
+    old = play.judgment
+    return Judgment(
+        max([*scores, *([] if old.best_before is None else [old.best_before])], default=None),
+        max([*scores, *([] if old.best_after is None else [old.best_after])], default=None),
+        old.new_best and all(play.result.score > score for score in scores),
+        old.new_crown and all(play.result.crown > crown for crown in crowns),
+        False)
 
 
 def merge_best(before: Best | None, imported: Best) -> Best:

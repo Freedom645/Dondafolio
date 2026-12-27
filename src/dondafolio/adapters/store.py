@@ -25,7 +25,16 @@ from dataclasses import astuple, dataclass, fields, replace
 import numpy as np
 
 from ..domain import keycount
-from ..domain.best_update import BestUpdate, merge_best, update_best
+from ..domain.best_update import (
+    BestUpdate,
+    JudgedPlay,
+    Judgment,
+    is_eligible,
+    judge,
+    merge_best,
+    rejudge,
+    update_best,
+)
 from ..domain.play import PlayResult
 from ..domain.records import UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
@@ -213,16 +222,68 @@ class Store:
             before = self._find_best(row["uid"], row["course"], row["score_type"])
             update = update_best(before, row["uid"], _result(row))
             if update:
-                row.update(
-                    best_before=update.before.score if update.before else None,
-                    best_after=update.best.score,
-                    new_best=_flag(update.new_best), new_crown=_flag(update.new_crown),
-                    first_play=_flag(update.first_play))
+                row.update(_judgment_row(judge(update)))
                 self._put_bests([update.best])
             cur = self.db.execute(
                 f"INSERT INTO play ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
                 tuple(row.values()))
             return Recorded(cur.lastrowid, update)
+
+    @_as_os_error("曲名を記録できません")
+    def name_plays(self, songs, play_ids, mask, write):
+        """曲名の無い履歴を songs の曲名にし、自己ベストと、その譜面の判定を直す。曲名を入れた件数を返す。
+
+        `songs` は、曲名が同じ曲のすべて。2 つ以上あればどの曲か決まらないので、曲名だけを入れる。
+        `mask` があれば、その形も同じ曲名で覚える。別の曲名で覚えていれば置き換える。
+        `write` には、変わった履歴（play 表の行）を渡す。`write` も含めてどれかに失敗したら、何も変えない。
+        """
+        title = songs[0].title
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")
+            musics = self._register_songs(songs)
+            music = musics[0] if len(musics) == 1 else None
+            if mask is not None:
+                self._teach_title(title, mask, overwrite=True)
+            named = [row for row in self._unnamed_rows() if row["id"] in play_ids]
+            changed = {row["id"] for row in named}
+            charts = set()
+            for row in named:
+                star = music.star(row["course"]) or None if music and row["course"] is not None else None
+                self.db.execute("UPDATE play SET title=?, uid=?, star=? WHERE id=?",
+                                (title, music.uid if music else None, star, row["id"]))
+                if music and is_eligible(music.uid, _result(row)):
+                    charts.add((row["course"], row["score_type"]))
+            for course, score_type in charts:
+                changed |= self._rejudge(music.uid, course, score_type, {row["id"] for row in named})
+            write([dict(self.db.execute("SELECT * FROM play WHERE id=?", (play_id,)).fetchone())
+                   for play_id in sorted(changed)])
+            return len(named)
+
+    def _rejudge(self, uid, course, score_type, added):
+        """番号が `added` の履歴を自己ベストに入れ、譜面の判定を直す。判定が変わった履歴の番号を返す。"""
+        rows = [row for row in self.db.execute(
+            "SELECT * FROM play WHERE uid=? AND course=? AND score_type=? ORDER BY id", (uid, course, score_type))
+            if is_eligible(uid, _result(row))]
+        plays = [JudgedPlay(_result(row), _judgment(row), row["id"] in added) for row in rows]
+        imported = self.db.execute("SELECT 1 FROM best_import WHERE score_type=?", (score_type,)).fetchone()
+        best, judgments = rejudge(self._find_best(uid, course, score_type), uid, plays, imported=bool(imported))
+        self._put_bests([best])
+        changed = set()
+        for row, play, judgment in zip(rows, plays, judgments, strict=True):
+            if judgment != play.judgment:
+                values = _judgment_row(judgment)
+                self.db.execute(f"UPDATE play SET {', '.join(f'{name}=?' for name in values)} WHERE id=?",
+                                (*values.values(), row["id"]))
+                changed.add(row["id"])
+        return changed
+
+    def unnamed_plays(self):
+        """曲名の無い履歴。古い順。"""
+        with self.lock:
+            return [dict(row) for row in self._unnamed_rows()]
+
+    def _unnamed_rows(self):
+        return self.db.execute("SELECT * FROM play WHERE title IS NULL ORDER BY id").fetchall()
 
     def _find_best(self, uid, course, score_type):
         row = self.db.execute("SELECT * FROM best WHERE uid=? AND course=? AND score_type=?",
@@ -343,16 +404,20 @@ class Store:
         """
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
-            known = self._title_rows_like(mask)
-            others = sorted({row["title"] for row in known} - {title})
-            if others and not overwrite:
-                return False, others
-            self.db.executemany("DELETE FROM title_image WHERE id=?",
-                                [(row["id"],) for row in known if row["title"] != title])
-            added = all(row["title"] != title for row in known)
-            if added:
-                self._put_title(title, mask)
-            return added, others
+            return self._teach_title(title, mask, overwrite)
+
+    def _teach_title(self, title, mask, overwrite):
+        """`teach_title` の中身。トランザクションの中で呼ぶ。"""
+        known = self._title_rows_like(mask)
+        others = sorted({row["title"] for row in known} - {title})
+        if others and not overwrite:
+            return False, others
+        self.db.executemany("DELETE FROM title_image WHERE id=?",
+                            [(row["id"],) for row in known if row["title"] != title])
+        added = all(row["title"] != title for row in known)
+        if added:
+            self._put_title(title, mask)
+        return added, others
 
     def _put_title(self, title, mask):
         height, width = mask.shape
@@ -587,6 +652,21 @@ def _flag(value):
 def _bool(value):
     """`_flag` の逆。"""
     return None if value is None else bool(value)
+
+
+def _judgment_row(judgment):
+    """判定を play 表の列にする。"""
+    return {
+        "best_before": judgment.best_before, "best_after": judgment.best_after,
+        "new_best": _flag(judgment.new_best), "new_crown": _flag(judgment.new_crown),
+        "first_play": _flag(judgment.first_play),
+    }
+
+
+def _judgment(row):
+    """`_judgment_row` の逆。"""
+    return Judgment(row["best_before"], row["best_after"], _bool(row["new_best"]), _bool(row["new_crown"]),
+                    _bool(row["first_play"]))
 
 
 def _best(row):

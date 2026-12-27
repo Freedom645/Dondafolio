@@ -156,6 +156,51 @@ def append_play(path, payload):
             raise
 
 
+def correct_plays(path, corrections):
+    """すでにある行の欄を直す。`corrections` は、stamp から、列名と新しい値の辞書を引く辞書。
+
+    ファイル・行・列が無ければ、そこは何もしない。stamp が重なる行は、どれのことか分からないので直さない。
+    直せなければ OSError で、ファイルは元のまま。監視している間は呼ばない（足した行が消えることがある）。
+    """
+    try:
+        with open(path, "rb") as f:
+            data = f.read()
+    except FileNotFoundError:
+        return
+    rows = _parse_rows(data)
+    if not rows:
+        return
+    columns = rows[0]
+    if "stamp" not in columns:
+        raise OSError("ヘッダーに列 stamp がありません")
+    at = columns.index("stamp")
+    found = {}
+    for row in rows[1:]:
+        if len(row) > at:
+            found.setdefault(row[at], []).append(row)
+    changed = False
+    for stamp, values in corrections.items():
+        matched = found.get(stamp, [])
+        if len(matched) != 1:
+            continue
+        [row] = matched
+        row += [""] * (len(columns) - len(row))
+        for name, value in values.items():
+            if name in columns:
+                row[columns.index(name)] = _cell(value)
+                changed = True
+    if changed:
+        _write_rows(path, data, rows)
+
+
+def _write_rows(path, old, rows):
+    """rows で全体を置き換える。元の中身 old に BOM があれば残す。"""
+    text = io.StringIO()
+    csv.writer(text, delimiter="\t", lineterminator="\n").writerows(rows)
+    bom = codecs.BOM_UTF8 if old.startswith(codecs.BOM_UTF8) else b""
+    write_bytes_atomic(path, bom + text.getvalue().encode("utf-8"))
+
+
 def _prepare_columns(path):
     """`plays.tsv` に書く列の順番。足りない列のあるファイルは、末尾に空の列を足した形に置き換える。"""
     try:
@@ -173,15 +218,12 @@ def _prepare_columns(path):
             data = f.read()
     except FileNotFoundError:
         return PLAYS_COLUMNS
-    text = io.StringIO()
-    w = csv.writer(text, delimiter="\t", lineterminator="\n")
-    w.writerow([*columns, *missing])
+    rows = [[*columns, *missing]]
     for number, row in enumerate(_parse_rows(data)[1:], start=1):
         if len(row) > len(columns):  # 足した列に、別の値が入ってしまう
             raise OSError(f"{number} 件目の欄が見出しより多く、列 {', '.join(missing)} を足せない")
-        w.writerow(row and row + [""] * (len(columns) - len(row) + len(missing)))
-    bom = codecs.BOM_UTF8 if data.startswith(codecs.BOM_UTF8) else b""
-    write_bytes_atomic(path, bom + text.getvalue().encode("utf-8"))
+        rows.append(row and row + [""] * (len(columns) - len(row) + len(missing)))
+    _write_rows(path, data, rows)
     return [*columns, *missing]
 
 

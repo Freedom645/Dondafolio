@@ -1,0 +1,166 @@
+"""曲名の分からなかった記録に、利用者が選んだ曲名を入れる。使い方は docs/gui.md。"""
+import queue
+import sqlite3
+import threading
+from contextlib import closing
+from dataclasses import dataclass
+from pathlib import Path
+
+import cv2
+import numpy as np
+
+from .files import correct_plays
+from .recorder import DATABASE, SHOTS
+from .samples import ImageFileError, read_image
+from .settings import InputError, read_songs
+from .store import Store
+from .teaching import STAMP, read_mask
+from .vision.frame import normalize
+from .vision.layout import RESULT_TITLE
+from .vision.title import find_title_area, is_same_title
+
+THREAD_NAME = "dondafolio-naming"
+PICTURE_MARGIN = 12  # 曲名の周りに残す幅
+PICTURE_WIDTH = 640  # これより広い画像は縮める
+CORRECTED_COLUMNS = ("best_before", "best_after", "new_best", "new_crown")
+
+
+@dataclass(frozen=True)
+class UnnamedPlay:
+    """曲名の分からない記録 1 件。"""
+
+    play_id: int
+    stamp: str
+    has_shot: bool  # リザルト画像を残したか
+
+
+@dataclass(frozen=True)
+class Named:
+    title: str
+    count: int  # 曲名を入れた記録の数
+    learned: bool  # 次から自動で決まるように、字の形を覚えたか
+    unread: int  # 画像を読めず、同じ曲か調べられなかった記録の数
+    unique: bool  # 同じ曲名の曲がほかに無く、どの曲か決まったか
+
+
+@dataclass(frozen=True)
+class NamingFailed:
+    reason: str
+
+
+def title_picture(folder: Path, play: UnnamedPlay) -> bytes | None:
+    """リザルト画像の曲名の部分の PNG。画像が無いか、使えなければ None。"""
+    shot = _shot(folder, play)
+    if shot is None:
+        return None
+    try:
+        screen = normalize(read_image(shot))
+    except (OSError, ImageFileError, ValueError):
+        return None
+    left, top, right, bottom = RESULT_TITLE
+    if area := find_title_area(screen):
+        left = max(left, area.x - PICTURE_MARGIN)
+        right = min(right, area.x + area.mask.shape[1] + PICTURE_MARGIN)
+    picture = screen[top : bottom + 1, left : right + 1]
+    if picture.shape[1] > PICTURE_WIDTH:
+        height = round(picture.shape[0] * PICTURE_WIDTH / picture.shape[1])
+        picture = cv2.resize(picture, (PICTURE_WIDTH, height), interpolation=cv2.INTER_AREA)
+    ok, data = cv2.imencode(".png", picture)
+    return data.tobytes() if ok else None
+
+
+def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named:
+    """play と、画像の曲名が同じ形の記録を、楽曲リストの曲名 title にする。
+
+    `plays.tsv` と自己ベストも直し、次から自動で決まるように字の形を覚える。画像が無ければ、play だけを直す。
+    できなければ InputError で、何も変えない。同じ保存先を監視している間は呼ばない。
+    """
+    chosen = [music for music in read_songs(songs).songs if music.title == title]
+    if not chosen:
+        raise InputError(f"楽曲リストにない曲名です: {title}")
+    database = folder / DATABASE
+    if not database.is_file():
+        raise InputError(f"記録がありません: {database}")
+
+    same = {play.play_id}  # 曲名を入れる記録の番号
+
+    def write(rows: list[dict]) -> None:
+        try:
+            correct_plays(folder / "plays.tsv", {
+                row["stamp"]: {name: row[name] for name in ("title",) * (row["id"] in same) + CORRECTED_COLUMNS}
+                for row in rows})
+        except OSError as error:
+            raise InputError(
+                f"plays.tsv を変更できません。ほかのアプリで開いていれば、閉じてからやり直してください: "
+                f"{error.strerror or error}") from error
+
+    mask = _find_mask(folder, play)
+    try:
+        with closing(Store(database)) as store:
+            unread = 0
+            for row in store.unnamed_plays() if mask is not None else []:
+                other = to_unnamed(row)
+                if other.play_id == play.play_id or not other.has_shot:
+                    continue
+                known = _find_mask(folder, other)
+                if known is None:
+                    unread += 1
+                elif is_same_title(mask, known):
+                    same.add(other.play_id)
+            count = store.name_plays(chosen, same, mask, write)
+    except (OSError, sqlite3.Error) as error:
+        raise InputError(f"曲名を記録できません: {error}") from error
+    return Named(title, count, mask is not None, unread, len(chosen) == 1)
+
+
+def to_unnamed(row: dict) -> UnnamedPlay:
+    """play 表の行から作る。"""
+    return UnnamedPlay(row["id"], row["stamp"] or "", bool(row["shot"]))
+
+
+def _shot(folder: Path, play: UnnamedPlay) -> Path | None:
+    # 決まった形だけを使うので、shots の外は指せない
+    if not play.has_shot or not STAMP.fullmatch(play.stamp):
+        return None
+    return folder / SHOTS / f"{play.stamp}.png"
+
+
+def _find_mask(folder: Path, play: UnnamedPlay) -> np.ndarray | None:
+    shot = _shot(folder, play)
+    try:
+        return None if shot is None else read_mask(shot)
+    except InputError:  # 画像を消したか、曲名が写っていない
+        return None
+
+
+class Namer:
+    """name_play を別のスレッドで行う。記録が多いと、画像を比べるのに時間がかかるため。
+
+    start と take は、GUI のスレッドだけで呼ぶ。どちらも待たない。
+    """
+
+    def __init__(self) -> None:
+        self._outcomes: queue.SimpleQueue[Named | NamingFailed] = queue.SimpleQueue()
+
+    def start(self, folder: Path, play: UnnamedPlay, title: str, songs: Path) -> None:
+        """始める。結果は take で渡す。結果を受け取るまで、もう一度呼ばない。"""
+        try:
+            # 書き込みの途中で切れないよう、daemon にしない
+            threading.Thread(target=self._run, args=(folder, play, title, songs), name=THREAD_NAME, daemon=False).start()
+        except RuntimeError as error:
+            self._outcomes.put(NamingFailed(str(error)))
+
+    def take(self) -> Named | NamingFailed | None:
+        """結果。まだ無ければ None。"""
+        try:
+            return self._outcomes.get_nowait()
+        except queue.Empty:
+            return None
+
+    def _run(self, *arguments: object) -> None:
+        try:
+            self._outcomes.put(name_play(*arguments))
+        except InputError as error:
+            self._outcomes.put(NamingFailed(str(error)))
+        except Exception as error:  # 結果を必ず渡さないと、ウィンドウを操作できないままになる
+            self._outcomes.put(NamingFailed(f"{type(error).__name__}: {error}"))

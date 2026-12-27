@@ -350,7 +350,7 @@ def _teach_title(args: argparse.Namespace) -> int:
         print(f"曲名を学習: {taught.title}")
     else:
         print(f"この曲名は学習済み: {taught.title}")
-    print("次のプレイから反映されます（過去の記録は変わりません）")
+    print("次のプレイから反映されます（過去の記録は変わりません。直すには、ウィンドウの「プレイ履歴」で「曲名を入力」を使ってください）")
     return 0
 
 
