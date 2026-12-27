@@ -26,7 +26,8 @@ class Form:
     templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
-    stream: bool = False  # OBS 用のページを、この PC の中だけに配信する
+    stream: bool = False  # OBS 用のページを配信する
+    stream_lan: bool = False  # 配信するとき、同じネットワークのほかの PC からも開けるようにする
     # ここから下は、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
@@ -42,6 +43,7 @@ class Form:
             title=self.title if self.title.strip() else GAME_TITLE,
             templates=_absolute(self.templates),
             songs=_absolute(self.songs),
+            stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
         )
 
     def settings(self) -> WatchSettings:
@@ -54,6 +56,7 @@ class Form:
             save_images=self.save_images,
             ocr_required=False,
             stream_port=STREAM_PORT if self.stream else None,
+            stream_lan=self.stream and self.stream_lan,
         )
 
 

@@ -174,7 +174,7 @@ class LoggedOutput:
             f"認識用データ: {_templates_name(settings.templates)}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
             *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
-            *([] if settings.stream_port is None else [f"配信: ポート {settings.stream_port}"]),
+            *([] if settings.stream_port is None else [f"配信: ポート {settings.stream_port}{'（ほかの PC からも開ける）' if settings.stream_lan else ''}"]),
         ]))
 
     def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
@@ -392,7 +392,7 @@ def watch(
             )
         stream = None
         if settings.stream_port is not None:
-            stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server)
+            stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server, lan=settings.stream_lan)
             # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
             cleanup.callback(clean_up, stream.close)
             stream.start()

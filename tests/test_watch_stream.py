@@ -8,6 +8,7 @@ import sqlite3
 import subprocess
 import sys
 import threading
+import urllib.request
 from datetime import datetime
 from pathlib import Path
 
@@ -171,6 +172,42 @@ def test_the_port_is_freed_after_an_error(out):
     assert is_free(port_of(output.of("ログ")))
 
 
+@pytest.mark.parametrize("lan", [False, True])
+def test_other_computers_are_let_in_only_when_chosen(out, lan):
+    asked = []
+
+    class Asked(NoServer):
+        def __init__(self, port, lan, *rest):
+            asked.append(lan)
+            super().__init__(port, lan, *rest)
+
+    watch(WatchSettings(out, TITLE, record=True, stream_port=0, stream_lan=lan), FakeDesktop(), lambda seconds: None,
+          lambda: START, FakeOutput(), should_stop=lambda: bool(asked), open_server=Asked)
+    assert asked == [lan]
+
+
+@pytest.mark.parametrize(("lan", "host"), [(False, "127.0.0.1"), (True, "0.0.0.0")])
+def test_where_the_server_listens(lan, host):
+    assert open_stream_server(0, lan, lambda text: [], list, print).host == host  # まだ始めない
+
+
+@pytest.mark.skipif("CI" not in os.environ, reason="Windows のファイアウォールの確認が、使っている人の画面に出る")
+def test_the_page_opens_at_the_address_for_other_computers():
+    logs = []
+    server = open_stream_server(0, True, lambda text: [], lambda: [{"type": "x"}], logs.append)
+    server.start()
+    try:
+        url = server.lan_urls()[0]
+        assert not url.startswith("http://127.")
+        with urllib.request.urlopen(url + "addresses.json", timeout=10) as response:
+            assert url in json.load(response)["lan_urls"]
+        with connect(url.replace("http:", "ws:") + "v1", origin=url.rstrip("/")) as page:  # ほかの PC のブラウザの代わり
+            assert json.loads(page.recv(timeout=10)) == {"type": "x"}
+    finally:
+        server.stop()
+    assert any("LAN に公開しています" in line for line in logs)
+
+
 def test_a_new_day_is_told_once(out):
     sent, now = [], [datetime(2026, 1, 2, 5, 59, 59)]
 
@@ -194,7 +231,7 @@ def test_a_new_day_is_told_once(out):
 class NoServer:
     """何もしないサーバ。"""
 
-    def __init__(self, port, on_message, snapshot, log):
+    def __init__(self, port, lan, on_message, snapshot, log):
         self.stopped = 0
 
     def start(self):

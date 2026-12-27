@@ -48,6 +48,12 @@ def test_streaming_is_off_until_it_is_chosen(tmp_path, preferences):
     assert preferences.load().stream is False
     preferences.save(Form(str(tmp_path / "documents"), stream=True))
     assert preferences.load().stream is True
+    assert preferences.load().stream_lan is False
+
+
+def test_other_computers_are_shut_out_when_streaming_is_turned_off():
+    assert Form("out", stream=True, stream_lan=True).normalized().stream_lan is True
+    assert Form("out", stream=False, stream_lan=True).normalized().stream_lan is False
 
 
 def test_unknown_values_are_ignored(preferences):

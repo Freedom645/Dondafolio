@@ -24,6 +24,7 @@ class WatchSettings:
     save_images: bool = True  # 記録するとき、リザルト画面の画像も残す
     ocr_required: bool = True  # False なら、OCR を使えなくても、楽曲リストを使う監視を始める
     stream_port: int | None = None  # 配信ページを、この PC の中だけに出すポート。0 なら空いている番号。None なら配信しない
+    stream_lan: bool = False  # 配信ページを、同じネットワークのほかの PC からも開けるようにする
 
 
 def check_settings(settings: WatchSettings) -> None:
