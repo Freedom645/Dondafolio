@@ -12,7 +12,8 @@
 
 ## 始める
 
-配信には `websockets` が要る。配布する zip には入っていないので、リポジトリから動かす。
+配信に要る部品は、[配布する zip](release.md) に入っている。アプリのフォルダで、下の 2 行目の `python -m dondafolio` を
+`.\Dondafolio-cli.exe` に、`live` を `data` に替えて打つ。リポジトリから動かすときは、1 行目で `websockets` などを入れる。
 
 ```
 python -m pip install -e ".[stream]"

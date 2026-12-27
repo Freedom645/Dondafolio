@@ -19,7 +19,9 @@ APP = DIST / "Dondafolio"
 ZIP = DIST / "Dondafolio.zip"
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
 USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
-OWN_DATA = {"songs.tsv", "features.json"}
+OWN_DATA = {"data/songs.tsv", "data/features.json"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る
+LICENSED = ("pyinstaller", "websockets", "segno")
+LICENSED_PREFIXES = ("numpy", "opencv", "winrt")
 
 
 def main(arguments: list[str]) -> int:
@@ -27,7 +29,7 @@ def main(arguments: list[str]) -> int:
     if arguments and arguments[0] != f"v{version}":
         return fail(f"タグ {arguments[0]} と pyproject.toml の版 {version} が違います")
     if importlib.metadata.version("dondafolio") != version:
-        return fail('版が古いままです。python -m pip install -e ".[release]" をやり直してください')
+        return fail('版が古いままです。python -m pip install -e ".[dev,release]" をやり直してください')
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
          "--workpath", str(ROOT / "build"), str(ROOT / "release" / "dondafolio.spec")],
@@ -57,10 +59,8 @@ def collect_licenses(folder: Path) -> None:
     }
     for distribution in importlib.metadata.distributions():
         name = distribution.metadata["Name"]
-        if name.lower().startswith(("numpy", "opencv", "winrt")) or name.lower() == "pyinstaller":
-            found[f"{name} {distribution.version.replace('!', '_')}"] = [
-                Path(distribution.locate_file(file)) for file in distribution.files or []
-                if ".dist-info" in file.parts[0] and any(word in file.name.lower() for word in LICENSE_WORDS)]
+        if needs_license(name):
+            found[f"{name} {distribution.version.replace('!', '_')}"] = license_files(distribution)
     for name, files in found.items():
         files = [file for file in files if file.is_file()]
         if not files:
@@ -71,11 +71,36 @@ def collect_licenses(folder: Path) -> None:
             shutil.copy(file, folder / name / f"{prefix}{file.stem}.txt")
 
 
+def needs_license(name: str) -> bool:
+    """ライセンスの文を集める部品か。name は配布元での名前。"""
+    return name.lower() in LICENSED or name.lower().startswith(LICENSED_PREFIXES)
+
+
+def license_files(distribution: importlib.metadata.Distribution) -> list[Path]:
+    return [
+        Path(distribution.locate_file(file)) for file in distribution.files or []
+        if ".dist-info" in file.parts[0] and any(word in file.name.lower() for word in LICENSE_WORDS)]
+
+
+def check_data(packed: Path, source: Path) -> None:
+    """同梱した `dondafolio` フォルダ packed に、足りないか余計なファイルがあれば RuntimeError。
+
+    source はリポジトリの `dondafolio` フォルダ。
+    """
+    expected = OWN_DATA | {f"browser_source/{name}" for name in files_in(source / "browser_source")}
+    actual = files_in(packed)
+    if actual != expected:
+        raise RuntimeError(
+            f"アプリのデータが決めたものと違います: 足りない {sorted(expected - actual)}、余計 {sorted(actual - expected)}")
+
+
+def files_in(folder: Path) -> set[str]:
+    return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
+
+
 def check_contents() -> None:
-    """入れてはいけないものが混ざっていれば RuntimeError。"""
-    own = {path.name for path in (APP / "_internal" / "dondafolio").rglob("*") if path.is_file()}
-    if own != OWN_DATA:
-        raise RuntimeError(f"アプリのデータが決めたものと違います: {sorted(own ^ OWN_DATA)}")
+    """足りないものがあるか、入れてはいけないものが混ざっていれば RuntimeError。"""
+    check_data(APP / "_internal" / "dondafolio", ROOT / "src" / "dondafolio")
     if mixed := [name for name in USER_FILES if (APP / name).exists()]:
         raise RuntimeError(f"利用者のデータが混ざっています: {mixed}")
     here = str(ROOT).encode()
