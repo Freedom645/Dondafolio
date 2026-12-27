@@ -111,17 +111,19 @@ class ResultOutput:
 
     def __init__(self, folder: Path, files: FileOutputs, log: Callable[[str], object],
                  identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
-                 *, save_images: bool = True) -> None:
+                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None) -> None:
         """files は folder に書くもの。作ると `state.txt` が `待機` に戻るので、監視と同じものを受け取る。
 
         identify は、取り込んだままのリザルト画像から曲を決める。省けば曲は空のまま残す。
         save_images が False なら、`shots/` に画像を残さない。
+        recorded には、結果を SQLite に残した後、その履歴の番号を渡す。
         """
         self._folder = folder
         self._files = files
         self._log = log
         self._identify = identify
         self._save_images = save_images
+        self._recorded = recorded
         self._unwritten: list[dict] = []  # plays.tsv に書けていない行。そのプレイの時点の判定を持つ。古い順
         self._session: int | None = None
         self._store: Store | None = None
@@ -166,6 +168,8 @@ class ResultOutput:
             row.update(judged, **_best_scores(recorded.update))
             payload.update(judged)
         self._finish_recording(recorded, payload["play"], at, shot if saved else None)
+        if recorded:
+            self._attempt(DATABASE, lambda: self._recorded(recorded.play_id))
         self._attempt("result.json", lambda: self._files.write_result_json(payload))
         self._write_plays()
 

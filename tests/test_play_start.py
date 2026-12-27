@@ -125,3 +125,25 @@ def test_the_result_is_told_whether_the_title_is_already_known(intro, known):
     world.song.start()
     world.song.identify("リザルト")
     assert world.known is known
+
+
+@pytest.mark.parametrize(("intro", "result", "kept"), [
+    (None, None, [INTRO]), (None, DRUM, [INTRO]), (DRUM, DRUM, []), (DRUM, None, []),
+    (DRUM, FLUTE, [INTRO]),  # 開始画面を誤って覚えているかもしれない
+])
+def test_an_undecided_intro_is_kept_and_linked_to_its_play(intro, result, kept):
+    images, links = [], []
+    song = StartingSong(
+        lambda image: True, lambda image: intro, lambda image, known: result, lambda *arguments: None, lambda text: None,
+        keep=lambda image: images.append(image) or 7, link=lambda *numbers: links.append(numbers))
+    for _ in range(10):
+        song.observe(INTRO)
+    song.start()
+    song.keep_unread()
+    song.identify("リザルト")
+    song.recorded(3)
+    assert images == kept and links == [(7, 3)] * len(kept)
+    song.start()  # 開始画面を見ていない次のプレイには、結び付けない
+    song.keep_unread()
+    song.recorded(4)
+    assert images == kept and len(links) == len(kept)

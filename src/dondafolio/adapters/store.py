@@ -98,6 +98,16 @@ CREATE TABLE IF NOT EXISTS title_image (
     height INTEGER NOT NULL,
     bits   BLOB    NOT NULL    -- 左上から横へ 1 画素 1 ビット。行の境目でも詰める
 );
+
+-- プレイ開始画面で決まらなかった曲名の画像の形。利用者が曲名を教えるために残す。同じ形は 1 行だけ
+CREATE TABLE IF NOT EXISTS unread_intro (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    seen_at TEXT    NOT NULL,   -- 最後に見た時刻。YYYY-MM-DD HH:MM:SS
+    play_id INTEGER,            -- 同じプレイの履歴。リザルトが無ければ NULL
+    width   INTEGER NOT NULL,
+    height  INTEGER NOT NULL,
+    bits    BLOB    NOT NULL    -- title_image と同じ
+);
 """
 
 # 新しいデータベースでも、古い形からの作り直しでも、Store._rebuild_best が作る
@@ -230,11 +240,11 @@ class Store:
             return Recorded(cur.lastrowid, update)
 
     @_as_os_error("曲名を記録できません")
-    def name_plays(self, songs, play_ids, mask, write):
+    def name_plays(self, songs, play_ids, masks, write):
         """曲名の無い履歴を songs の曲名にし、自己ベストと、その譜面の判定を直す。曲名を入れた件数を返す。
 
         `songs` は、曲名が同じ曲のすべて。2 つ以上あればどの曲か決まらないので、曲名だけを入れる。
-        `mask` があれば、その形も同じ曲名で覚える。別の曲名で覚えていれば置き換える。
+        `masks` の形も、同じ曲名で覚える。別の曲名で覚えていれば置き換える。
         `write` には、変わった履歴（play 表の行）を渡す。`write` も含めてどれかに失敗したら、何も変えない。
         """
         title = songs[0].title
@@ -242,7 +252,7 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")
             musics = self._register_songs(songs)
             music = musics[0] if len(musics) == 1 else None
-            if mask is not None:
+            for mask in masks:
                 self._teach_title(title, mask, overwrite=True)
             named = [row for row in self._unnamed_rows() if row["id"] in play_ids]
             changed = {row["id"] for row in named}
@@ -408,7 +418,7 @@ class Store:
 
     def _teach_title(self, title, mask, overwrite):
         """`teach_title` の中身。トランザクションの中で呼ぶ。"""
-        known = self._title_rows_like(mask)
+        known = self._rows_like("title_image", mask)
         others = sorted({row["title"] for row in known} - {title})
         if others and not overwrite:
             return False, others
@@ -433,18 +443,63 @@ class Store:
 
     def _titles_like(self, mask):
         """マスクと同じと判定された曲名の集合。"""
-        return {row["title"] for row in self._title_rows_like(mask)}
+        return {row["title"] for row in self._rows_like("title_image", mask)}
 
-    def _title_rows_like(self, mask):
-        """マスクと同じと判定された、title_image 表の行。"""
+    def _rows_like(self, table, mask):
+        """マスクと同じと判定された、title_image 表か unread_intro 表の行。"""
         height, width = mask.shape
         rows = self.db.execute(
-            "SELECT id, title, width, height, bits FROM title_image"
+            f"SELECT * FROM {table}"
             " WHERE width BETWEEN ? AND ? AND height BETWEEN ? AND ?",
             (width - SIZE_DIFFERENCE_MAX, width + SIZE_DIFFERENCE_MAX,
              height - SIZE_DIFFERENCE_MAX, height + SIZE_DIFFERENCE_MAX)).fetchall()
         masks = [(row, _title_mask(row)) for row in rows]
         return [row for row, known in masks if known is not None and is_same_title(mask, known)]
+
+    # ---- 曲名の決まらなかったプレイ開始画面 ----
+
+    @_as_os_error("プレイ開始画面の曲名を保存できません")
+    def keep_intro(self, mask, seen_at):
+        """プレイ開始画面の曲名の形を残し、番号を返す。同じ形があれば、足さずに時刻だけを新しくする。"""
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
+            known = self._rows_like("unread_intro", mask)
+            if known:
+                self.db.execute("UPDATE unread_intro SET seen_at=? WHERE id=?", (seen_at, known[0]["id"]))
+                return known[0]["id"]
+            height, width = mask.shape
+            return self.db.execute(
+                "INSERT INTO unread_intro (seen_at, width, height, bits) VALUES (?,?,?,?)",
+                (seen_at, width, height, np.packbits(mask > 0).tobytes())).lastrowid
+
+    @_as_os_error("プレイ開始画面の曲名を保存できません")
+    def link_intro(self, intro_id, play_id):
+        """残したプレイ開始画面と、同じプレイの履歴を結び付ける。"""
+        with self.lock, self.db:
+            self.db.execute("UPDATE unread_intro SET play_id=? WHERE id=?", (play_id, intro_id))
+
+    def intro_masks(self, play_ids):
+        """履歴に結び付いた、プレイ開始画面の曲名の形。"""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM unread_intro WHERE play_id IS NOT NULL ORDER BY id").fetchall()
+        masks = [_title_mask(row) for row in rows if row["play_id"] in play_ids]
+        return [mask for mask in masks if mask is not None]
+
+    def unread_intros(self):
+        """まだ曲名の決まらないプレイ開始画面。新しい順。
+
+        `id`・`seen_at`・`title`（同じプレイの履歴の曲名。無ければ None）・`mask` の辞書の列。
+        """
+        with self.lock:
+            if not self._columns("unread_intro"):  # 表を足す前の古いデータベース
+                return []
+            rows = self.db.execute(
+                "SELECT i.*, p.title FROM unread_intro i LEFT JOIN play p ON p.id = i.play_id"
+                " ORDER BY i.seen_at DESC, i.id DESC").fetchall()
+            masks = [(row, _title_mask(row)) for row in rows]
+            # 残した後に、リザルトやほかのプレイから覚えたものは除く
+            return [{"id": row["id"], "seen_at": row["seen_at"], "title": row["title"], "mask": mask}
+                    for row, mask in masks if mask is not None and len(self._titles_like(mask)) != 1]
 
     # ---- セッション ----
 

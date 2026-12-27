@@ -23,7 +23,16 @@ from ..monitor import (
     StateChanged,
     StatusChanged,
 )
-from ..naming import Named, Namer, NamingFailed, UnnamedPlay, title_picture
+from ..naming import (
+    IntroNamed,
+    Named,
+    Namer,
+    NamingFailed,
+    UnnamedPlay,
+    UnreadIntro,
+    intro_picture,
+    title_picture,
+)
 from ..settings import InputError, read_songs
 from ..update_install import (
     Downloading,
@@ -53,6 +62,11 @@ NAMING_WITHOUT_PICTURE = (
     "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。\n"
     "記録した曲名は、後から変更できません。"
 )
+NAMING_INTRO = (
+    "画像と同じ曲名を選んでください。次から、演奏の前に自動で決まるようにします。過去の記録は変わりません。\n"
+    "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
+    "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
+)
 
 
 @dataclass(frozen=True)
@@ -62,7 +76,8 @@ class Controls:
     start: bool
     stop: bool
     settings: bool
-    name: bool = False  # 「曲名を入力」
+    name: bool = False  # 「プレイ履歴」の「曲名を入力」
+    name_intro: bool = False  # 「開始画面」の「曲名を入力」
     stream: bool | None = None  # 「配信ページを開く」。None なら出さない
 
 
@@ -100,7 +115,15 @@ class Actions(Protocol):
         ...
 
     def open_naming(self) -> None:
-        """「曲名を入力」を押した。"""
+        """「プレイ履歴」の「曲名を入力」を押した。"""
+        ...
+
+    def select_intro(self, index: int | None) -> None:
+        """「開始画面」の上から index 番目（0 から）を選んだ。選んでいなければ None。"""
+        ...
+
+    def open_intro_naming(self) -> None:
+        """「開始画面」の「曲名を入力」を押した。"""
         ...
 
     def search_titles(self, text: str) -> None: ...
@@ -183,8 +206,8 @@ class Window(Protocol):
         """古いほうから removed 行を消し、added を最後に足す。"""
         ...
 
-    def show_records(self, records: Records, best_note: str, play_note: str) -> None:
-        """自己ベストとプレイ履歴の行をすべて入れ替え、それぞれの表に添える文を出す。"""
+    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
+        """自己ベスト、プレイ履歴、開始画面の行をすべて入れ替え、それぞれの表に添える文を出す。"""
         ...
 
     def show_naming(self, view: NamingView) -> None:
@@ -231,7 +254,9 @@ class Presenter:
         self._naming = False  # 曲名を記録していて、結果を待っている
         self._records = Records()  # 表に出しているもの
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
-        self._target: tuple[Path, UnnamedPlay] | None = None  # 曲名を入力しているプレイと、その保存先
+        self._selected_intro: int | None = None  # 開始画面で選んでいる位置
+        # 曲名を入力しているプレイか開始画面と、その保存先
+        self._target: tuple[Path, UnnamedPlay | UnreadIntro] | None = None
         self._titles: list[str] = []  # 入力できる曲名
         self._installing = False
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
@@ -377,19 +402,34 @@ class Presenter:
     def open_naming(self) -> None:
         if not self._can_name():
             return
+        play, folder = self._records.unnamed[self._selected], Path(self._form.folder)
+        picture = title_picture(folder, play)
+        row = dict(zip(PLAY_COLUMNS, self._records.plays[self._selected], strict=True))
+        shown = [row["日時"], row["難易度"], f"スコア {row['スコア'] or '不明'}", row["王冠"]]
+        self._show_naming(
+            play, "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING)
+
+    def select_intro(self, index: int | None) -> None:
+        self._selected_intro = index
+        self._refresh()
+
+    def open_intro_naming(self) -> None:
+        if not self._can_name_intro():
+            return
+        intro = self._records.unread[self._selected_intro]
+        seen_at, title = self._records.intros[self._selected_intro]
+        summary = f"{seen_at}  プレイ開始画面" + (f"  リザルトの曲名 {title}" if title else "")
+        self._show_naming(intro, summary, intro_picture(intro), NAMING_INTRO)
+
+    def _show_naming(self, target: UnnamedPlay | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
         try:
             songs = read_songs(self._form.settings().songs).songs
         except InputError as error:
             self._log(f"曲名を入力できません: {error}")
             return
-        play, folder = self._records.unnamed[self._selected], Path(self._form.folder)
-        self._target = folder, play
+        self._target = Path(self._form.folder), target
         self._titles = sorted({music.title for music in songs})
-        picture = title_picture(folder, play)
-        row = dict(zip(PLAY_COLUMNS, self._records.plays[self._selected], strict=True))
-        shown = [row["日時"], row["難易度"], f"スコア {row['スコア'] or '不明'}", row["王冠"]]
-        self._window.show_naming(NamingView(
-            "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING, self._titles))
+        self._window.show_naming(NamingView(summary, picture, explanation, self._titles))
 
     def search_titles(self, text: str) -> None:
         found = search_titles(text, self._titles)
@@ -416,7 +456,7 @@ class Presenter:
             return
         self._naming = False
         match outcome:
-            case Named():
+            case Named() | IntroNamed():
                 self._target = None
                 self._log(_named_line(outcome))
                 if not self._closing:
@@ -430,6 +470,9 @@ class Presenter:
 
     def _can_name(self) -> bool:
         return self._is_editable() and self._selected in self._records.unnamed
+
+    def _can_name_intro(self) -> bool:
+        return self._is_editable() and self._selected_intro is not None
 
     def _amend(self, **values: str | bool) -> None:
         self._form = replace(self._form, **values)
@@ -448,7 +491,7 @@ class Presenter:
                 self._records_failure = failure
                 self._log(f"記録の読み込みに失敗: {failure[1]}")
             note = "記録の読み込みに失敗（詳細は「ログ」タブ）"
-            self._show_records(Records(), note, note)
+            self._show_records(Records(), note, note, note)
             return
         self._records_failure = None
         bests, plays = len(records.bests), len(records.plays)
@@ -459,12 +502,14 @@ class Presenter:
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
             f"{plays} 件。{limit}" if plays else f"プレイ履歴なし。{limit}",
+            f"{len(records.intros)} 件。演奏の前に曲名が決まらなかった画面です。停止中に選んで曲名を入力できます"
+            if records.intros else "演奏の前に曲名が決まらなかった画面なし",
         )
 
-    def _show_records(self, records: Records, best_note: str, play_note: str) -> None:
+    def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
         self._records = records
-        self._selected = None  # 行が入れ替わり、選択は消える
-        self._window.show_records(records, best_note, play_note)
+        self._selected = self._selected_intro = None  # 行が入れ替わり、選択は消える
+        self._window.show_records(records, best_note, play_note, intro_note)
         self._refresh()
 
     def _poll(self) -> None:
@@ -480,7 +525,9 @@ class Presenter:
         events = self._monitor.take_events()
         for event in events:
             self._handle(event)
-        if any(isinstance(event, ResultRecorded) for event in events):  # 何件届いても、読むのは 1 回
+        # 何件届いても、読むのは 1 回。途中でやめたプレイの開始画面は、結果が届かないので、止めたときに出す
+        stopped = StatusChanged(MonitorStatus.STOPPED) in events and not self._closing
+        if stopped or any(isinstance(event, ResultRecorded) for event in events):
             self.reload_records()
         if self._closing and self._status == MonitorStatus.STOPPED and not self._closed:
             self._closed = True
@@ -573,6 +620,7 @@ class Presenter:
             stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
             settings=editable,
             name=self._can_name(),
+            name_intro=self._can_name_intro(),
             # ページを出すのは、監視している間だけ
             stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,
         )
@@ -586,7 +634,9 @@ class Presenter:
         self._window.update_log(removed, added)
 
 
-def _named_line(named: Named) -> str:
+def _named_line(named: Named | IntroNamed) -> str:
+    if isinstance(named, IntroNamed):
+        return f"プレイ開始画面の曲名を学習: {named.title}。次から演奏の前に自動で決まります"
     parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
     if named.learned:
         parts.append("次から自動で決まります")

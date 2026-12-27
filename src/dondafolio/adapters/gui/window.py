@@ -11,13 +11,13 @@ from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
 from .presenter import Actions, Controls, NamingView
-from .records import BEST_COLUMNS, PLAY_COLUMNS, Records, Row
+from .records import BEST_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, Records, Row
 from .table import Column, Table
 from .update_dialog import UpdateDialog, UpdateQuestion
 
 TITLE = "Dondafolio"
 ASK_DELAY = 200  # 起動してすぐには、上に開くためのウィンドウの位置が決まっていない（ミリ秒）
-TEXT_WIDTHS = {"日時": 140, "曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
+TEXT_WIDTHS = {"日時": 140, "曲名": 220, "リザルトの曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90}  # 左にそろえる列
 
 
 class RecordTable:
@@ -119,6 +119,8 @@ class TkWindow:
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
         self._name = self._plays.add_button("曲名を入力")
+        self._intros = RecordTable(tabs, "開始画面", INTRO_COLUMNS)
+        self._name_intro = self._intros.add_button("曲名を入力")
 
     # Window として presenter から呼ばれる
 
@@ -130,10 +132,12 @@ class TkWindow:
         self._manual.configure(command=actions.open_manual)
         self._stream.configure(command=actions.open_stream)
         self._open_language.configure(command=actions.open_language_settings)
-        for table in (self._bests, self._plays):
+        for table in (self._bests, self._plays, self._intros):
             table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
         self._plays.table.on_select = actions.select_play
+        self._name_intro.configure(command=actions.open_intro_naming)
+        self._intros.table.on_select = actions.select_intro
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
 
     def _open_dialog(self) -> SettingsDialog | None:
@@ -180,7 +184,8 @@ class TkWindow:
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
-            (controls.name, self._name), (controls.stream, self._stream),
+            (controls.name, self._name), (controls.name_intro, self._name_intro),
+            (controls.stream, self._stream),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
         if controls.stream is None:
@@ -214,9 +219,10 @@ class TkWindow:
         if at_end:
             self._log.see("end")
 
-    def show_records(self, records: Records, best_note: str, play_note: str) -> None:
+    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
         self._bests.show(records.bests, best_note)
         self._plays.show(records.plays, play_note)
+        self._intros.show(records.intros, intro_note)
 
     def _open_naming(self) -> NamingDialog | None:
         return self._naming if self._naming is not None and self._naming.is_open() else None
