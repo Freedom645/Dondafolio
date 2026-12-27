@@ -21,7 +21,7 @@ ZIP = DIST / "Dondafolio.zip"
 TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
 USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
-OWN_DATA = {"data/songs.tsv", "data/features.json", "data/titles.json", "adapters/gui/icon.ico"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る
+OWN_DATA = {"data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る
 LICENSED = ("pyinstaller", "websockets", "segno")
 LICENSED_PREFIXES = ("numpy", "opencv", "winrt")
 

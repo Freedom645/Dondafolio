@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from dondafolio.domain.game_best import GameBest
+
 from .song_identifying import IdentifiedSong
 
 SAME_COUNT = 3  # 続けて何枚同じなら、切り替わりの途中ではないとみなすか
@@ -17,6 +19,7 @@ class SelectView:
     subtitle: np.ndarray | None  # 副題の字の形。無ければ None。同じ曲名で副題だけが違う曲がある
     course: int | None  # 難易度の選択で選んでいる難易度。曲の一覧では None
     stars: tuple[int | None, ...]  # かんたんから おに(裏) までの★。出ていないか、読めなければ None
+    best: GameBest | None = None  # 選んでいる譜面の自己ベスト。取り込むものが無いか、確かに読めなければ None
 
 
 @dataclass(frozen=True)
@@ -38,8 +41,12 @@ class SelectedSong:
         learn: Callable[[np.ndarray, IdentifiedSong], object],
         notify: Callable[[Selection], object],
         log: Callable[[str], object],
+        import_best: Callable[[IdentifiedSong, int, GameBest], bool] = lambda song, course, best: False,
     ) -> None:
-        """complete は、曲名だけが決まった曲を副題で見分ける。learn は、別の画面で決まった曲名で字の形を覚える。"""
+        """complete は、曲名だけが決まった曲を副題で見分ける。learn は、別の画面で決まった曲名で字の形を覚える。
+
+        import_best には、どの曲か決まった譜面の自己ベストを渡す。自己ベストが変わったら真を返す。
+        """
         self._read = read
         self._same_letters = same_letters
         self._identify = identify
@@ -47,6 +54,7 @@ class SelectedSong:
         self._learn = learn
         self._notify = notify
         self._log = log
+        self._import_best = import_best
         self._view: SelectView | None = None  # 直前の 1 枚
         self._count = 0
         self._told: Selection | None = None
@@ -86,7 +94,12 @@ class SelectedSong:
         if self._count != SAME_COUNT:
             return
         self._find_song(image, view)
-        selection = Selection(self._song, view.course, view.stars)
+        song = self._song
+        # 知らせた先が新しい自己ベストを読めるよう、先に取り込む
+        if view.best is not None and view.course is not None and song is not None and song.music is not None:
+            if self._import_best(song, view.course, view.best):
+                self._told = None
+        selection = Selection(song, view.course, view.stars)
         if selection != self._told:
             self._told = selection
             self._notify(selection)
@@ -109,6 +122,6 @@ class SelectedSong:
 
 
 def _is_same_view(a: SelectView, b: SelectView) -> bool:
-    if (a.course, a.stars) != (b.course, b.stars) or not np.array_equal(a.mask, b.mask):
+    if (a.course, a.stars, a.best) != (b.course, b.stars, b.best) or not np.array_equal(a.mask, b.mask):
         return False
     return a.subtitle is b.subtitle if a.subtitle is None or b.subtitle is None else np.array_equal(a.subtitle, b.subtitle)

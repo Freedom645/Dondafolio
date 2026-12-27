@@ -18,8 +18,9 @@ from ..application.recording import PlayRecorder
 from ..application.selecting import SelectedSong, Selection
 from ..application.song_identifying import IdentifiedSong, SongIdentifier, SubtitleIdentifier
 from ..application.watching import ScreenWatcher
+from ..domain.game_best import GameBest
 from ..domain.play import PlayResult
-from ..domain.records import Music
+from ..domain.records import Music, course_name, crown_name
 from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .livestream import LiveStream, OpenServer, open_stream_server
@@ -137,6 +138,10 @@ class WatchOutput(Protocol):
         """結果を 1 件残した後に呼ばれる。payload は `result.json` と同じ形の写しで、書き換えてもよい。"""
         ...
 
+    def best_imported(self, line: str) -> None:
+        """選曲画面から自己ベストを取り込んだ後に呼ばれる。line は、取り込んだものを人が読む 1 行にしたもの。"""
+        ...
+
     def ocr_missing(self) -> None:
         """OCR を使えないまま監視を始めるとき、始めの `待機` の前に 1 回呼ばれる。理由は log にも届く。"""
         ...
@@ -162,6 +167,9 @@ class ConsoleOutput:
 
     def result_recorded(self, payload: dict) -> None:
         print(result_line(payload, with_title=self._with_title), flush=True)
+
+    def best_imported(self, line: str) -> None:
+        print(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {line}", flush=True)
 
     def ocr_missing(self) -> None:
         pass  # 理由は log で出る
@@ -220,6 +228,10 @@ class LoggedOutput:
         self._write(result_line(payload, with_title=self._settings.songs is not None))
         self._output.result_recorded(payload)
 
+    def best_imported(self, line: str) -> None:
+        self._write(line)
+        self._output.best_imported(line)
+
     def ocr_missing(self) -> None:
         self._output.ocr_missing()
 
@@ -267,6 +279,9 @@ class StreamedOutput:
         streamed = copy.deepcopy(payload)  # 知らせた先は payload を書き換えてよいので、先に写す
         self._output.result_recorded(payload)
         self._stream.result_recorded(streamed)
+
+    def best_imported(self, line: str) -> None:
+        self._output.best_imported(line)
 
     def ocr_missing(self) -> None:
         self._output.ocr_missing()
@@ -430,8 +445,9 @@ def watch(
             logged.listen(stream.log_appended)
             output = StreamedOutput(logged, stream)
         selecting = None
-        if stream is not None and songs is not None:  # 選曲画面の曲は、配信のページにだけ出す
-            selecting = _selected_song(stream, store, ocr, musics, logged.detail, hints)
+        if songs is not None and (stream is not None or settings.import_bests):
+            selecting = _selected_song(stream, store, ocr, musics, logged.detail, hints,
+                                       output if settings.import_bests else None)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         recorder = None
@@ -489,9 +505,16 @@ def watch(
         ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, observe_select).run(should_stop, wait_and_retry)
 
 
-def _selected_song(stream: LiveStream, store: Store, ocr: TextReader, musics: list[Music],
-                   detail: Callable[[str], object], hints: TitleHints | None) -> SelectedSong:
-    """選んでいる曲を配信に送り、確かに決まった曲の★を SQLite に残す。曲を選ぶたびに起きるので、ログはファイルにだけ残す。"""
+def _selected_song(stream: LiveStream | None, store: Store, ocr: TextReader, musics: list[Music],
+                   detail: Callable[[str], object], hints: TitleHints | None,
+                   importing: WatchOutput | None) -> SelectedSong:
+    """選んでいる曲を配信に送り、確かに決まった曲の★と、ゲームの自己ベストを SQLite に残す。
+
+    importing は、自己ベストを取り込んだことを知らせる先。None なら取り込まない。
+    ほかのことは曲を選ぶたびに起きるので、ログファイルにだけ残す。
+    """
+    failure: str | None = None
+
     def log(text: str) -> None:
         detail(f"選曲画面: {text}")
 
@@ -499,12 +522,38 @@ def _selected_song(stream: LiveStream, store: Store, ocr: TextReader, musics: li
         song = selection.song
         if song is not None and song.music is not None and (song.mask is not None or song.hinted):
             store.fill_stars(song.music.uid, selection.stars)
-        stream.select_changed(selection)
+        if stream is not None:
+            stream.select_changed(selection)
+
+    def import_best(song: IdentifiedSong, course: int, best: GameBest) -> bool:
+        nonlocal failure
+        if importing is None or song.music is None:
+            return False
+        try:
+            imported = store.import_game_best(song.music.uid, course, best)
+        except OSError as error:
+            if str(error) != failure:
+                failure = str(error)
+                importing.log(failure)
+            return False
+        failure = None
+        if imported:
+            importing.best_imported(_imported_line(song.music, course, best))
+        return imported
 
     cutter = SelectTitleCutter()
     identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log, hints=hints)
     return SelectedSong(read_select, is_same_letters, identifier.identify,
-                        SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log)
+                        SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log, import_best)
+
+
+def _imported_line(music: Music, course: int, best: GameBest) -> str:
+    cells = [f"ゲームの自己ベストを取り込み: {music.title}", *([music.subtitle] if music.subtitle else []), course_name(course)]
+    if best.score is not None:
+        cells.append(f"{best.score_type} {best.score}")
+    if best.crown is not None:
+        cells.append(f"王冠 {crown_name(best.crown)}")
+    return "  ".join(cells)
 
 
 def _title_hints(log: Callable[[str], object]) -> TitleFeatures | None:

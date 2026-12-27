@@ -26,6 +26,7 @@ class WatchSettings:
     stream_port: int | None = None  # 配信ページを、この PC の中だけに出すポート。0 なら空いている番号。None なら配信しない
     stream_lan: bool = False  # 配信ページを、同じネットワークのほかの PC からも開けるようにする
     stream_keys: str | None = None  # 演奏中に叩いたキーも配信するときの、左から 4 つのキー。None ならキー入力を受け取らない
+    import_bests: bool = True  # 楽曲リストを使って記録するとき、選曲画面に出るゲームの自己ベストを取り込む
 
 
 def check_settings(settings: WatchSettings) -> None:
