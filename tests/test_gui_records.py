@@ -155,7 +155,7 @@ def test_a_recorded_result_appears_by_itself(tmp_path, monitoring, templates):  
     assert bests(window, "スコア", "記録回数") == [("876540", "1")]
     window.actions.stop()
     window.wait_for("停止中")
-    assert window.reads == 2  # 開いたときと、結果が残ったとき
+    assert window.reads == 3  # 開いたときと、結果が残ったときと、止めたとき
 
 
 def test_records_are_read_only_when_needed(tmp_path):

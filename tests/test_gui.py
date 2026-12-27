@@ -109,9 +109,9 @@ class FakeWindow:
         assert 0 <= removed <= len(self.log)
         self.log = [*self.log[removed:], *added]
 
-    def show_records(self, records, best_note, play_note):
+    def show_records(self, records, best_note, play_note, intro_note):
         self.reads += 1
-        self.records, self.notes = records, (best_note, play_note)
+        self.records, self.notes = records, (best_note, play_note, intro_note)
 
     def show_naming(self, view):
         self.naming, self.choices, self.naming_message = view, view.titles, ""
@@ -664,7 +664,7 @@ def test_real_window(tmp_path, preferences):
 
         def use():
             try:
-                window.show_records(filled, "1", "2")
+                window.show_records(filled, "1", "2", "3")
                 count()
                 window._plays.reload.invoke()  # 保存先に記録は無い
                 count()

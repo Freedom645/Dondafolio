@@ -3,12 +3,14 @@ import queue
 import sqlite3
 import threading
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import cv2
 import numpy as np
 
+from ..application.song_identifying import is_near_size
+from ..domain.records import Music
 from .files import correct_plays
 from .recorder import DATABASE, SHOTS
 from .samples import ImageFileError, read_image
@@ -32,6 +34,18 @@ class UnnamedPlay:
     play_id: int
     stamp: str
     has_shot: bool  # リザルト画像を残したか
+
+
+@dataclass(frozen=True)
+class UnreadIntro:
+    """曲名の決まらなかったプレイ開始画面 1 つ。"""
+
+    mask: np.ndarray = field(compare=False, repr=False)  # 曲名の字の形
+
+
+@dataclass(frozen=True)
+class IntroNamed:
+    title: str
 
 
 @dataclass(frozen=True)
@@ -61,7 +75,15 @@ def title_picture(folder: Path, play: UnnamedPlay) -> bytes | None:
     if area := find_title_area(screen):
         left = max(left, area.x - PICTURE_MARGIN)
         right = min(right, area.x + area.mask.shape[1] + PICTURE_MARGIN)
-    picture = screen[top : bottom + 1, left : right + 1]
+    return _png(screen[top : bottom + 1, left : right + 1])
+
+
+def intro_picture(intro: UnreadIntro) -> bytes | None:
+    """プレイ開始画面の曲名の PNG。覚える形そのものなので、字の欠けも見える。"""
+    return _png(np.pad(intro.mask, PICTURE_MARGIN))
+
+
+def _png(picture: np.ndarray) -> bytes | None:
     if picture.shape[1] > PICTURE_WIDTH:
         height = round(picture.shape[0] * PICTURE_WIDTH / picture.shape[1])
         picture = cv2.resize(picture, (PICTURE_WIDTH, height), interpolation=cv2.INTER_AREA)
@@ -72,15 +94,11 @@ def title_picture(folder: Path, play: UnnamedPlay) -> bytes | None:
 def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named:
     """play と、画像の曲名が同じ形の記録を、楽曲リストの曲名 title にする。
 
-    `plays.tsv` と自己ベストも直し、次から自動で決まるように字の形を覚える。画像が無ければ、play だけを直す。
+    `plays.tsv` と自己ベストも直し、次から自動で決まるように字の形を覚える。同じプレイの開始画面の形も覚える。
+    画像が無ければ、play だけを直す。
     できなければ InputError で、何も変えない。同じ保存先を監視している間は呼ばない。
     """
-    chosen = [music for music in read_songs(songs).songs if music.title == title]
-    if not chosen:
-        raise InputError(f"楽曲リストにない曲名です: {title}")
-    database = folder / DATABASE
-    if not database.is_file():
-        raise InputError(f"記録がありません: {database}")
+    chosen, database = _find_songs(title, songs), _find_database(folder)
 
     same = {play.play_id}  # 曲名を入れる記録の番号
 
@@ -107,10 +125,42 @@ def name_play(folder: Path, play: UnnamedPlay, title: str, songs: Path) -> Named
                     unread += 1
                 elif is_same_title(mask, known):
                     same.add(other.play_id)
-            count = store.name_plays(chosen, same, mask, write)
+            masks = []
+            if mask is not None:  # 大きさの違う開始画面は、字が欠けているおそれがあるので覚えない
+                masks = [mask, *(intro for intro in store.intro_masks(same) if is_near_size(intro, mask))]
+            count = store.name_plays(chosen, same, masks, write)
     except (OSError, sqlite3.Error) as error:
         raise InputError(f"曲名を記録できません: {error}") from error
     return Named(title, count, mask is not None, unread, len(chosen) == 1)
+
+
+def name_intro(folder: Path, intro: UnreadIntro, title: str, songs: Path) -> IntroNamed:
+    """プレイ開始画面の曲名の形を、楽曲リストの曲名 title で覚える。記録は変えない。
+
+    できなければ InputError で、何も変えない。
+    """
+    _find_songs(title, songs)
+    database = _find_database(folder)
+    try:
+        with closing(Store(database)) as store:
+            store.teach_title(title, intro.mask, overwrite=True)
+    except (OSError, sqlite3.Error) as error:
+        raise InputError(f"曲名を学習できません: {error}") from error
+    return IntroNamed(title)
+
+
+def _find_songs(title: str, songs: Path) -> list[Music]:
+    found = [music for music in read_songs(songs).songs if music.title == title]
+    if not found:
+        raise InputError(f"楽曲リストにない曲名です: {title}")
+    return found
+
+
+def _find_database(folder: Path) -> Path:
+    database = folder / DATABASE
+    if not database.is_file():
+        raise InputError(f"記録がありません: {database}")
+    return database
 
 
 def to_unnamed(row: dict) -> UnnamedPlay:
@@ -134,32 +184,33 @@ def _find_mask(folder: Path, play: UnnamedPlay) -> np.ndarray | None:
 
 
 class Namer:
-    """name_play を別のスレッドで行う。記録が多いと、画像を比べるのに時間がかかるため。
+    """name_play か name_intro を別のスレッドで行う。記録が多いと、画像を比べるのに時間がかかるため。
 
     start と take は、GUI のスレッドだけで呼ぶ。どちらも待たない。
     """
 
     def __init__(self) -> None:
-        self._outcomes: queue.SimpleQueue[Named | NamingFailed] = queue.SimpleQueue()
+        self._outcomes: queue.SimpleQueue[Named | IntroNamed | NamingFailed] = queue.SimpleQueue()
 
-    def start(self, folder: Path, play: UnnamedPlay, title: str, songs: Path) -> None:
+    def start(self, folder: Path, target: UnnamedPlay | UnreadIntro, title: str, songs: Path) -> None:
         """始める。結果は take で渡す。結果を受け取るまで、もう一度呼ばない。"""
         try:
             # 書き込みの途中で切れないよう、daemon にしない
-            threading.Thread(target=self._run, args=(folder, play, title, songs), name=THREAD_NAME, daemon=False).start()
+            threading.Thread(target=self._run, args=(folder, target, title, songs), name=THREAD_NAME, daemon=False).start()
         except RuntimeError as error:
             self._outcomes.put(NamingFailed(str(error)))
 
-    def take(self) -> Named | NamingFailed | None:
+    def take(self) -> Named | IntroNamed | NamingFailed | None:
         """結果。まだ無ければ None。"""
         try:
             return self._outcomes.get_nowait()
         except queue.Empty:
             return None
 
-    def _run(self, *arguments: object) -> None:
+    def _run(self, folder: Path, target: UnnamedPlay | UnreadIntro, title: str, songs: Path) -> None:
+        name = name_intro if isinstance(target, UnreadIntro) else name_play
         try:
-            self._outcomes.put(name_play(*arguments))
+            self._outcomes.put(name(folder, target, title, songs))
         except InputError as error:
             self._outcomes.put(NamingFailed(str(error)))
         except Exception as error:  # 結果を必ず渡さないと、ウィンドウを操作できないままになる

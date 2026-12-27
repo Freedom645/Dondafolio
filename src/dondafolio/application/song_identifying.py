@@ -6,7 +6,14 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 
 from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import SongMatch, match_partial, match_song, match_subtitle
+from dondafolio.domain.song_match import (
+    NUMERALS,
+    SongMatch,
+    match_partial,
+    match_song,
+    match_subtitle,
+    numbered_titles,
+)
 
 from .ports import CutTitle, SubtitleCutter, TextReader, TitleCutter, TitleMemory
 
@@ -19,6 +26,10 @@ MIN_LETTER_WIDTH = 38  # 字の抜けた読みから決めるときだけ使う�
 # 実測の差は、幅が 440 ほどの曲名で 10、1〜2 字の曲名と高さで 3 まで
 LEARN_DIFFERENCE = 3
 LEARN_DIFFERENCE_RATIO = 0.025
+
+# 曲名の終わりの Ⅰ・Ⅱ・Ⅲ の縦線。高さの中央で見る。実測は、線の幅が 5〜7、線の間が 4〜7、前の字との間が 45 以上
+NUMERAL_LINE_MAX = 12
+NUMERAL_GAP_MAX = 12
 
 
 @dataclass(frozen=True)
@@ -67,7 +78,7 @@ class SongIdentifier:
             self._log(f"学習データの読み込みに失敗: {error}")
             return None
         found = [music for music in self._musics if music.title == title]
-        if title is None or not found:
+        if title is None or not found or self._numbered(title, mask) != title:
             return None
         return IdentifiedSong(title, found[0] if len(found) == 1 else None, mask)
 
@@ -87,7 +98,7 @@ class SongIdentifier:
             if title is None:
                 continue
             read.append(title)
-            match = match_song(title, self._musics)
+            match = self._match(title, cut.mask)
             if match is None:
                 continue
             if width > MAX_LETTER_WIDTH * _letter_count(match.title):
@@ -102,7 +113,7 @@ class SongIdentifier:
             partial = match_partial(
                 read, self._musics,
                 lambda title: MIN_LETTER_WIDTH * _letter_count(title) <= width <= MAX_LETTER_WIDTH * _letter_count(title))
-            if partial is not None:
+            if partial is not None and self._numbered(partial.title, cut.mask) == partial.title:
                 return IdentifiedSong(partial.title, partial.music)
             return self._give_up(
                 f"文字の認識漏れの可能性 {sorted(too_wide)}" if too_wide else "楽曲リストから特定失敗", texts, known)
@@ -112,13 +123,33 @@ class SongIdentifier:
             self._remember(matches[0].title, cut.mask)
         return IdentifiedSong(matches[0].title, matches[0].music, cut.mask if exact else None)
 
+    def _match(self, text: str, mask: np.ndarray) -> SongMatch | None:
+        """読み text から決めた曲名。Ⅰ・Ⅱ・Ⅲ だけが違う曲があれば、OCR ではなく字の形で見分ける。"""
+        match = match_song(text, self._musics)
+        if match is not None and self._numbered(match.title, mask) == match.title:
+            return match
+        numbered = numbered_titles(text, (music.title for music in self._musics))
+        title = numbered.get(count_numeral_lines(mask)) if numbered else None
+        if title is None:
+            return None
+        found = [music for music in self._musics if music.title == title]
+        return SongMatch(title, False, found[0] if len(found) == 1 else None)
+
+    def _numbered(self, title: str, mask: np.ndarray) -> str | None:
+        """終わりの Ⅰ・Ⅱ・Ⅲ だけが title と違う曲があれば、字の形に合うほうの曲名。無ければ title のまま。"""
+        if not title.endswith(NUMERALS):
+            return title
+        numbered = {NUMERALS.index(music.title[-1]) + 1: music.title for music in self._musics
+                    if music.title.endswith(NUMERALS) and music.title[:-1] == title[:-1]}
+        return title if len(numbered) < 2 else numbered.get(count_numeral_lines(mask))
+
     def learn(self, image: np.ndarray, song: IdentifiedSong) -> None:
         """identify で決まらなかった image の字を、別の画面で確かに決まった song の曲名で覚える。
 
         字の大きさが song と合わなければ、字が欠けているおそれがあるので覚えない。
         """
         cut = None if song.mask is None else self._cutter.cut(image)
-        if cut is None or not _is_near_size(cut.mask, song.mask):
+        if cut is None or not is_near_size(cut.mask, song.mask):
             return
         if self._remember(song.title, cut.mask):
             self._log(f"文字を学習: {song.title}")
@@ -181,9 +212,23 @@ class SubtitleIdentifier:
         return replace(song, music=music)
 
 
-def _is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
+def is_near_size(mask: np.ndarray, other: np.ndarray) -> bool:
+    """プレイ開始画面の字の形 mask が、リザルトの字の形 other と、字の欠けが無いとみなせる大きさか。"""
     return all(abs(a - b) <= LEARN_DIFFERENCE + LEARN_DIFFERENCE_RATIO * b
                for a, b in zip(mask.shape, other.shape, strict=True))
+
+
+def count_numeral_lines(mask: np.ndarray) -> int:
+    """曲名の字の形 mask の、右端に並ぶ縦線の本数。Ⅰ・Ⅱ・Ⅲ なら 1・2・3。"""
+    row = np.concatenate(([0], (mask[mask.shape[0] // 2] > 0).astype(np.int8), [0]))
+    starts, ends = np.flatnonzero(np.diff(row) == 1), np.flatnonzero(np.diff(row) == -1)
+    count = 0
+    left = None
+    for start, end in zip(starts[::-1], ends[::-1], strict=True):
+        if end - start > NUMERAL_LINE_MAX or (left is not None and left - end > NUMERAL_GAP_MAX):
+            break
+        count, left = count + 1, start
+    return count
 
 
 def _letter_count(title: str) -> float:
