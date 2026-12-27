@@ -39,6 +39,8 @@ dondafolio = ["browser_source/**/*", "data/*.tsv", "data/*.json"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", "."]
+# 既定の fd は OS の出力先を差し替える。Windows で、Tk がまれに自分のファイルを読めずに失敗する
+addopts = "--capture=sys"
 
 [tool.ruff]
 line-length = 110
