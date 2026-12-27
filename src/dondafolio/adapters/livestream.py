@@ -4,13 +4,14 @@
 """
 import errno
 import queue
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
 
 from ..application.selecting import Selection
 from ..domain import keycount
+from ..domain.keys import KeyMap
 from ..domain.records import COURSES
 from ..domain.screen import ScreenState
 from . import protocol
@@ -54,6 +55,29 @@ def open_stream_server(
     return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log)
 
 
+class Keyboard(Protocol):
+    """`infra/keyinput.py` の RawKeyboard のうち、ここで使うもの。"""
+
+    def start(self) -> object:
+        """始められなければ例外。"""
+        ...
+
+    def stop(self) -> None:
+        """start が失敗した後にも呼ぶ。"""
+        ...
+
+
+# 受け取るキーの番号と、キーの上げ下げを受け取る関数。関数は専用のスレッドから呼ばれる
+OpenKeyboard = Callable[[Collection[int], Callable[[int, bool], None]], Keyboard]
+
+
+def open_raw_keyboard(vkeys: Collection[int], on_key: Callable[[int, bool], None]) -> Keyboard:
+    """本物のキーボード。まだ始めない。"""
+    from ..infra.keyinput import RawKeyboard
+
+    return RawKeyboard(vkeys, on_key)
+
+
 class LiveStream:
     """配信 1 回分。どのメソッドも監視のスレッドから呼ぶ。使い終わったら close を呼ぶ。
 
@@ -61,14 +85,22 @@ class LiveStream:
     """
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
-                 open_server: OpenServer = open_stream_server, *, lan: bool = False) -> None:
-        """database は、すでにある SQLite。clock はローカル時刻で、サーバのスレッドからも呼ばれる。"""
+                 open_server: OpenServer = open_stream_server, *, lan: bool = False, keys: str | None = None,
+                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
+        """database は、すでにある SQLite。clock はローカル時刻で、サーバのスレッドからも呼ばれる。
+
+        keys は、演奏中に叩いたことを送る 4 つのキー。None なら、キー入力を受け取らない。
+        """
         self._database = database
         self._port = port
         self._lan = lan
         self._clock = clock
         self._log = log
         self._open_server = open_server
+        self._keys = keys
+        self._open_keyboard = open_keyboard
+        self._keyboard: Keyboard | None = None
+        self._playing = False
         self._waiting: queue.SimpleQueue[str] = queue.SimpleQueue()  # まだ log に渡していない行
         self._logged: set[str] = set()  # log に渡した行。同じ失敗を繰り返し出さない
         self._server: Server | None = None
@@ -96,9 +128,35 @@ class LiveStream:
             reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
             self._waiting.put(f"配信を開始できません（監視は続けます）: {reason}")
             self.close()
+        else:
+            if self._keys is not None:
+                self._start_keyboard(self._keys)
         self._write_logs()
 
+    def _start_keyboard(self, keys: str) -> None:
+        """使えなくても、ほかのページの配信は続ける。"""
+        try:
+            key_map = KeyMap(keys)
+
+            def on_key(vkey: int, pressed: bool) -> None:
+                side = key_map.feed(vkey, pressed)
+                # ほかのアプリで打った字のことを送らないよう、演奏中だけにする
+                if side is not None and self._playing:
+                    self._broadcast(protocol.input_hit(side))
+
+            self._keyboard = self._open_keyboard(key_map.map.keys(), on_key)
+            self._keyboard.start()
+        except Exception as error:  # 何が起きても、記録と監視は続ける
+            self._waiting.put(f"キー入力を配信できません（監視は続けます）: {error or type(error).__name__}")
+            self._stop_keyboard()
+
+    def _stop_keyboard(self) -> None:
+        keyboard, self._keyboard = self._keyboard, None
+        if keyboard:
+            keyboard.stop()
+
     def state_changed(self, state: ScreenState) -> None:
+        self._playing = state is ScreenState.PLAYING
         self._tell(lambda events: events.state_changed(state))
 
     def play_started(self, payload: dict) -> None:
@@ -124,8 +182,14 @@ class LiveStream:
         self._write_logs()
 
     def close(self) -> None:
-        """サーバを止めてから SQLite を閉じ、残りのログを書く。何度呼んでもよい。"""
+        """キー入力とサーバを止めてから SQLite を閉じ、残りのログを書く。何度呼んでもよい。"""
         self._events = None
+        try:
+            self._stop_keyboard()
+        finally:
+            self._close_server()
+
+    def _close_server(self) -> None:
         server, self._server = self._server, None
         store, self._store = self._store, None
         try:

@@ -25,6 +25,7 @@ class WatchSettings:
     ocr_required: bool = True  # False なら、OCR を使えなくても、楽曲リストを使う監視を始める
     stream_port: int | None = None  # 配信ページを、この PC の中だけに出すポート。0 なら空いている番号。None なら配信しない
     stream_lan: bool = False  # 配信ページを、同じネットワークのほかの PC からも開けるようにする
+    stream_keys: str | None = None  # 演奏中に叩いたキーも配信するときの、左から 4 つのキー。None ならキー入力を受け取らない
 
 
 def check_settings(settings: WatchSettings) -> None:

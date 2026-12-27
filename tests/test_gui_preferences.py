@@ -56,6 +56,22 @@ def test_other_computers_are_shut_out_when_streaming_is_turned_off():
     assert Form("out", stream=False, stream_lan=True).normalized().stream_lan is False
 
 
+def test_key_input_is_off_until_it_is_chosen(tmp_path, preferences):
+    assert preferences.load().settings().stream_keys is None
+    preferences.save(Form(str(tmp_path), stream=True, stream_keys=True, key_layout=" x c n m "))
+    form = preferences.load()
+    assert (form.key_layout, form.settings().stream_keys) == ("XCNM", "XCNM")
+    assert Form("out", stream=False, stream_keys=True).normalized().stream_keys is False
+    assert Form("out", stream_keys=True).settings().stream_keys is None
+    assert Form("out", key_layout=" ").normalized().key_layout == "DFJK"
+
+
+def test_unusable_keys_in_the_file_are_refused(preferences):
+    write(preferences, '{"stream": true, "stream_keys": true, "key_layout": "DF"}')
+    with pytest.raises(ValueError, match="4 文字"):
+        preferences.load()
+
+
 def test_unknown_values_are_ignored(preferences):
     write(preferences, '{"future": 1, "save_images": false}')
     assert preferences.load().save_images is False

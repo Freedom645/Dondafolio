@@ -58,10 +58,10 @@ class Files(unittest.TestCase):
         for s in SOURCES:
             self.assertIn(f'href="./{s}/"', html)
 
-    def test_the_link_index_marks_the_sources_that_do_not_work_yet(self):
+    def test_no_source_is_marked_as_not_working_yet(self):
         items = re.findall(r"<li>(.*?)</li>", read("index.html"), re.S)
         marked = {re.search(r'href="\./([^/]+)/"', item).group(1) for item in items if "未対応" in item}
-        self.assertEqual(marked, {"input"})
+        self.assertEqual(marked, set())
 
     def test_every_source_shows_the_connection_status(self):
         for s in SOURCES:

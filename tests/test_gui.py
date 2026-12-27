@@ -346,6 +346,15 @@ def test_values_become_settings(form, settings):
     assert monitor.started == [settings]
 
 
+def test_unusable_keys_are_explained_and_not_saved(tmp_path):
+    window = opened(FakeMonitor(), Form(str(tmp_path)))
+    window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=True, key_layout="DDJK"))
+    assert "同じキー" in window.message
+    assert window.controls.stream is None
+    window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=False, key_layout="DDJK"))
+    assert window.controls.stream is False
+
+
 def test_monitoring_starts_without_ocr(tmp_path, monitoring):
     installed = []
 

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
+from ...domain.keys import DEFAULT_KEYS, parse_keys
 from ..files import write_bytes_atomic
 from ..program import app_root
 from ..settings import STREAM_PORT, WatchSettings
@@ -28,6 +29,8 @@ class Form:
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
     stream: bool = False  # OBS 用のページを配信する
     stream_lan: bool = False  # 配信するとき、同じネットワークのほかの PC からも開けるようにする
+    stream_keys: bool = False  # 配信するとき、演奏中に叩いたキーも送る
+    key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
     # ここから下は、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
@@ -44,7 +47,14 @@ class Form:
             templates=_absolute(self.templates),
             songs=_absolute(self.songs),
             stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
+            stream_keys=self.stream and self.stream_keys,
+            key_layout="".join(self.key_layout.split()).upper() or DEFAULT_KEYS,
         )
+
+    def check(self) -> None:
+        """normalized の後に呼ぶ。監視に使えない値なら ValueError。"""
+        if self.stream_keys:
+            parse_keys(self.key_layout)
 
     def settings(self) -> WatchSettings:
         return WatchSettings(
@@ -57,6 +67,7 @@ class Form:
             ocr_required=False,
             stream_port=STREAM_PORT if self.stream else None,
             stream_lan=self.stream and self.stream_lan,
+            stream_keys=self.key_layout if self.stream and self.stream_keys else None,
         )
 
 
@@ -85,7 +96,9 @@ class Preferences:
             known[field.name] = value
         if not known.get("folder", "x").strip():
             raise ValueError("設定ファイルの値が正しくありません: folder")
-        return replace(self.default, **known).normalized()
+        form = replace(self.default, **known).normalized()
+        form.check()
+        return form
 
     def save(self, form: Form) -> None:
         """書けなければ OSError。"""
