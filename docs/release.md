@@ -186,7 +186,7 @@
 
 zip は Windows でしか作れない。**Windows での zip の作成と確認は、Actions の `release` を手動で動かして行う**
 （「Run workflow」で、確かめるブランチを選ぶ）。タグを付けずに動かすと、Releases に下書きを置かない。
-できた zip は、その実行のページの Artifacts から 7 日間ダウンロードできる。
+できた zip は、その実行のページの Artifacts から 7 日間ダウンロードできる。Pull Request で自動で作った zip は 1 日で消える。
 
 Windows の PC があれば、手元でも作れる。
 
