@@ -698,7 +698,7 @@ class Store:
         return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
 
     def last_day(self):
-        """一番新しいプレイ日の `DayPlays` と、自己ベストを取り込んだスコアの種類。プレイが無ければ None。"""
+        """一番新しいプレイ日の `DayPlays`。プレイが無ければ None。"""
         with self.lock:
             last = self.db.execute(
                 "SELECT business_date AS date, COUNT(*) AS count FROM play WHERE business_date IS NOT NULL"
@@ -706,14 +706,13 @@ class Store:
             if last is None:
                 return None
             rows = self.db.execute(
-                "SELECT p.business_date AS date, p.uid, p.course, p.score_type, p.crown, p.first_play,"
-                " COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") + ") AS star"
+                "SELECT p.business_date, p.uid, p.course, p.crown,"
+                " COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") + ") AS chart_star"
                 " FROM play p LEFT JOIN music m ON m.uid = p.uid"
                 " WHERE p.new_crown = 1 AND p.crown IS NOT NULL ORDER BY p.id").fetchall()
-            imported = {row["score_type"] for row in self.db.execute("SELECT score_type FROM best_import")}
-        updates = [CrownUpdate(row["date"], row["uid"], row["course"], row["score_type"], row["crown"],
-                               row["star"] or None, _bool(row["first_play"])) for row in rows]
-        return DayPlays(last["date"], last["count"], updates), imported
+        updates = [CrownUpdate(row["business_date"], row["uid"], row["course"], row["crown"], row["chart_star"] or None)
+                   for row in rows]
+        return DayPlays(last["date"], last["count"], self.daily_judge(last["date"])["total"], updates)
 
     def day_results(self, date):
         """その日のリザルトを**古い順**に。

@@ -64,8 +64,8 @@ def read_records(folder: Path, play_limit: int) -> Records:
 def read_tweet(folder: Path) -> str | None:
     """一番新しいプレイ日の成果のツイート文。プレイが無ければ None。読めなければ OSError か sqlite3.Error。"""
     with closing(Store(folder / DATABASE, existing=True)) as store:
-        found = store.last_day()
-    return tweet_text(*found) if found else None
+        day = store.last_day()
+    return tweet_text(day) if day else None
 
 
 def _row(values: Mapping[str, object], columns: Sequence[tuple[str, str]]) -> Row:

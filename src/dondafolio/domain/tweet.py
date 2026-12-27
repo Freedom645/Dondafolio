@@ -1,16 +1,15 @@
 """1 日の成果のツイート文。
 
-★ごとに、その日に初めてクリアした譜面と、初めてフルコンボした譜面の数を書く。
-難易度では分けない。通常と真打のどちらかで一度クリアした譜面は、もう数えない。
+★ごとに、その日に王冠を更新した譜面の数を、王冠の種類に分けて書く。
+1 つの譜面は、その日に取った一番上の王冠で 1 回だけ数える。難易度では分けない。
 """
-from collections.abc import Collection, Iterable
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
-from .records import CROWN_CLEAR, CROWN_FULL_COMBO
+from .records import CROWN_CLEAR, CROWN_DONDERFUL, CROWN_FULL_COMBO
 
-GAME = "太鼓の達人 ドンダフルフェスティバル"
 HASHTAG = "#Dondafolio"
-GOALS = ((CROWN_CLEAR, "クリア"), (CROWN_FULL_COMBO, "フルコンボ"))
+CROWNS = ((CROWN_DONDERFUL, "DFC"), (CROWN_FULL_COMBO, "FC"), (CROWN_CLEAR, "CL"))
 
 
 @dataclass(frozen=True)
@@ -20,51 +19,44 @@ class CrownUpdate:
     date: str  # プレイ日。YYYY-MM-DD
     uid: int
     course: int
-    score_type: str
     crown: int
     star: int | None  # 分からなければ None
-    first_play: bool | None
 
 
 @dataclass(frozen=True)
 class DayPlays:
-    """date は一番新しいプレイの日、count はその日のプレイの数。updates はその日までのすべてで、古い順。"""
+    """一番新しいプレイの日 date の成果。updates はその日までのすべてで、古い順。"""
 
     date: str
-    count: int
+    count: int  # 結果の数
+    notes: int  # 打鍵数。良・可・不可・連打の合計
     updates: list[CrownUpdate] = field(default_factory=list)
 
 
-def count_growth(updates: Iterable[CrownUpdate], date: str, imported: Collection[str]) -> dict[int | None, dict[int, int]]:
-    """date に増えた数を、★と GOALS の王冠から引く辞書。
+def count_crowns(updates: Iterable[CrownUpdate], date: str) -> dict[int | None, dict[int, int]]:
+    """date に王冠を更新した譜面の数を、★と王冠から引く辞書。
 
-    imported は、自己ベストを取り込んだスコアの種類。取り込んだ王冠は分からないので、
-    前からクリアしていたかもしれない譜面は数えない。
+    自己ベストは通常と真打で別なので、もう一方で同じか上の王冠を取っていた譜面は数えない。
     """
-    reached: set[tuple[int, int, int]] = set()
-    known: set[tuple[int, int, str]] = set()  # 更新する前の王冠が分かる譜面
-    growth: dict[int | None, dict[int, int]] = {}
+    before: dict[tuple[int, int], int] = {}
+    gained: dict[tuple[int, int], CrownUpdate] = {}
     for update in updates:
         chart = update.uid, update.course
-        certain = update.score_type not in imported or update.first_play is True or (*chart, update.score_type) in known
-        known.add((*chart, update.score_type))
-        for goal, _ in GOALS:
-            if update.crown < goal or (*chart, goal) in reached:
-                continue
-            reached.add((*chart, goal))
-            # 更新したのだから、ちょうどその王冠なら、前は必ず下だった
-            if update.date == date and (certain or update.crown == goal):
-                counts = growth.setdefault(update.star or None, {})
-                counts[goal] = counts.get(goal, 0) + 1
-    return growth
+        if update.date != date:
+            before[chart] = max(update.crown, before.get(chart, 0))
+        elif update.crown > before.get(chart, 0) and (chart not in gained or update.crown > gained[chart].crown):
+            gained[chart] = update
+    counts: dict[int | None, dict[int, int]] = {}
+    for update in gained.values():
+        crowns = counts.setdefault(update.star or None, {})
+        crowns[update.crown] = crowns.get(update.crown, 0) + 1
+    return counts
 
 
-def tweet_text(day: DayPlays, imported: Collection[str]) -> str:
-    growth = count_growth(day.updates, day.date, imported)
-    _, month, date = day.date.split("-")
-    lines = [GAME, f"{int(month)}/{int(date)} の成果（プレイ {day.count} 回）"]
-    for star in sorted(growth, key=lambda star: -(star or 0)):  # 難しいものから。分からないものは末尾
-        counts = growth[star]
-        gains = [f"{name} +{counts[goal]}" for goal, name in GOALS if goal in counts]
-        lines.append(" ".join([f"★{star or '不明'}", *gains]))
+def tweet_text(day: DayPlays) -> str:
+    counts = count_crowns(day.updates, day.date)
+    lines = [f"プレイ数:{day.count}、打数:{day.notes}"]
+    for star in sorted(counts, key=lambda star: -(star or 0)):  # 難しいものから。分からないものは末尾
+        gains = "、".join(f"{name}+{counts[star][crown]}" for crown, name in CROWNS if crown in counts[star])
+        lines.append(f"☆{star or '不明'} {gains}")
     return "\n".join([*lines, HASHTAG])
