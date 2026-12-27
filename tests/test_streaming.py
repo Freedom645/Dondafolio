@@ -1,6 +1,7 @@
 """配信ページの問い合わせへの答えと、監視で起きたことのメッセージ。"""
 import copy
 import json
+from dataclasses import replace
 from datetime import datetime
 
 import pytest
@@ -11,6 +12,7 @@ from dondafolio.adapters.store import STATUS_ABANDONED, Store
 from dondafolio.adapters.streaming import LiveEvents, RequestHandler
 from dondafolio.application.song_identifying import IdentifiedSong
 from dondafolio.domain.play import PlayResult
+from dondafolio.domain.records import Music
 from dondafolio.domain.screen import ScreenState
 
 NOON = datetime(2026, 12, 4, 12, 0, 0)
@@ -103,7 +105,6 @@ def test_an_empty_database_gives_empty_lists_and_zero_counts(store):
 
 
 @pytest.mark.parametrize(("type_name", "args", "code"), [
-    ("history.request", {"uid": 1, "course": 3}, "NOT_FOUND"),
     ("bests.request", {}, "NOT_FOUND"),
     ("unknown.request", {}, "INVALID_REQUEST"),
     ("recent.request", {"limit": 0}, "INVALID_REQUEST"),
@@ -113,6 +114,27 @@ def test_an_empty_database_gives_empty_lists_and_zero_counts(store):
 def test_requests_that_cannot_be_answered_become_errors(store, type_name, args, code):
     kind, payload = ask(store, type_name, **args)
     assert (kind, payload["code"]) == ("error", code)
+
+
+def test_history_returns_only_the_chart_newest_first(store):
+    [song] = store.register_songs([Music(0, "", "架空の曲")])
+    for n, course in enumerate([3, 3, 2]):
+        at = NOON.replace(minute=n)
+        store.record({**result_payload(replace(RESULT, course=course, score=900000 + n), at, SONG), "uid": song.uid})
+    kind, payload = ask(store, "history.request", uid=song.uid, course=3)
+    assert kind == "history.response"
+    assert (payload["uid"], payload["course"]) == (song.uid, 3)
+    assert [entry["score"] for entry in payload["entries"]] == [900001, 900000]
+    assert ask(store, "history.request", uid=song.uid, course=0)[1]["entries"] == []
+
+
+def test_the_snapshot_has_the_song_selected_after_the_last_play():
+    events = LiveEvents(lambda message: None, Clock())
+    events.result_recorded(result_payload(RESULT, NOON, SONG))
+    events.select_changed(protocol.select_changed({"title": "次の曲"}))
+    assert [m["type"] for m in events.snapshot()] == ["state.changed", "result.recorded", "select.changed"]
+    events.play_started(playing_payload(NOON, SONG))
+    assert [m["type"] for m in events.snapshot()] == ["state.changed", "play.started"]
 
 
 def test_broken_json_becomes_an_error(store):

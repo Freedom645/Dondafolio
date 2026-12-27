@@ -61,7 +61,7 @@ class Files(unittest.TestCase):
     def test_the_link_index_marks_the_sources_that_do_not_work_yet(self):
         items = re.findall(r"<li>(.*?)</li>", read("index.html"), re.S)
         marked = {re.search(r'href="\./([^/]+)/"', item).group(1) for item in items if "未対応" in item}
-        self.assertEqual(marked, {"keycount", "input", "song-history", "scores", "log"})
+        self.assertEqual(marked, {"keycount", "input", "scores", "log"})
 
     def test_every_source_shows_the_connection_status(self):
         for s in SOURCES:
@@ -160,12 +160,13 @@ class Snapshot(unittest.TestCase):
     """接続直後のスナップショットだけで絵が作れること。"""
 
     def test_a_play_without_a_carried_over_song_does_not_wipe(self):
-        for s in ("now-playing", "song-history"):
+        """曲や難易度を持ち越せなかったときは、選曲画面で出した表示を残す。"""
+        for s, guard in (("now-playing", "if (p.music)"), ("song-history", "if (music && music.course != null)")):
             with self.subTest(source=s):
                 js = read(s, "app.js")
                 block = js[js.index('"play.started"'):]
                 block = block[:block.index("}")]
-                self.assertIn("if (p.music)", block)
+                self.assertIn(guard, block)
 
 
 if __name__ == "__main__":

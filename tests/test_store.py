@@ -5,6 +5,7 @@ import os
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from dataclasses import replace
 from unittest import mock
 
@@ -352,3 +353,24 @@ class Sessions(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_song_bests_uses_the_score_type_of_the_newest_play(tmp_path):
+    with closing(Store(tmp_path / "bests.sqlite3")) as store:
+        [song] = store.register_songs([Music(0, "", "架空の曲")])
+        store.upsert_bests([Best(song.uid, 3, 900000, score_type="通常"), Best(song.uid, 3, 1000000, score_type="真打"),
+                            Best(song.uid, 2, 800000, score_type="通常")])
+        bests, score_type = store.song_bests(song.uid)
+        assert (score_type, {course: best.score for course, best in bests.items()}) == ("通常", {3: 900000, 2: 800000})
+        store.db.execute("INSERT INTO play (stamp, score_type) VALUES ('a', '真打')")
+        bests, score_type = store.song_bests(song.uid)
+        assert (score_type, {course: best.score for course, best in bests.items()}) == ("真打", {3: 1000000})
+        assert store.song_bests(999)[0] == {}
+
+
+def test_fill_stars_keeps_the_stars_already_known(tmp_path):
+    with closing(Store(tmp_path / "stars.sqlite3")) as store:
+        [song] = store.register_songs([Music(0, "", "架空の曲", stars=(0, 4, 0, 0, 0))])
+        store.fill_stars(song.uid, (3, 5, None, 8, None))
+        assert store.stars(song.uid) == (3, 4, 0, 8, 0)
+        assert store.stars(999) == (0, 0, 0, 0, 0)
