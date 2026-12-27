@@ -50,6 +50,13 @@ class ResultRecorded:
 
 
 @dataclass(frozen=True)
+class BestImported:
+    """選曲画面から自己ベストを取り込んだ。line は、取り込んだもの。"""
+
+    line: str
+
+
+@dataclass(frozen=True)
 class OcrMissing:
     """OCR を使えないまま監視が始まる。曲名が決まるのは、学習済みの曲だけ。"""
 
@@ -68,7 +75,7 @@ class Failed:
     reason: str
 
 
-MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | OcrMissing | Logged | Failed
+MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | BestImported | OcrMissing | Logged | Failed
 
 
 class Monitor:
@@ -167,6 +174,9 @@ class Monitor:
 
     def result_recorded(self, payload: dict) -> None:
         self._add(ResultRecorded(payload))
+
+    def best_imported(self, line: str) -> None:
+        self._add(BestImported(line))
 
     def ocr_missing(self) -> None:
         self._add(OcrMissing())

@@ -19,7 +19,7 @@ Row = tuple[str, ...]
 _JUDGE = (("良", "good"), ("可", "ok"), ("不可", "bad"), ("最大コンボ", "combo"), ("連打", "renda"))
 _CHART = (("難易度", "course_name"), ("★", "star"), ("スコアの種類", "score_type"))
 _SCORE = (("スコア", "score"), ("王冠", "crown_name"), *_JUDGE)
-_BEST = (("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE, ("記録回数", "play_count"))
+_BEST = (("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE, ("記録回数", "play_count"), ("ゲームの王冠", "game_crown_name"))
 _PLAY = (
     ("日時", "played_at"), ("曲名", "title"), ("副題", "subtitle"), *_CHART, *_SCORE,
     ("自己ベスト更新", "new_best"), ("王冠更新", "new_crown"), ("サポート", "support"), ("オート", "auto"),

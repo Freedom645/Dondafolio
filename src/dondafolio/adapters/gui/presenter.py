@@ -12,6 +12,7 @@ from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ...domain.song_match import search_titles
 from ..monitor import (
+    BestImported,
     Failed,
     Logged,
     Monitor,
@@ -546,7 +547,7 @@ class Presenter:
             self._handle(event)
         # 何件届いても、読むのは 1 回。途中でやめたプレイの開始画面は、結果が届かないので、止めたときに出す
         stopped = StatusChanged(MonitorStatus.STOPPED) in events and not self._closing
-        if stopped or any(isinstance(event, ResultRecorded) for event in events):
+        if stopped or any(isinstance(event, ResultRecorded | BestImported) for event in events):
             self.reload_records()
         if self._closing and self._status == MonitorStatus.STOPPED and not self._closed:
             self._closed = True
@@ -617,6 +618,8 @@ class Presenter:
                     self._log(f"曲名 {payload['music']['title']}")
             case ResultRecorded(payload):
                 self._log(result_line(payload, with_title=True))
+            case BestImported(line):
+                self._log(line)
             case OcrMissing():
                 self._window.show_notice(OCR_MISSING)
             case Logged(text):

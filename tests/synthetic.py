@@ -271,6 +271,35 @@ def draw_select_song(image: np.ndarray, title: str, subtitle: str = "", stars: t
     return image
 
 
+# 難易度の選択の右上の自己ベスト。項目: 字の上端の y。右端の桁の中心は x = 1469.5 で、間隔は 24.6
+BEST_ROWS = {"score": 197, "good": 243, "ok": 286, "bad": 331, "combo": 374, "renda": 417}
+
+
+def draw_best(image: np.ndarray, place: int, values: tuple[int, ...], crown: int = 0, *, shinuchi: bool = True,
+              back: tuple[int, int, int] = (250, 250, 250)) -> np.ndarray:
+    """選んでいる難易度の自己ベスト（スコア・良・可・不可・最大コンボ・連打）と王冠を描く。crown の 0 は薄い印だけ。"""
+    cv2.rectangle(image, (1180, 140), (1510, 465), back, -1)
+    for top, value in zip(BEST_ROWS.values(), values, strict=True):
+        for slot, char in enumerate(reversed(str(value))):
+            width = 8 if char == "1" else 21
+            x = round(1469.5 - slot * 24.6 - (width - 1) / 2)
+            image[top : top + 24, x : x + width][glyph(char, width, 24) > 0] = (20, 20, 20)
+    if shinuchi:
+        cv2.rectangle(image, (1448, 147), (1485, 183), (20, 20, 20), 5)
+        cv2.rectangle(image, (1460, 159), (1473, 171), (20, 20, 20), -1)
+    x0, y0 = COURSE_FRAME_BOXES[place][0] + 100, 437
+    cv2.rectangle(image, (x0 - 8, y0 - 5), (x0 + 55, y0 + 52), (225, 240, 245), -1)
+    if crown == 0:
+        cv2.rectangle(image, (x0, y0), (x0 + 45, y0 + 42), (130, 140, 150), 2)
+        return image
+    cv2.rectangle(image, (x0, y0), (x0 + 45, y0 + 42), (0, 0, 0), -1)
+    cv2.rectangle(image, (x0 + 5, y0 + 5), (x0 + 40, y0 + 37), (235, 225, 210), -1)
+    colors = {2: [(220, 150, 40)], 3: [(20, 190, 240)] * 4, 4: [(20, 190, 240)] * 2 + [(60, 220, 60), (230, 60, 200)]}
+    for index, color in enumerate(colors[crown]):
+        cv2.rectangle(image, (x0 + 7 + index * 8, y0 + 8), (x0 + 13 + index * 8, y0 + 34), color, -1)
+    return image
+
+
 def course_select_screen(selected: tuple[int, ...]) -> np.ndarray:
     """難易度の選択。selected は黄色い枠を付ける場所（左から 0〜3）。"""
     image = _patterned_background()

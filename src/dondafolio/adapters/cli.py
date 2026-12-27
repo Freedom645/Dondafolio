@@ -136,6 +136,9 @@ def _parser() -> argparse.ArgumentParser:
         help="--record の結果などを、OBS のブラウザソース用のページとして、この PC の中だけに配信する。"
         f"ポートを省略すると {STREAM_PORT}",
     )
+    watching.add_argument(
+        "--no-import-bests", action="store_true",
+        help="難易度を選ぶ画面に出る、ゲームの自己ベストを取り込まない（省略すると、--songs を付けたときに取り込む）")
     watching.set_defaults(run=_watch)
     gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
@@ -240,7 +243,8 @@ def _learn_images(args: argparse.Namespace) -> int:
 
 def _watch(args: argparse.Namespace) -> int:
     settings = WatchSettings(
-        args.folder, args.window or "", args.record, args.templates, args.songs, stream_port=args.stream)
+        args.folder, args.window or "", args.record, args.templates, args.songs, stream_port=args.stream,
+        import_bests=not args.no_import_bests)
     check_settings(settings)  # ウィンドウの一覧を出すより先に断る
     try:
         if not settings.title:

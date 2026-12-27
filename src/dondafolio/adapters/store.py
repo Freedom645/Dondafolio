@@ -5,6 +5,7 @@
     play          リザルト 1 件。**消さない**
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
     best_import   `scores.tsv` の取り込みが済んだスコアの種類。種類ごとに一度だけ取り込む
+    game_best     選曲画面で見た、ゲームの自己ベスト。前に見たものより良いところがあるときだけ足す。**消さない**
     title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
 
 **リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
@@ -20,7 +21,7 @@ import sqlite3
 import threading
 import time
 from contextlib import contextmanager
-from dataclasses import astuple, dataclass, fields, replace
+from dataclasses import asdict, astuple, dataclass, fields, replace
 
 import numpy as np
 
@@ -29,13 +30,17 @@ from ..domain.best_update import (
     BestUpdate,
     JudgedPlay,
     Judgment,
+    SeenBest,
     is_eligible,
+    is_news,
     judge,
     merge_best,
+    merge_game_best,
     rejudge,
     update_best,
     without,
 )
+from ..domain.game_best import GameBest
 from ..domain.play import SCORE_TYPES, PlayResult
 from ..domain.records import COURSES, UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
@@ -92,6 +97,19 @@ CREATE TABLE IF NOT EXISTS best_import (
     imported_at TEXT NOT NULL                -- ISO 8601 + offset
 );
 
+-- 選曲画面で見たゲームの自己ベスト。best 表にも入れるが、曲名を直したときに求め直せるよう、見た順に残す
+CREATE TABLE IF NOT EXISTS game_best (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    uid INTEGER NOT NULL, course INTEGER NOT NULL,
+    score_type TEXT NOT NULL,    -- 通常 / 真打
+    score INTEGER, good INTEGER, ok INTEGER, bad INTEGER,
+    combo INTEGER, renda INTEGER,
+    crown INTEGER,               -- 譜面の王冠。どちらの種類で取ったものかは分からない
+    play_id INTEGER NOT NULL,    -- 見たときに一番新しかった履歴。無ければ 0
+    seen_at TEXT NOT NULL        -- ISO 8601 + offset
+);
+CREATE INDEX IF NOT EXISTS game_best_chart ON game_best (uid, course);
+
 -- 曲名の画像の形。ゲームの画面から作るので、利用者の PC の外へ出さない
 CREATE TABLE IF NOT EXISTS title_image (
     id     INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -126,6 +144,7 @@ CREATE TABLE best (
 """
 OLD_BEST = "best_without_score_type"  # スコアの種類を分けていなかったころの行を残す表
 BEST_COLUMNS = tuple(field.name for field in fields(Best))
+GAME_BEST_COLUMNS = tuple(field.name for field in fields(GameBest))
 
 # play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
 ADDED_PLAY_COLUMNS = {"score_type": "TEXT", "support": "INTEGER", "auto": "INTEGER"}
@@ -233,7 +252,8 @@ class Store:
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 前の自己ベストを読んでから書くまでに、割り込ませない
             before = self._find_best(row["uid"], row["course"], row["score_type"])
-            update = update_best(before, row["uid"], _result(row))
+            crowns = [seen["crown"] for seen in self._game_bests(row["uid"], row["course"]) if seen["crown"] is not None]
+            update = update_best(before, row["uid"], _result(row), max(crowns, default=None))
             if update:
                 row.update(_judgment_row(judge(update)))
                 self._put_bests([update.best])
@@ -284,7 +304,8 @@ class Store:
         rows = self._eligible_rows(uid, course, score_type)
         plays = [JudgedPlay(_result(row), _judgment(row), row["id"] in added) for row in rows]
         best, judgments = rejudge(
-            self._find_best(uid, course, score_type), uid, plays, imported=self._is_imported(score_type))
+            self._find_best(uid, course, score_type), (uid, course, score_type), plays,
+            imported=self._is_imported(score_type), seen=self._seen_bests(uid, course, rows))
         self._put_bests([best])
         return self._put_judgments(rows, judgments)
 
@@ -292,9 +313,10 @@ class Store:
         """譜面 chart の自己ベストと判定を、今の履歴だけから求め直す。before は、ほかの曲に移す前の行。"""
         uid, course, score_type = chart
         rows = self._eligible_rows(*chart)
+        left = {row["id"] for row in before} - {row["id"] for row in rows}
         best, judgments = without(
-            self._find_best(*chart), uid, [_result(row) for row in before], [_result(row) for row in rows],
-            imported=self._is_imported(score_type))
+            self._find_best(*chart), chart, [_result(row) for row in before], [row["id"] in left for row in before],
+            imported=self._is_imported(score_type), seen=self._seen_bests(uid, course, before))
         if best:
             self._put_bests([best])
         else:
@@ -306,6 +328,17 @@ class Store:
         return [row for row in self.db.execute(
             "SELECT * FROM play WHERE uid=? AND course=? AND score_type=? ORDER BY id", (uid, course, score_type))
             if is_eligible(uid, _result(row))]
+
+    def _game_bests(self, uid, course):
+        """譜面を選曲画面で見た記録。見た順。"""
+        if not self._columns("game_best"):  # 表を足す前の古いデータベース
+            return []
+        return self.db.execute("SELECT * FROM game_best WHERE uid=? AND course=? ORDER BY id", (uid, course)).fetchall()
+
+    def _seen_bests(self, uid, course, plays):
+        """譜面を選曲画面で見たもの。plays は、一緒に渡す履歴の行。"""
+        return [SeenBest(_game_best(seen), sum(play["id"] <= seen["play_id"] for play in plays))
+                for seen in self._game_bests(uid, course)]
 
     def _is_imported(self, score_type):
         return bool(self.db.execute("SELECT 1 FROM best_import WHERE score_type=?", (score_type,)).fetchone())
@@ -360,6 +393,22 @@ class Store:
             self.db.executemany("INSERT INTO best_import (score_type, imported_at) VALUES (?,?)",
                                 [(score_type, now) for score_type in score_types])
 
+    @_as_os_error("ゲームの自己ベストを記録できません")
+    def import_game_best(self, uid, course, seen):
+        """選曲画面で見た `GameBest` を取り込む。前に見たものより良いところが無ければ、何も変えずに False を返す。"""
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 前の値を読んでから書くまでに、割り込ませない
+            if not is_news(seen, [_game_best(row) for row in self._game_bests(uid, course)]):
+                return False
+            row = {"uid": uid, "course": course, **asdict(seen), "seen_at": now_iso(),
+                   "play_id": self.db.execute("SELECT COALESCE(MAX(id), 0) FROM play").fetchone()[0]}
+            self.db.execute(f"INSERT INTO game_best ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
+            before = self._find_best(uid, course, seen.score_type)
+            best = merge_game_best(before, uid, course, seen)
+            if best != before:
+                self._put_bests([best])
+            return True
+
     def upsert_musics(self, musics):
         with self.lock, self.db:
             self._put_musics(musics)
@@ -388,7 +437,8 @@ class Store:
         # 履歴だけに残る番号も避ける。使うと、別の曲の記録がこの曲のものになる
         last = self.db.execute(
             "SELECT MAX(uid) FROM (SELECT uid FROM music UNION ALL SELECT uid FROM best"
-            " UNION ALL SELECT uid FROM play UNION ALL SELECT uid FROM play_session)").fetchone()[0]
+            " UNION ALL SELECT uid FROM play UNION ALL SELECT uid FROM play_session"
+            + (" UNION ALL SELECT uid FROM game_best)" if self._columns("game_best") else ")")).fetchone()[0]
         last = max(last or 0, UID_UNASSIGNED)
         registered = {}
         for song in songs:
@@ -600,8 +650,14 @@ class Store:
     # ---- 読む ----
 
     def bests(self):
-        """自己ベスト一覧（曲名つき）。スコアの種類ごとに 1 行。GUI と TSV 出力が使う。"""
+        """自己ベスト一覧（曲名つき）。スコアの種類ごとに 1 行。GUI と TSV 出力が使う。
+
+        `game_crown_name` は、選曲画面で見た譜面の王冠。どちらの種類の行にも同じものが入る。
+        """
         with self.lock:
+            crowns = {} if not self._columns("game_best") else {
+                (row["uid"], row["course"]): row["crown"] for row in self.db.execute(
+                    "SELECT uid, course, MAX(crown) AS crown FROM game_best GROUP BY uid, course")}
             rows = self.db.execute(
                 "SELECT b.*, m.title, m.subtitle, m.genre,"
                 " CASE b.course WHEN 0 THEN m.star0 WHEN 1 THEN m.star1 WHEN 2 THEN m.star2"
@@ -613,6 +669,7 @@ class Store:
             d = dict(r)
             d["course_name"] = course_name(d["course"])
             d["crown_name"] = crown_name(d["crown"])
+            d["game_crown_name"] = crown_name(crowns.get((d["uid"], d["course"])))
             out.append(d)
         return out
 
@@ -821,6 +878,11 @@ def _judgment(row):
 def _best(row):
     """best 表の 1 行を domain の形にする。"""
     return Best(**{name: row[name] for name in BEST_COLUMNS})
+
+
+def _game_best(row):
+    """game_best 表の 1 行を domain の形にする。"""
+    return GameBest(**{name: row[name] for name in GAME_BEST_COLUMNS})
 
 
 def _play_row(payload):

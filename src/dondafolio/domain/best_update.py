@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
+from .game_best import GameBest
 from .play import SCORE_TYPES, PlayResult
 from .records import CROWN_CLEAR, UID_UNASSIGNED, Best
 
@@ -49,31 +50,67 @@ def is_eligible(uid: int | None, result: PlayResult) -> bool:
             and result.support is False and result.auto is False)
 
 
-def update_best(before: Best | None, uid: int | None, result: PlayResult) -> BestUpdate | None:
-    """before は、同じ譜面・同じスコアの種類の自己ベスト。対象にならない結果なら None。"""
+def update_best(
+    before: Best | None, uid: int | None, result: PlayResult, game_crown: int | None = None,
+) -> BestUpdate | None:
+    """before は、同じ譜面・同じスコアの種類の自己ベスト。対象にならない結果なら None。
+
+    game_crown は、その前に選曲画面で見た、ゲームの王冠。それより良くなければ、王冠の更新とみなさない。
+    """
     if not is_eligible(uid, result):
         return None
     first = before is None
     best = Best(uid, result.course, score_type=result.score_type) if first else before
     new_best = _is_better(result.score, best.score, first)
-    new_crown = _is_better(result.crown, best.crown, first)
+    known = [crown for crown in (best.crown, game_crown) if crown is not None]
+    new_crown = _is_better(result.crown, max(known, default=None), first and not known)
     if new_crown and result.crown < CROWN_CLEAR:
         new_crown = False
     updated = replace(_take_better(best, result), play_count=best.play_count + 1)
     return BestUpdate(before, updated, new_best, new_crown, first)
 
 
+Chart = tuple[int, int, str]  # uid、難易度、スコアの種類
+
+
+@dataclass(frozen=True)
+class SeenBest:
+    """選曲画面で見たゲームの自己ベスト。どちらの種類のものも含む。"""
+
+    best: GameBest
+    after: int  # 一緒に渡す結果の列のうち、見たときまでに記録していたものの数
+
+
+def merge_game_best(before: Best | None, uid: int, course: int, seen: GameBest) -> Best | None:
+    """選曲画面で見た値と比べ、良いほうを残す。before は、同じ譜面・同じスコアの種類のもの。
+
+    王冠はどちらの種類で取ったものか分からないので、`Best.crown` には入れない。
+    """
+    if seen.score is None:
+        return before
+    return merge_best(before, Best(uid, course, seen.score, seen.good, seen.ok, seen.bad, seen.combo, seen.renda,
+                                   score_type=seen.score_type))
+
+
+def is_news(seen: GameBest, known: Sequence[GameBest]) -> bool:
+    """同じ譜面で前に見た known のどれよりも、良いところがあるか。"""
+    scores = [old.score for old in known if old.score is not None and old.score_type == seen.score_type]
+    crowns = [old.crown for old in known if old.crown is not None]
+    return _should_replace(seen.score, max(scores, default=None)) or _should_replace(seen.crown, max(crowns, default=None))
+
+
 def rejudge(
-    current: Best | None, uid: int, plays: Sequence[JudgedPlay], *, imported: bool,
+    current: Best | None, chart: Chart, plays: Sequence[JudgedPlay], *, imported: bool, seen: Sequence[SeenBest] = (),
 ) -> tuple[Best | None, list[Judgment]]:
     """後から曲が分かったプレイを自己ベストに入れ、その譜面の判定を直す。判定は plays と同じ順に返す。
 
     plays は、同じ譜面・同じスコアの種類の、対象になる結果のすべて。古い順。
-    imported は、取り込んだ自己ベストが current に混ざっているおそれがあるか。
+    imported は、`scores.tsv` から取り込んだ自己ベストが current に混ざっているおそれがあるか。
+    seen は、同じ譜面を選曲画面で見たもの。
     """
-    known, _ = _replay(uid, [play.result for play in plays if not play.added])
+    known, _ = _replay(chart, [None if play.added else play.result for play in plays], seen)
     if current == known and (current is None or not imported):
-        return _replay(uid, [play.result for play in plays])
+        return _replay(chart, [play.result for play in plays], seen)
 
     # 取り込んだ値が分からず、始めからはやり直せない。確かに言えることだけを直す
     best, judgments = current, []
@@ -82,7 +119,7 @@ def rejudge(
     added = False
     for play in plays:
         if play.added:
-            best = update_best(best, uid, play.result).best
+            best = update_best(best, chart[0], play.result).best
             judgments.append(Judgment())
             added = True
             scores += [] if play.result.score is None else [play.result.score]
@@ -93,24 +130,36 @@ def rejudge(
 
 
 def without(
-    current: Best | None, uid: int, before: Sequence[PlayResult], after: Sequence[PlayResult], *, imported: bool,
+    current: Best | None, chart: Chart, before: Sequence[PlayResult], left: Sequence[bool], *, imported: bool,
+    seen: Sequence[SeenBest] = (),
 ) -> tuple[Best | None, list[Judgment]]:
     """別の曲だったと分かったプレイを除いた自己ベストと、残ったプレイの判定。残っていなければ自己ベストは None。
 
-    before は除く前、after は除いた後の、同じ譜面・同じスコアの種類の、対象になる結果のすべて。古い順。
+    before は、除く前の、同じ譜面・同じスコアの種類の、対象になる結果のすべて。古い順。left は、それぞれを除くか。
+    seen は rejudge と同じ。判定は、残ったものだけを before と同じ順に返す。
     取り込んだ値が混ざっているおそれがあれば、元の自己ベストが分からないので ValueError。
     """
-    if imported or current != _replay(uid, before)[0]:
+    if imported or current != _replay(chart, before, seen)[0]:
         raise ValueError("前の曲の自己ベストに取り込んだ値が混ざっているため、このプレイを除いた値が分かりません")
-    return _replay(uid, after)
+    return _replay(chart, [None if gone else result for result, gone in zip(before, left, strict=True)], seen)
 
 
-def _replay(uid: int, results: Sequence[PlayResult]) -> tuple[Best | None, list[Judgment]]:
-    best, judgments = None, []
-    for result in results:
-        update = update_best(best, uid, result)
-        best = update.best
-        judgments.append(judge(update))
+def _replay(
+    chart: Chart, results: Sequence[PlayResult | None], seen: Sequence[SeenBest],
+) -> tuple[Best | None, list[Judgment]]:
+    """起きた順に、始めからやり直す。無かったことにする結果は None で、その判定は返さない。"""
+    uid, course, score_type = chart
+    best, judgments, crowns = None, [], []
+    for index in range(len(results) + 1):
+        for found in (look.best for look in seen if look.after == index):
+            if found.crown is not None:
+                crowns.append(found.crown)
+            if found.score_type == score_type:
+                best = merge_game_best(best, uid, course, found)
+        if index < len(results) and results[index] is not None:
+            update = update_best(best, uid, results[index], max(crowns, default=None))
+            best = update.best
+            judgments.append(judge(update))
     return best, judgments
 
 
