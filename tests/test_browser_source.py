@@ -117,6 +117,28 @@ class Courses(unittest.TestCase):
         self.assertEqual(len(set(colours)), len(colours))
 
 
+class NarrowLists(unittest.TestCase):
+    """ゲーム画面の横の、幅 400 ほどの余白に置く。"""
+
+    def test_every_supported_page_fits_in_400px(self):
+        for s in ("now-playing", "recent", "today", "today-stats", "song-history"):
+            with self.subTest(source=s):
+                css = read(s, "style.css")
+                self.assertIn("margin: 8px;\n  max-width: 384px;", css)
+                self.assertNotRegex(css, r"(?<!-)\bwidth: [4-9]\d\dpx")
+
+    def test_the_crown_and_the_score_come_first(self):
+        js = read("common.js")
+        row = js[js.index("function playRow"):]
+        row = row[:row.index("return tr;")]
+        self.assertEqual(re.findall(r'cell\(tr, "(\w+)"', row), ["crown", "score", "update", "course", "title"])
+        for s in ("recent", "today"):
+            self.assertIn("Dondafolio.playRow(", read(s, "app.js"))
+
+    def test_every_course_has_a_short_name(self):
+        self.assertEqual(len(js_object(read("common.js"), "COURSE_SHORT")), len(COURSES))
+
+
 class Judges(unittest.TestCase):
 
     def test_the_keys_match_the_keycounter(self):

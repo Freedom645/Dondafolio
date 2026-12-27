@@ -10,7 +10,7 @@
   "use strict";
 
   const tbody = document.querySelector('[data-df="recent-list"]');
-  const COLUMNS = 5;
+  const COLUMNS = Dondafolio.PLAY_COLUMNS;
   const LIMIT = 10;
   let entries = [];
 
@@ -21,16 +21,7 @@
     }
     tbody.textContent = "";
     entries.forEach(function (e) {
-      const m = e.music;
-      const tr = document.createElement("tr");
-      tr.setAttribute("data-df", "recent-row");
-      tr.dataset.dfNewBest = e.new_best ? "true" : "false";
-      Dondafolio.cell(tr, "date").textContent = Dondafolio.shortDate(e.time_iso || e.time);
-      Dondafolio.cell(tr, "title").textContent = m ? (m.title || "—") : "—";
-      Dondafolio.courseCell(Dondafolio.cell(tr, "course"), m);
-      Dondafolio.scoreCell(Dondafolio.cell(tr, "score", "df-num"), e);
-      Dondafolio.crownCell(Dondafolio.cell(tr, "crown"), e.crown);
-      tbody.appendChild(tr);
+      tbody.appendChild(Dondafolio.playRow(e, "recent-row"));
     });
   }
 

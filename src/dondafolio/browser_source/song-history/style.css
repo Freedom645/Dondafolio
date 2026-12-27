@@ -1,7 +1,7 @@
 /* /song-history/ — 選曲中の譜面の自己ベストと過去のプレイ */
 .df-song-history {
-  margin: 12px;
-  width: 460px;
+  margin: 8px;
+  max-width: 384px;
 }
 
 .df-head {

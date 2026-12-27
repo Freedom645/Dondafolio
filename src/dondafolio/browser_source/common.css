@@ -74,6 +74,21 @@ table.df-table td.df-num {
   text-align: right;
 }
 
+/* 幅 400 ほどに収める一覧。common.js の playRow() の 5 列。
+ * 王冠とスコアを先に大きく出し、曲名は残りの幅に入るだけ出す。 */
+table.df-plays {
+  table-layout: fixed;
+}
+
+table.df-plays td { padding: 4px 4px 4px 0; vertical-align: middle; }
+table.df-plays td[data-df="crown"]  { width: 24px; }
+table.df-plays td[data-df="score"]  { width: 82px; font-size: 19px; font-weight: bold; line-height: 1.1; }
+table.df-plays td[data-df="update"] { width: 30px; font-size: 0; line-height: 0; white-space: normal; }
+table.df-plays td[data-df="course"] { width: 48px; font-size: 11px; }
+table.df-plays td[data-df="title"]  { font-size: 13px; }
+table.df-plays .df-crown { width: 22px; height: 18px; vertical-align: middle; }
+table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: center; line-height: 13px; }
+
 /* -------------------------------------------------- 王冠
  * CSS だけで描く（画像は同梱しない）。台形の上に山が 3 つの形を clip-path で切り、
  * 左上の光沢で金属らしく見せる。色は値ごと:
