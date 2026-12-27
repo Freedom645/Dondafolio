@@ -228,6 +228,10 @@
     <li>日本語の右にある「…」から「言語のオプション」を開き、「光学式文字認識」をインストールしてください。項目の有無や名前は、Windows のバージョンによって違うことがあります。</li>
     <li>Dondafolio に戻り、「停止」を押してから「開始」を押してください。赤い表示が消えれば使えます。</li>
   </ol>
+  <figure>
+    <img src="images/language-options.png" width="546" height="753" loading="lazy" alt="Windows の設定の「言語と地域」。日本語の右の「…」を押した所で、メニューの一番上に「言語のオプション」がある。">
+    <figcaption>手順 3 の「言語のオプション」。Windows 11 の画面です。</figcaption>
+  </figure>
 </section>
 
 <section id="obs">
@@ -264,6 +268,10 @@
     <p>自己ベストだけは、自分で用意した表（<code>scores.tsv</code>）から取り込めます。アプリの画面からはできず、PowerShell（文字でコマンドを入力する、Windows の画面）で操作します。取り込みは、通常と真打のそれぞれで 1 回だけです。始める前に、<a href="https://github.com/Freedom645/Dondafolio/blob/main/docs/import-scores.md">自己ベストの取り込みの説明</a>を読み、「停止」を押してから、<code>data</code> を別の場所にコピーしておいてください。</p>
     <p>説明のコマンドは開発者向けの書き方です。zip で配布しているアプリでは、<code>scores.tsv</code> をアプリのフォルダに置き、そのフォルダで次のように入力してください。保存先フォルダを変えているときは、<code>data</code> をその場所に替えてください。</p>
     <pre><code>.\Dondafolio-cli.exe import-scores data scores.tsv</code></pre>
+    <figure>
+    <img src="images/powershell.png" width="886" height="323" loading="lazy" alt="PowerShell の画面。C:\Games\Dondafolio でコマンドを入力し、「自己ベストをインポート」「通常: 1 譜面」と出ている。">
+    <figcaption>取り込めたときの例。譜面の数が出ます。</figcaption>
+  </figure>
   </details>
   <details>
     <summary>PC を再起動すると、記録は消えますか</summary>

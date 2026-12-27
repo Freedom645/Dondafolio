@@ -76,9 +76,9 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 - **扱い**: 営利目的ではないツールのアイコンの作成に使ったもので、個人利用に当たると考えて使う（2026-12-27、作者の判断）。
   ほかの人が作ったフォントの商用利用まで許可することはできないので、MIT ライセンスの対象外にする
 
-### Windows の画面（`site/images/` の `extract.png`・`smartscreen.png`・`smartscreen-details.png`）
+### Windows の画面（`site/images/` の `extract.png`・`smartscreen.png`・`smartscreen-details.png`・`language-options.png`・`powershell.png`）
 
-- **中身**: 使い方のページで手順を説明するための、Windows 11 の画面。zip の展開と、SmartScreen の警告
+- **中身**: 使い方のページで手順を説明するための、Windows 11 の画面。zip の展開、SmartScreen の警告、言語の設定、PowerShell
 - **出どころ**: 開発者の PC で、ウィンドウの全体を撮ったもの。個人に特有の情報が写っていないことを、1 枚ずつ確かめた
 - **規約**: 画面の権利は Microsoft にある。[Microsoft の著作物の使用条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)は、
   文書やウェブサイトに画面を載せることを認め、拡大・縮小以外の加工、一部分だけの使用、アプリの画面の中での使用、ベータ版の画面の使用などを禁じ、

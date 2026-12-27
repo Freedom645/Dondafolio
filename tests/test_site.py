@@ -7,7 +7,7 @@ from dondafolio.infra.shell import MANUAL_URL
 SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
 APP = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
-WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png"}  # 手で撮るもの。決まりは docs/release.md
+WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png", "language-options.png", "powershell.png"}  # 手で撮るもの。決まりは docs/release.md
 SCREENSHOTS = APP | WINDOWS
 
 
