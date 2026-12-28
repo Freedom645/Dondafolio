@@ -9,7 +9,6 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 | `src/dondafolio/data/features.json` | 標準の認識用データ | 作り方を示して同梱する。再配布や改変の許可はしない |
 | `src/dondafolio/data/best_digits.json` | 標準の自己ベストの数字データ | 作り方を示して同梱する。再配布や改変の許可はしない |
 | `src/dondafolio/data/titles.json` | 標準の曲名データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-
 | `src/dondafolio/adapters/gui/icon.ico`、`site/favicon.ico`、`assets/icon.svg`、`assets/icon.png` | アイコン | Dondafolio を示すために使う。再配布や改変の許可はしない |
 
 - zip では、データは `_internal/dondafolio/data/` に、アイコンは `_internal/dondafolio/adapters/gui/` と 2 つの exe の中に入っています
