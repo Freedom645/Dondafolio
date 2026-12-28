@@ -6,6 +6,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from dondafolio.infra import capture as capture_module
 from dondafolio.infra.capture import (
     D3D_DRIVER_TYPE_WARP,
     GraphicsApi,
@@ -219,6 +220,42 @@ def test_close_twice(capture, graphics):
     capture.close()
     assert [r.closed for r in (graphics.session, graphics.pool, graphics.device)] == [1, 1, 1]
     assert capture.latest() is None
+
+
+def test_close_does_not_wait_forever(capture, graphics, monkeypatch):
+    monkeypatch.setattr(capture_module, "CLOSE_TIMEOUT", 0.05)
+    release, closers = threading.Event(), []
+
+    def stuck():
+        closers.append(threading.current_thread())
+        release.wait(10)
+
+    graphics.session.close = stuck
+    try:
+        with pytest.raises(OSError, match="タイムアウト"):
+            capture.close()
+        assert closers[0].daemon  # 残っていても、アプリは終われる
+        capture.close()  # もう一度呼んでも待たない
+        assert len(closers) == 1
+    finally:
+        release.set()
+        closers[0].join(10)
+    assert [graphics.pool.closed, graphics.device.closed] == [1, 1]
+
+
+@pytest.mark.parametrize(("is_open", "waits"), [(True, []), (False, [capture_module.SETTLE_TIME])])
+def test_close_waits_only_when_the_window_is_gone(capture, windows, graphics, monkeypatch, is_open, waits):
+    slept = []
+
+    def sleep(seconds):
+        assert graphics.session.closed == 0
+        slept.append(seconds)
+
+    monkeypatch.setattr(capture_module.time, "sleep", sleep)
+    windows.open = is_open
+    capture.close()
+    assert slept == waits
+    assert graphics.session.closed == 1
 
 
 def test_close_continues_after_a_failure(capture, graphics):
