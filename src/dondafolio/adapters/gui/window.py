@@ -114,6 +114,8 @@ class TkWindow:
         # 字の大きさに合わせて決まった大きさより小さくすると、欄が切れる
         self._root.update_idletasks()
         self._root.minsize(self._root.winfo_reqwidth(), self._root.winfo_reqheight())
+        # 表示の知らせを処理し切る。残したままダイアログを開くと、Tk がダイアログを隠したままにすることがある
+        self._root.update()
 
     def _build_monitoring(self, page: ttk.Frame) -> None:
         row = ttk.Frame(page)
