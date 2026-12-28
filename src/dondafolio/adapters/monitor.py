@@ -96,7 +96,7 @@ class Monitor:
     ) -> None:
         """省けば、本物の画面・時計・OCR を使う。どれも監視のスレッドから呼ばれる。
 
-        clock はローカル時刻で、配信するときはサーバのスレッドからも呼ばれる。
+        clock はローカル時刻で、サーバとキー入力のスレッドからも呼ばれる。
         """
         self._desktop = desktop or WindowsDesktop()
         self._clock = clock

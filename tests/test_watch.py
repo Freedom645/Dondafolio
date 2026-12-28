@@ -31,9 +31,13 @@ class Source:
     def __init__(self, *images):
         self.images = list(images)
         self.closed = 0
+        self.front = True
 
     def is_closed(self):
         return bool(self.images) and self.images[0] is CLOSED
+
+    def is_foreground(self):
+        return self.front
 
     def latest(self):
         return self.images.pop(0) if self.images else None
@@ -57,6 +61,7 @@ class FakeDesktop:
         self.forms = []  # データを送るフォームに入れた文
         self.sharing = False  # フォームがあるか
         self.releases = []  # ダウンロードページを開いたバージョン
+        self.sounds = 0  # 保存の音を鳴らした回数
 
     def titles(self):
         return self._titles
@@ -84,6 +89,9 @@ class FakeDesktop:
 
     def open_release(self, version):
         self.releases.append(version)
+
+    def play_saved_sound(self):
+        self.sounds += 1
 
     def finder(self, title):
         self.asked.append(title)

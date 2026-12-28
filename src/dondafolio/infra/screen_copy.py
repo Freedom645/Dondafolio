@@ -129,6 +129,10 @@ class ScreenCopy:
     def is_closed(self) -> bool:
         return not self._windows.is_open(self._handle)
 
+    def is_foreground(self) -> bool:
+        """どのスレッドから呼んでもよい。"""
+        return self._windows.is_foreground(self._handle)
+
     def close(self) -> None:
         pass  # 1 枚ごとに片付けている
 

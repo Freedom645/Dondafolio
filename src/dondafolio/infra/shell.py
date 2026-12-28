@@ -61,6 +61,14 @@ def show_error(text: str) -> None:
         ctypes.windll.user32.MessageBoxW(None, text, "Dondafolio", 0x10)  # MB_ICONERROR
 
 
+def play_saved_sound() -> None:
+    """Windows 標準の短い音を鳴らし始め、終わりを待たない。鳴らせなければ OSError。"""
+    if sys.platform != "win32":
+        raise OSError("Windows でのみ鳴らせます")
+    if not ctypes.windll.user32.MessageBeep(0):  # MB_OK。「一般の警告音」
+        raise OSError("Windows の音を鳴らせません")
+
+
 def separate_from_python() -> None:
     """Python から動かしたとき、タスクバーに Python ではなくこのアプリのアイコンを出す。ウィンドウを開く前に呼ぶ。
 

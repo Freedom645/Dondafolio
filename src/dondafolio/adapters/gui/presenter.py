@@ -9,6 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
+from ...domain.keys import SCREENSHOT_KEYS
 from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ...domain.song_match import search_titles
@@ -57,6 +58,9 @@ POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 INTRO_TAB = "曲名の手動登録"  # タブの名前。行があれば、後ろに件数を付ける
 CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
+SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
+SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
+SCREENSHOT_KEY_CHOICES = tuple(SCREENSHOT_KEYS)
 NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
 
 NAMING = (
@@ -89,6 +93,11 @@ class SettingsTab(StrEnum):
     STREAM = "OBS・スマホ表示"
     UPDATES = "更新と通信"
     DEVELOPER = "開発者向け"
+
+
+def can_choose_screenshot(form: Form) -> bool:
+    """設定のダイアログで、スクリーンショットのキーと音を選べるか。"""
+    return form.screenshot
 
 
 @dataclass(frozen=True)

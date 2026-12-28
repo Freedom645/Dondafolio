@@ -985,7 +985,40 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
-@pytest.mark.parametrize("version, shown", [("1.2.3", "バージョン 1.2.3"), (None, "バージョン 不明")])
+def test_the_screenshot_key_and_sound_are_chosen_only_when_used(tmp_path, preferences):
+    from dondafolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: NOW, preferences,
+                              FakeUpdates(), FakeInstaller())
+        presenter.open(replace(preferences.default, updates_asked=True))
+        window._settings.invoke()
+        dialog = window._dialog
+        assert {"キーを押したときにスクリーンショットを保存", "保存したときに音を鳴らす（配信に音が入ることがあります）"} <= set(
+            texts(dialog.pages[SettingsTab.RECORDING]))
+        assert window._root.tk.splitlist(dialog.screenshot_key.cget("values")) == tuple(f"F{number}" for number in range(1, 12))
+        choices = (dialog.screenshot_key, dialog.screenshot_sound)
+        for used in (False, True, False, True):
+            assert dialog.form().screenshot is used
+            assert [choice.instate(["!disabled"]) for choice in choices] == [used, used]
+            assert dialog.screenshot_key.instate(["readonly"])
+            dialog.screenshot.invoke()
+        dialog.screenshot.invoke()
+        dialog.screenshot_key.set("F9")
+        dialog.screenshot_sound.invoke()
+        dialog.save.invoke()
+        assert not dialog.is_open()
+        saved = preferences.load()
+        assert (saved.screenshot, saved.screenshot_key, saved.screenshot_sound) == (True, "F9", False)
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+@pytest.mark.parametrize("version, shown",[("1.2.3", "バージョン 1.2.3"), (None, "バージョン 不明")])
 def test_the_version_is_shown_without_monitoring(monkeypatch, version, shown):
     from dondafolio.adapters.gui import dialog
     from dondafolio.adapters.gui.window import TkWindow

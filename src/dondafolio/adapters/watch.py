@@ -23,10 +23,12 @@ from ..domain.play import PlayResult
 from ..domain.records import Music, course_name, crown_name
 from ..domain.screen import ScreenState
 from .files import FileOutputs
+from .keyboard import SharedKeyboard
 from .livestream import LiveStream, OpenServer, open_stream_server
 from .logfile import DailyLog, path_hider
 from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
+from .screenshots import ScreenshotKey, Screenshots
 from .settings import WatchSettings, load_inputs, make_reader
 from .store import Store
 from .streaming import LOG_LINES
@@ -79,6 +81,10 @@ class Desktop(Protocol):
 
     def open_release(self, version: str) -> None:
         """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
+    def play_saved_sound(self) -> None:
+        """OS 標準の短い音を鳴らし始め、終わりを待たない。"""
         ...
 
 
@@ -134,6 +140,11 @@ class WindowsDesktop:
         from ..infra.shell import open_release
 
         open_release(version)
+
+    def play_saved_sound(self) -> None:
+        from ..infra.shell import play_saved_sound
+
+        play_saved_sound()
 
 
 def open_windows_ocr() -> TextReader:
@@ -234,6 +245,7 @@ class LoggedOutput:
             *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
             *([] if settings.stream_port is None else [f"OBS・スマホ用ページ: ポート {settings.stream_port}{'（同一ネットワークからのアクセスを許可）' if settings.stream_lan else ''}"]),
             *([] if settings.stream_port is None or settings.stream_keys is None else ["入力表示: オン"]),
+            *([] if settings.screenshot_key is None else [f"スクリーンショット: {settings.screenshot_key}"]),
         ]))
 
     def ended(self, kind: type[BaseException] | None, error: BaseException | None, trace: object) -> None:
@@ -380,7 +392,7 @@ def watch(
     設定を使えなければ InputError、ほかの理由で始められなければ OSError。open_ocr は楽曲リストがあるときだけ呼ぶ。
     OCR を使えないときは、settings.ocr_required なら始めない。そうでなければ、知らせてから始める。
     open_server は、配信する設定のときだけ呼ぶ。配信できなくても、理由を知らせて監視を続ける。
-    clock は、配信するときはサーバのスレッドからも呼ばれる。
+    clock は、サーバとキー入力のスレッドからも呼ばれる。
     title_hint は、曲名が分からなかったときのログに足す案内。省けば、コマンドでの学習方法。
     """
     folder, title = settings.folder, settings.title
@@ -462,10 +474,11 @@ def watch(
                 keep_intro,
                 store.link_intro,
             )
+        keyboard = SharedKeyboard()
         stream = None
         if settings.stream_port is not None:
             stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server, lan=settings.stream_lan,
-                                keys=settings.stream_keys)
+                                keys=settings.stream_keys, open_keyboard=keyboard.open)
             # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
             cleanup.callback(clean_up, stream.close)
             stream.start()
@@ -477,13 +490,15 @@ def watch(
                                        output if settings.import_bests else None)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
+        result_song: IdentifiedSong | None = None  # 今のリザルト画面の曲。結果が決まるまでは None
         recorder = None
         if templates is not None:
             if not templates:
                 log("認識用データなし: スコア・王冠・難易度などは記録できません（標準の認識用データを使うには --templates を付けてください）")
 
             def identify_result(image: np.ndarray) -> IdentifiedSong | None:
-                found = song.identify(image)
+                nonlocal result_song
+                result_song = found = song.identify(image)
                 if found is not None and selecting is not None:
                     selecting.play_decided(found)
                 return found
@@ -508,6 +523,7 @@ def watch(
                 song.keep_unread()
 
         def notify(state: ScreenState) -> None:
+            nonlocal result_song
             if recorder and state == ScreenState.PLAYING:
                 start_play()  # 外部ツールは `プレイ中` を見てから曲を読むので、state.txt より先に書く
             state_output.change(state)
@@ -515,6 +531,7 @@ def watch(
                 log(f"ゲームの起動待ち: ウィンドウ「{title}」が見つかりません")
             if recorder:
                 recorder.change_state(state)
+            result_song = None  # 前のリザルトの曲は、change_state の中で決まることもあるので、その後に忘れる
 
         def wait_and_retry(seconds: float) -> None:
             if stream:
@@ -529,7 +546,27 @@ def watch(
                 selecting.observe(image)
 
         observe = recorder.observe_result if recorder else None
-        ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, observe_select).run(should_stop, wait_and_retry)
+
+        def shown_title(state: ScreenState | None, image: np.ndarray) -> str | None:
+            """image に出ている曲だと、確かに決まっている曲名。"""
+            shown = None
+            if song and state == ScreenState.SELECT:  # プレイ開始画面も `選曲画面`
+                shown = song.shown(image) or (selecting.shown(image) if selecting else None)
+            elif song and state == ScreenState.PLAYING:
+                shown = song.playing
+            elif state == ScreenState.RESULT:
+                shown = result_song
+            return shown.title if shown else None
+
+        screenshots = Screenshots(
+            folder, shown_title, log, (lambda: desktop.play_saved_sound()) if settings.screenshot_sound else None)
+        watcher = ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, observe_select,
+                                screenshots.save, screenshots.failed)
+        if settings.screenshot_key is not None:
+            key = ScreenshotKey(settings.screenshot_key, keyboard.open, lambda: watcher.request_image(clock()), log)
+            cleanup.callback(clean_up, key.stop)
+            key.start()
+        watcher.run(should_stop, wait_and_retry)
 
 
 def _selected_song(stream: LiveStream | None, store: Store, ocr: TextReader, musics: list[Music],

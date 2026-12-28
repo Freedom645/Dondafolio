@@ -27,6 +27,8 @@ class WatchSettings:
     stream_lan: bool = False  # 配信ページを、同じネットワークのほかの機器からも開けるようにする
     stream_keys: str | None = None  # 入力表示を使うときの、左から 4 つのキー。None ならキー入力を受け取らない
     import_bests: bool = True  # 楽曲リストを使って記録するとき、選曲画面から自己ベストを取り込む
+    screenshot_key: str | None = None  # 押すとスクリーンショットを残すキー（`F8` など）。None なら受け取らない
+    screenshot_sound: bool = True  # スクリーンショットを残したときに音を鳴らす
 
 
 def check_settings(settings: WatchSettings) -> None:

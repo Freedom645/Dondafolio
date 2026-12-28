@@ -77,6 +77,10 @@ class CaptureSource(Protocol):
         """ウィンドウが閉じたか。"""
         ...
 
+    def is_foreground(self) -> bool:
+        """ウィンドウが前面にあるか。ほかのメソッドと違い、別のスレッドからも、close の後にも呼ばれる。"""
+        ...
+
     def close(self) -> None:
         """取り込みをやめて後始末する。ウィンドウが閉じた後や、OSError の後にも呼ばれる。"""
         ...

@@ -7,7 +7,14 @@ from tkinter import filedialog, ttk
 from ..program import installed_version
 from .hint_entry import HintEntry
 from .preferences import Form
-from .presenter import Actions, SettingsTab
+from .presenter import (
+    SCREENSHOT_KEY_CHOICES,
+    SCREENSHOT_SOUND_TEXT,
+    SCREENSHOT_TEXT,
+    Actions,
+    SettingsTab,
+    can_choose_screenshot,
+)
 
 PAD = 4
 
@@ -82,6 +89,9 @@ class SettingsDialog(Dialog):
         self._stream_lan = tkinter.BooleanVar(window, form.stream_lan)
         self._stream_keys = tkinter.BooleanVar(window, form.stream_keys)
         self._key_layout = tkinter.StringVar(window, form.key_layout)
+        self._screenshot = tkinter.BooleanVar(window, form.screenshot)
+        self._screenshot_key = tkinter.StringVar(window, form.screenshot_key)
+        self._screenshot_sound = tkinter.BooleanVar(window, form.screenshot_sound)
 
         self.tabs = ttk.Notebook(page)  # 大きさは、一番大きいタブに合う
         self.tabs.pack(fill="both", expand=True)
@@ -120,8 +130,20 @@ class SettingsDialog(Dialog):
             row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests).grid(
             row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        self.screenshot = ttk.Checkbutton(
+            page, text=SCREENSHOT_TEXT, variable=self._screenshot, command=self._show_screenshot)
+        self.screenshot.grid(row=3, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        choices = ttk.Frame(page)
+        choices.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        ttk.Label(choices, text="キー").pack(side="left")
+        self.screenshot_key = ttk.Combobox(
+            choices, textvariable=self._screenshot_key, values=SCREENSHOT_KEY_CHOICES, state="readonly", width=5)
+        self.screenshot_key.pack(side="left", padx=(PAD, PAD * 3))
+        self.screenshot_sound = ttk.Checkbutton(choices, text=SCREENSHOT_SOUND_TEXT, variable=self._screenshot_sound)
+        self.screenshot_sound.pack(side="left")
+        self._show_screenshot()
         self._place(
-            page, 3, "難易度表", HintEntry(page, self._chart_table, "使わない"),
+            page, 5, "難易度表", HintEntry(page, self._chart_table, "使わない"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
 
     def _build_stream(self, page: ttk.Frame) -> None:
@@ -168,7 +190,13 @@ class SettingsDialog(Dialog):
             templates=self._templates.get(), songs=self._songs.get(),
             chart_table=self._chart_table.get(), check_updates=self._check_updates.get(),
             stream=self._stream.get(), stream_lan=self._stream_lan.get(),
-            stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get())
+            stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get(),
+            screenshot=self._screenshot.get(), screenshot_key=self._screenshot_key.get(),
+            screenshot_sound=self._screenshot_sound.get())
+
+    def _show_screenshot(self) -> None:
+        for choice in (self.screenshot_key, self.screenshot_sound):
+            choice.state(["!disabled" if can_choose_screenshot(self.form()) else "disabled"])
 
     def _show_stream(self) -> None:
         """表示ページを使わないときは、アクセスの許可と入力表示を選べなくし、選んであれば外す。"""
