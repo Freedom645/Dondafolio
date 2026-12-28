@@ -138,7 +138,7 @@ def state_changed(state, previous=None, ts=None):
 
 
 def select_changed(music, record=None, ts=None, *, courses=(), score_type=None):
-    """選曲画面で選んでいる譜面。読めないときは `music` が None。
+    """選曲画面で選んでいる譜面。読めないときは `music` の中の値が None。監視が終わったときは `music` が None。
 
     `record` はその譜面の**自己ベスト**。
     まだ 1 度も遊んでいなければ None。`courses` は `course_objects` の値で、その曲のすべての難易度。

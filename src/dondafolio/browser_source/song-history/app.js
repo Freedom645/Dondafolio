@@ -1,6 +1,6 @@
 // /song-history/ — 選んでいる曲の、難易度ごとの自己ベストと過去のプレイ
 //
-//   select.changed   選曲画面。曲名・難易度ごとの★と自己ベスト（courses）を出す
+//   select.changed   選曲画面。曲名・難易度ごとの★と自己ベスト（courses）を出す。music が null なら消す
 //   play.started     プレイ突入。選んでいた難易度の行に印を付ける
 //   result.recorded  結果を足した後の自己ベスト（courses）に置き換える
 //
@@ -96,6 +96,12 @@
         header(music, p.score_type);
         renderCourses(p.courses, music.uid != null);
         focus(music, false);
+      } else if (msg.type === "select.changed") {
+        // 監視が終わり、何も選んでいない。開いた直後の見た目に戻す
+        Dondafolio.text('[data-df="title"]', "—");
+        Dondafolio.text('[data-df="score-type"]', "");
+        renderCourses([], false);
+        focus({}, false);
       } else if (msg.type === "play.started") {
         // 選曲画面から難易度を持ち越せなかったときは、今の表示を残す
         if (music && music.course != null) focus(music, false);
