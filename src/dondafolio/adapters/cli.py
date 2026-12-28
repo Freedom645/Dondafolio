@@ -27,7 +27,9 @@ from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
 from ..domain.release import Version
 from .gui.preferences import OpenPreferences, default_preferences
 from .gui.presenter import Presenter, Window
+from .livestream import OpenServer, open_stream_server
 from .monitor import Monitor
+from .pages import PageKeeper
 from .program import GUI_EXE, app_root, command, installed_version, separate_environment
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
@@ -89,10 +91,11 @@ def main(
     open_window: Callable[[], Window] = open_tk_window,
     open_preferences: OpenPreferences = default_preferences,
     fetch_releases: Callable[[], bytes] = fetch_github_releases,
+    open_server: OpenServer = open_stream_server,
 ) -> int:
     """終了コードを返す。引数の誤りは argparse が SystemExit(2) にする。
 
-    desktop・clock・open_ocr は watch と gui、wait は watch、open_window・open_preferences・fetch_releases は gui だけが使う。
+    desktop・clock・open_ocr は watch と gui、wait は watch、open_window・open_preferences・fetch_releases・open_server は gui だけが使う。
     省けば、本物の画面を実際の時間で見る。clock はローカル時刻。
     open_ocr は楽曲リストを使うときだけ呼ぶ。OCR を使えなければ OSError。open_window も、ウィンドウを開けなければ OSError。
     """
@@ -102,7 +105,7 @@ def main(
             stream.reconfigure(errors="backslashreplace")
     outside = argparse.Namespace(
         desktop=desktop or WindowsDesktop(), wait=wait, clock=clock, open_ocr=open_ocr, open_window=open_window,
-        open_preferences=open_preferences, fetch_releases=fetch_releases)
+        open_preferences=open_preferences, fetch_releases=fetch_releases, open_server=open_server)
     args = _parser().parse_args(argv, outside)
     try:
         return args.run(args)
@@ -280,11 +283,12 @@ def _gui(args: argparse.Namespace) -> int:
     if args.songs == BUNDLED_SONGS:
         given["songs"] = ""
     form = replace(form, **{name: str(value) for name, value in given.items() if value is not None}).normalized()
-    monitor = Monitor(args.desktop, args.clock, args.open_ocr)
+    pages = PageKeeper(args.clock, args.open_server)
+    monitor = Monitor(args.desktop, args.clock, args.open_ocr, pages.connect)
     try:
         updates = UpdateChecker(args.fetch_releases, Version.parse(installed_version() or ""))
         installer = UpdateInstaller(root, download_github_package)
-        Presenter(window, monitor, args.desktop, args.clock, preferences, updates, installer).open(
+        Presenter(window, monitor, args.desktop, args.clock, preferences, updates, installer, pages=pages).open(
             form, "\n".join(filter(None, notices)))
         if root:
             finish_update(root)
@@ -292,8 +296,9 @@ def _gui(args: argparse.Namespace) -> int:
     except KeyboardInterrupt:
         pass  # 利用者が止めた
     finally:
-        # ウィンドウが思わぬ形で終わっても、監視のスレッドを残さない。応答しないウィンドウも残さない
+        # ウィンドウが思わぬ形で終わっても、監視と表示ページのスレッドを残さない。応答しないウィンドウも残さない
         monitor.stop()
+        pages.close()
         window.close()
     return 0
 

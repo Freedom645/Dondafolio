@@ -2,7 +2,7 @@
 
 - `StreamPages`: ページを出す側。監視していなくても、記録の問い合わせに答える
 - `WatchFeed`: 監視をつなぐ側。監視の間だけ、場面・曲・結果・ログ・打鍵を渡す
-- `LiveStream`: 2 つを一緒に始めて止める。`watch --stream` が使う
+- `LiveStream`: 2 つを一緒に始めて止める。`watch --stream` が使う。アプリでは、開いている間 `pages.py` が `StreamPages` を動かす
 
 どれも、失敗しても例外を出さず、理由をログに 1 回だけ渡す。監視と記録を止めないため。
 """
@@ -139,6 +139,40 @@ class _Records:
             self._empty.close()
 
 
+def _with_best(payload: dict, store: Store) -> dict:
+    """曲の番号と★と、今の自己ベストを足す。一番新しい記録の結果でなければ、そのまま返す。"""
+    recent = store.recent(1)
+    if not recent or recent[0]["stamp"] != payload.get("stamp") or not recent[0]["music"]:
+        return payload
+    music = recent[0]["music"]
+    uid, course = music.get("uid"), payload.get("course")
+    if uid is None or course is None:
+        return payload
+    bests, score_type = store.song_bests(uid)
+    return {
+        **payload,
+        "music": {**(payload.get("music") or {}), "uid": uid, "star": music.get("star")},
+        "best_after": protocol.record_object(bests.get(course)),
+        "courses": protocol.course_objects(store.stars(uid), bests),
+        "best_score_type": score_type,
+    }
+
+
+def _with_new_title(message: dict, store: Store) -> dict:
+    """結果を送った後に、利用者が曲名を入力するか直していれば、記録に合わせた写しを返す。"""
+    payload = message["payload"]
+    recent = store.recent(1)
+    if not recent or recent[0]["stamp"] != payload.get("stamp"):
+        return message
+    entry = recent[0]
+    if entry["music"]["title"] == (payload.get("music") or {}).get("title"):
+        return message
+    named = {name: value for name, value in payload.items() if name not in ("courses", "best_score_type")}
+    named |= {name: entry[name] for name in ("best_before", "best_after", "new_best", "new_crown")}
+    named["music"] = protocol.music_object(entry["music"], payload.get("course"))
+    return {**message, "payload": _with_best(named, store)}
+
+
 class StreamPages:
     """ページを出す側。監視していなくても、問い合わせに答え、プレイ日の変わり目を知らせる。
 
@@ -180,7 +214,7 @@ class StreamPages:
                 self._port,
                 self._lan,
                 lambda text: protocol.answer(text, handle, self._logs.put),
-                events.snapshot,
+                lambda: self._snapshot(events, records),
                 self._logs.put,
             )
             self._server.start()
@@ -210,6 +244,16 @@ class StreamPages:
             if records:
                 self._logs.clean_up(records.close)
             self._logs.write()
+
+    def _snapshot(self, events: LiveEvents, records: _Records) -> list[dict]:
+        """接続直後に送る値。最後の結果の曲名を後から入力・修正していれば、新しい曲名にする。"""
+        messages = events.snapshot()
+        try:
+            return [_with_new_title(message, records.store()) if message["type"] == protocol.T_RESULT else message
+                    for message in messages]
+        except Exception as error:  # 記録を読めなくても、つなげるようにする
+            self._logs.put(f"最後の結果の曲名を確かめられません: {type(error).__name__}: {error}")
+            return messages
 
     def store(self) -> Store:
         """読むだけの記録。tell に渡す step の中で使う。"""
@@ -299,7 +343,7 @@ class WatchFeed:
 
     def result_recorded(self, payload: dict) -> None:
         """結果を SQLite に残した後に呼ぶ。曲の番号と、更新した後の自己ベストを足して送る。"""
-        self._pages.tell(lambda events: events.result_recorded(self._with_best(payload)))
+        self._pages.tell(lambda events: events.result_recorded(_with_best(payload, self._pages.store())))
         self._pages.count_notes(payload.get("play"))
 
     def log_appended(self, lines: Sequence[tuple[datetime, str]]) -> None:
@@ -344,24 +388,6 @@ class WatchFeed:
             return payload
         return {**payload, "course": course, "music": {
             **music, "uid": known.uid if known else None, "star": music.get("star") or selected.stars[course]}}
-
-    def _with_best(self, payload: dict) -> dict:
-        store = self._pages.store()
-        recent = store.recent(1)
-        if not recent or recent[0]["stamp"] != payload.get("stamp") or not recent[0]["music"]:
-            return payload
-        music = recent[0]["music"]
-        uid, course = music.get("uid"), payload.get("course")
-        if uid is None or course is None:
-            return payload
-        bests, score_type = store.song_bests(uid)
-        return {
-            **payload,
-            "music": {**(payload.get("music") or {}), "uid": uid, "star": music.get("star")},
-            "best_after": protocol.record_object(bests.get(course)),
-            "courses": protocol.course_objects(store.stars(uid), bests),
-            "best_score_type": score_type,
-        }
 
 
 class LiveStream(WatchFeed):

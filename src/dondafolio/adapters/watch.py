@@ -24,7 +24,7 @@ from ..domain.records import Music, course_name, crown_name
 from ..domain.screen import ScreenState
 from .files import FileOutputs
 from .keyboard import SharedKeyboard
-from .livestream import LiveStream, OpenServer, open_stream_server
+from .livestream import LiveStream, OpenServer, StreamPages, WatchFeed, open_stream_server
 from .logfile import DailyLog, path_hider
 from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
@@ -302,7 +302,7 @@ class LoggedOutput:
 class StreamedOutput:
     """output に知らせた後、同じことを配信のページにも送る。"""
 
-    def __init__(self, output: WatchOutput, stream: LiveStream) -> None:
+    def __init__(self, output: WatchOutput, stream: WatchFeed) -> None:
         self._output = output
         self._stream = stream
 
@@ -385,6 +385,7 @@ def watch(
     should_stop: Callable[[], bool] = lambda: False,
     open_server: OpenServer = open_stream_server,
     title_hint: str = "",
+    connect_pages: Callable[[], StreamPages | None] | None = None,
 ) -> None:
     """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
@@ -394,6 +395,8 @@ def watch(
     open_server は、配信する設定のときだけ呼ぶ。配信できなくても、理由を知らせて監視を続ける。
     clock は、サーバとキー入力のスレッドからも呼ばれる。
     title_hint は、曲名が分からなかったときのログに足す案内。省けば、コマンドでの学習方法。
+    connect_pages があれば、配信する設定のとき、サーバを始めずに、別に動いているページへつなぐ。止めるときも、つなぎを切るだけ。
+    ページを使えなければ None を返す。理由は、そのページを動かす側が知らせる。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
@@ -475,10 +478,13 @@ def watch(
                 store.link_intro,
             )
         keyboard = SharedKeyboard()
-        stream = None
-        if settings.stream_port is not None:
+        stream: WatchFeed | None = None
+        if settings.stream_port is not None and connect_pages is None:
             stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server, lan=settings.stream_lan,
                                 keys=settings.stream_keys, open_keyboard=keyboard.open)
+        elif settings.stream_port is not None and (pages := connect_pages()):
+            stream = WatchFeed(pages, log, keys=settings.stream_keys, open_keyboard=keyboard.open)
+        if stream is not None:
             # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
             cleanup.callback(clean_up, stream.close)
             stream.start()
@@ -569,7 +575,7 @@ def watch(
         watcher.run(should_stop, wait_and_retry)
 
 
-def _selected_song(stream: LiveStream | None, store: Store, ocr: TextReader, musics: list[Music],
+def _selected_song(stream: WatchFeed | None, store: Store, ocr: TextReader, musics: list[Music],
                    detail: Callable[[str], object], hints: TitleHints | None,
                    importing: WatchOutput | None) -> SelectedSong:
     """選んでいる曲を配信に送り、確かに決まった曲の★と、ゲームの自己ベストを SQLite に残す。

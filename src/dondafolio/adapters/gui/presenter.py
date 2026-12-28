@@ -36,6 +36,8 @@ from ..naming import (
     intro_picture,
     title_picture,
 )
+from ..pages import PageKeeper, PageSettings
+from ..recorder import DATABASE
 from ..settings import InputError, read_songs
 from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
 from ..update_install import (
@@ -60,6 +62,10 @@ CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
 SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
 SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
+STREAM_LAN_TEXT = (
+    "同一ネットワークからのアクセスを許可\n"
+    "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
+)
 SCREENSHOT_KEY_CHOICES = tuple(SCREENSHOT_KEYS)
 NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
 
@@ -351,7 +357,7 @@ class Presenter:
     def __init__(
         self, window: Window, monitor: Monitor, desktop: Desktop, clock: Callable[[], datetime],
         preferences: Preferences, updates: UpdateChecker, installer: UpdateInstaller,
-        namer: Namer | None = None,
+        namer: Namer | None = None, pages: PageKeeper | None = None,
     ) -> None:
         self._window = window
         self._monitor = monitor
@@ -361,6 +367,8 @@ class Presenter:
         self._updates = updates
         self._installer = installer
         self._namer = namer or Namer()
+        self._pages = pages or PageKeeper(clock)
+        self._pages_running = False  # ウィンドウに出している、表示ページを開けるか
         self._naming = False  # 曲名を記録していて、結果を待っている
         self._records = Records()  # 表に出しているもの
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
@@ -370,6 +378,7 @@ class Presenter:
         self._titles: list[str] = []  # 入力できる曲名
         self._sharing: tuple[Path, list[TaughtTitle]] | None = None  # 見せている、送るデータとその保存先
         self._installing = False
+        self._handing_over = False  # 表示ページを閉じ終えたら、入れ替えを頼む
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
         self._new_release: Release | None = None  # 見つけたが、まだ見せていない
         self._status = MonitorStatus.STOPPED  # ウィンドウに出している様子。取り出した知らせに合わせて変える
@@ -388,6 +397,7 @@ class Presenter:
         if notice:
             self._log(notice)
         self.reload_records()
+        self._show_pages()
         if form.check_updates:
             self._updates.start()
         elif not form.updates_asked:
@@ -456,6 +466,7 @@ class Presenter:
             form, updates_asked=before.updates_asked or form.check_updates,
             skipped_version=before.skipped_version)
         self._window.close_settings()
+        self._show_pages()
         self._refresh()
         try:
             self._preferences.save(self._form)
@@ -711,8 +722,21 @@ class Presenter:
             records, best_note, play_note, intro_note, f"{INTRO_TAB} ({count})" if count else INTRO_TAB)
         self._refresh()
 
+    def _show_pages(self) -> None:
+        """今の設定で表示ページを出す。変わっていなければ、つながっているページを切らない。"""
+        settings = self._form.settings()
+        self._pages.show(None if settings.stream_port is None else PageSettings(
+            settings.folder / DATABASE, settings.stream_port, settings.stream_lan))
+
+    def _take_pages(self) -> None:
+        for text in self._pages.take_logs():
+            self._log(text)
+        if self._pages.running != self._pages_running:
+            self._refresh()
+
     def _poll(self) -> None:
         try:
+            self._take_pages()
             self._take_named()
             self._take_events()
             self._take_update()
@@ -729,14 +753,18 @@ class Presenter:
         if stopped or any(isinstance(event, ResultRecorded | BestImported) for event in events):
             self.reload_records()
         if self._closing and self._status == MonitorStatus.STOPPED and not self._closed:
-            self._closed = True
-            self._window.close()
+            self._pages.close()  # 監視の最後の結果も送れるよう、監視が止まってから閉じる
+            if self._pages.stopped:
+                self._take_pages()
+                self._closed = True
+                self._window.close()
 
     def _take_update(self) -> None:
         if self._closing:  # 知らせる相手のウィンドウが、もう無いことがある
             return
         for event in self._installer.take_events() if self._installing else []:
             self._handle_install(event)
+        self._hand_over_if_ready()
         if outcome := self._updates.take():
             self._handle_update(outcome)
         if self._new_release and self._is_editable():  # 監視中に出すと、遊んでいるゲームの前に出てしまう
@@ -750,19 +778,33 @@ class Presenter:
             case Preparing():
                 self._window.show_update_progress("更新の準備中…")
             case ReadyToClose():
-                if self._installer.hand_over():
-                    self._installing = False
-                    self.close()
+                self._handing_over = True
+                self._pages.close()
+                self._hand_over_if_ready()
             case InstallFailed(reason):
-                self._installing = False
+                self._end_install()
                 self._log(f"更新に失敗: {reason}")
                 self._window.show_update_failure(f"更新できませんでした。アプリは元のままです。\n{reason}")
                 self._refresh()
             case InstallCancelled():
-                self._installing = False
+                self._end_install()
                 self._log("更新をキャンセル")
                 self._window.close_update()
                 self._refresh()
+
+    def _hand_over_if_ready(self) -> None:
+        """サーバと SQLite を閉じ終えてから、入れ替えを頼む。"""
+        if not self._handing_over or not self._pages.stopped:
+            return
+        self._handing_over = False
+        if self._installer.hand_over():
+            self._installing = False
+            self.close()
+
+    def _end_install(self) -> None:
+        """入れ替えなかったので、閉じた表示ページも元に戻す。"""
+        self._installing = self._handing_over = False
+        self._show_pages()
 
     def _handle_update(self, outcome: Outcome) -> None:
         asked, self._asked_for_updates = self._asked_for_updates, False
@@ -808,6 +850,7 @@ class Presenter:
                 self._log(f"{'監視を開始できません' if starting else '監視が停止'}: {reason}")
 
     def _refresh(self) -> None:
+        self._pages_running = self._pages.running
         self._window.show_status(CLOSING if self._closing else self._status)
         self._window.show_controls(self._controls())
 
@@ -825,8 +868,7 @@ class Presenter:
             tweet=bool(self._records.plays) and not self._closing,
             share=self._can_share(),
             name_intro=self._can_name_intro(),
-            # ページを出すのは、監視している間だけ
-            stream=self._form.stream and self._status == MonitorStatus.RUNNING and not self._closing,
+            stream=self._pages_running and not self._closing,
         )
 
     def _log(self, text: str) -> None:

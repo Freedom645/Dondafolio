@@ -19,6 +19,7 @@ from dondafolio.adapters.gui.presenter import (
     CLOSING,
     OCR_MISSING,
     SHARING,
+    STREAM_LAN_TEXT,
     Controls,
     Presenter,
     SettingsTab,
@@ -35,6 +36,8 @@ from dondafolio.adapters.monitor import (
     PlayStarted,
     StatusChanged,
 )
+from dondafolio.adapters.pages import PageSettings
+from dondafolio.adapters.recorder import DATABASE
 from dondafolio.adapters.settings import STREAM_PORT, WatchSettings
 from dondafolio.adapters.songs import BUNDLED_SONGS
 from dondafolio.adapters.vision.feature_reader import BUNDLED_FEATURES
@@ -46,6 +49,7 @@ from tests.synthetic import playing_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_record import FULL, completed
 from tests.test_watch_songs import FakeOcr
+from tests.test_watch_stream import NoServer
 
 LIMIT = 30  # 待つ上限（秒）。ふつうはすぐに終わる
 NOW = datetime(2026, 1, 2, 3, 4, 5)
@@ -228,6 +232,26 @@ class FakeInstaller:
         return self.accepts
 
 
+class FakePages:
+    """サーバを始めず、頼まれた設定だけを覚える。本物は test_gui_pages.py で確かめる。"""
+
+    def __init__(self):
+        self.asked = []
+        self.logs = []
+        self.running = False
+        self.stopped = True
+
+    def show(self, settings):
+        self.asked.append(settings)
+
+    def close(self):
+        self.show(None)
+
+    def take_logs(self):
+        logs, self.logs = self.logs, []
+        return logs
+
+
 @pytest.fixture(autouse=True)
 def monitoring(monkeypatch):
     """監視を速くし、終わりに監視のスレッドが残らないことを確かめる。"""
@@ -250,13 +274,13 @@ def monitoring(monkeypatch):
 
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
            open_manual=lambda: None, open_stream=lambda: None, open_folder=lambda folder: None,
-           open_tweet=lambda text: None, can_share=lambda: False, open_sharing_form=lambda text: None):
+           open_tweet=lambda text: None, can_share=lambda: False, open_sharing_form=lambda text: None, pages=None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
                               open_stream=open_stream, open_folder=open_folder, open_tweet=open_tweet,
                               can_share=can_share, open_sharing_form=open_sharing_form)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
-              FakeInstaller()).open(form)
+              FakeInstaller(), pages=pages or FakePages()).open(form)
     return window
 
 
@@ -426,23 +450,31 @@ def test_a_manual_that_cannot_open_is_explained():
     assert window.log == [f"{STAMP}使い方のページを開けません: わざと"]
 
 
-@pytest.mark.parametrize(("status", "enabled"), [
-    ("停止中", False), ("開始中", False), ("監視中", True), ("停止処理中", False)])
-def test_the_stream_page_can_be_opened_only_while_monitoring(status, enabled):
-    monitor = FakeMonitor()
-    window = opened(monitor, Form("live", stream=True))
+@pytest.mark.parametrize("status", ["停止中", "開始中", "監視中", "停止処理中"])
+def test_the_stream_page_can_be_opened_while_the_server_runs(status):
+    monitor, pages = FakeMonitor(), FakePages()
+    window = opened(monitor, Form("live", stream=True), pages=pages)
     monitor.events = [StatusChanged(MonitorStatus(status))]
-    window.tick()
-    assert window.controls.stream is enabled
+    for running in (False, True, False):
+        pages.running = running
+        window.tick()
+        assert item(window, "OBS・スマホ用ページを開く").enabled is running  # 動いていないときも、項目は出る
 
 
 def test_the_stream_page_cannot_be_opened_while_closing():
-    monitor = FakeMonitor()
-    window = opened(monitor, Form("live", stream=True))
+    monitor, pages = FakeMonitor(), FakePages()
+    window = opened(monitor, Form("live", stream=True), pages=pages)
+    pages.running = True
     monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
     window.tick()
+    assert window.controls.stream is True
     window.actions.close()
     assert window.controls.stream is False
+
+
+def test_how_long_other_computers_can_look_is_explained():
+    for words in ("同一ネットワークからのアクセスを許可", "アプリを開いている間", "監視していなくても", "誰でもプレイ履歴とログを見られます"):
+        assert words in STREAM_LAN_TEXT
 
 
 def item(window, text):
@@ -452,15 +484,12 @@ def item(window, text):
 
 
 def test_the_stream_page_needs_the_setting(tmp_path):
-    monitor = FakeMonitor()
-    window = opened(monitor, Form(str(tmp_path)))
+    pages = FakePages()
+    window = opened(FakeMonitor(), Form(str(tmp_path)), pages=pages)
+    shown = PageSettings(tmp_path / DATABASE, STREAM_PORT, False)
     for stream in (False, True, False):
         window.actions.apply_settings(Form(str(tmp_path), stream=stream))
-        monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
-        window.tick()
-        assert item(window, "OBS・スマホ用ページを開く").enabled is stream  # オフのときも、項目は出る
-        monitor.events = [StatusChanged(MonitorStatus.STOPPED)]
-        window.tick()
+        assert pages.asked[-1] == (shown if stream else None)
 
 
 @pytest.mark.parametrize(("status", "text", "enabled", "started", "stopped"), [
@@ -904,7 +933,7 @@ def test_real_window(tmp_path, preferences):
         return window
 
     desktop = FakeDesktop(titles=["架空のウィンドウ", "別のウィンドウ 2"])
-    assert main(["gui"], desktop, open_window=open_window, open_preferences=lambda: preferences) == 0
+    assert main(["gui"], desktop, open_window=open_window, open_preferences=lambda: preferences, open_server=NoServer) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける。後のテストの監視のスレッドに任せると落ちることがある
     assert counts == [[1, 2, 3], *[[0, 0, 1]] * 3]
     assert labels == [
@@ -949,7 +978,7 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
         dialog = window._dialog
         assert {
             "リザルトを画像保存", "選曲画面から自己ベストを自動取込", "OBS・スマホ用の表示ページを使う", "入力表示を使用する",
-            "同一ネットワークからのアクセスを許可（同じネットワークの誰でもプレイ履歴とログを見られます）",
+            STREAM_LAN_TEXT,
             "起動時に更新をチェック", "監視対象のウィンドウ名", "一覧を取得", "難易度表", "楽曲リスト", "認識用データ",
         } <= set(texts(dialog.window))
         charts, songs, templates = entries = [
