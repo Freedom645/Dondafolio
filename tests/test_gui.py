@@ -15,7 +15,15 @@ import pytest
 from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui import presenter as gui
 from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
-from dondafolio.adapters.gui.presenter import CLOSING, OCR_MISSING, Controls, Presenter
+from dondafolio.adapters.gui.presenter import (
+    CLOSING,
+    OCR_MISSING,
+    SHARING,
+    Controls,
+    Presenter,
+    SharingView,
+    menus,
+)
 from dondafolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
 from dondafolio.adapters.monitor import (
     THREAD_NAME,
@@ -240,11 +248,11 @@ def monitoring(monkeypatch):
 
 
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
-           open_manual=lambda: None, open_stream=lambda: None,
+           open_manual=lambda: None, open_stream=lambda: None, open_folder=lambda folder: None,
            open_tweet=lambda text: None, can_share=lambda: False, open_sharing_form=lambda text: None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
-                              open_stream=open_stream, open_tweet=open_tweet,
+                              open_stream=open_stream, open_folder=open_folder, open_tweet=open_tweet,
                               can_share=can_share, open_sharing_form=open_sharing_form)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
               FakeInstaller()).open(form)
@@ -357,12 +365,13 @@ def test_values_become_settings(form, settings):
 
 
 def test_unusable_keys_are_explained_and_not_saved(tmp_path):
-    window = opened(FakeMonitor(), Form(str(tmp_path)))
+    saved = []
+    window = opened(FakeMonitor(), Form(str(tmp_path)), save=saved.append)
     window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=True, key_layout="DDJK"))
     assert "同じキー" in window.message
-    assert window.controls.stream is None
+    assert saved == []
     window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=False, key_layout="DDJK"))
-    assert window.controls.stream is False
+    assert [form.stream for form in saved] == [True]
 
 
 def test_monitoring_starts_without_ocr(tmp_path, monitoring):
@@ -415,7 +424,7 @@ def test_a_manual_that_cannot_open_is_explained():
 
 @pytest.mark.parametrize(("status", "enabled"), [
     ("停止中", False), ("開始中", False), ("監視中", True), ("停止処理中", False)])
-def test_the_stream_button_works_only_while_monitoring(status, enabled):
+def test_the_stream_page_can_be_opened_only_while_monitoring(status, enabled):
     monitor = FakeMonitor()
     window = opened(monitor, Form("live", stream=True))
     monitor.events = [StatusChanged(MonitorStatus(status))]
@@ -423,7 +432,7 @@ def test_the_stream_button_works_only_while_monitoring(status, enabled):
     assert window.controls.stream is enabled
 
 
-def test_the_stream_button_does_not_work_while_closing():
+def test_the_stream_page_cannot_be_opened_while_closing():
     monitor = FakeMonitor()
     window = opened(monitor, Form("live", stream=True))
     monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
@@ -432,13 +441,109 @@ def test_the_stream_button_does_not_work_while_closing():
     assert window.controls.stream is False
 
 
-def test_the_stream_button_appears_when_the_setting_is_saved(tmp_path):
-    window = opened(FakeMonitor(), Form(str(tmp_path)))
-    assert window.controls.stream is None
-    window.actions.apply_settings(Form(str(tmp_path), stream=True))
-    assert window.controls.stream is False
-    window.actions.apply_settings(Form(str(tmp_path)))
-    assert window.controls.stream is None
+def item(window, text):
+    """メニューの、その文字の項目。無ければ失敗する。"""
+    [found] = [item for _, items in menus(window.controls, window.actions) for item in items if item.text == text]
+    return found
+
+
+def test_the_stream_page_needs_the_setting(tmp_path):
+    monitor = FakeMonitor()
+    window = opened(monitor, Form(str(tmp_path)))
+    for stream in (False, True, False):
+        window.actions.apply_settings(Form(str(tmp_path), stream=stream))
+        monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
+        window.tick()
+        assert item(window, "OBS・スマホ用ページを開く").enabled is stream  # オフのときも、項目は出る
+        monitor.events = [StatusChanged(MonitorStatus.STOPPED)]
+        window.tick()
+
+
+@pytest.mark.parametrize(("status", "text", "enabled", "started", "stopped"), [
+    ("停止中", "監視を開始", True, 1, 0), ("開始中", "監視を停止", True, 0, 1),
+    ("監視中", "監視を停止", True, 0, 1), ("停止処理中", "監視を開始", False, 0, 0)])
+def test_one_item_starts_or_stops_monitoring(status, text, enabled, started, stopped):
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", TITLE))
+    monitor.events = [StatusChanged(MonitorStatus(status))]
+    window.tick()
+    assert item(window, text).enabled is enabled
+    item(window, text).act()
+    assert (len(monitor.started), monitor.stopped) == (started, stopped)
+    window.actions.close()
+    assert not menus(window.controls, window.actions)[0][1][0].enabled
+
+
+def test_the_menus():
+    """無くしたボタンの動きが、すべて入っている。"""
+    called = []
+
+    class Pressed:
+        def __getattr__(self, name):
+            return lambda: called.append(name)
+
+    shown = menus(ALL_OFF, Pressed())
+    assert [(name, [each.text for each in items]) for name, items in shown] == [
+        ("ファイル", ["監視を開始", "データフォルダを開く", "記録を読み直す", "設定", "終了"]),
+        ("ツール", ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"]),
+        ("ヘルプ", ["使い方"])]
+    items = [each for _, items in shown for each in items]
+    for each in items:
+        each.act()
+    assert called == [
+        "toggle_monitoring", "open_folder", "reload_records", "open_settings", "close",
+        "open_stream", "open_tweet", "open_sharing", "open_manual"]
+    assert [each.text for each in items if each.enabled] == ["データフォルダを開く", "記録を読み直す", "終了", "使い方"]
+    assert [each.text for each in items if each.browser] == ["OBS・スマホ用ページを開く", "成果をツイート", "使い方"]
+    assert [(each.text, each.key) for each in items if each.key] == [("記録を読み直す", "F5")]
+    everything = Controls(True, False, True, tweet=True, share=True, stream=True)
+    assert all(each.enabled for _, items in menus(everything, Pressed()) for each in items)
+
+
+def test_the_folder_is_opened_but_never_made(tmp_path):
+    folder, pressed = tmp_path / "live", []
+    window = opened(FakeMonitor(), Form(str(folder)), open_folder=pressed.append)
+    window.actions.open_folder()
+    assert pressed == [] and list(tmp_path.iterdir()) == []
+    [line] = window.log
+    assert "データフォルダはまだありません" in line
+    folder.mkdir()
+    window.actions.open_folder()
+    assert pressed == [folder] and window.log == [line] and list(folder.iterdir()) == []
+
+
+def test_a_folder_that_cannot_open_is_explained(tmp_path):
+    def fail(folder):
+        raise OSError("わざと")
+
+    window = opened(FakeMonitor(), Form(str(tmp_path)), open_folder=fail)
+    window.actions.open_folder()
+    assert window.log == [f"{STAMP}データフォルダを開けません: わざと"]
+
+
+def test_records_can_be_read_again_while_monitoring():
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live"))
+    monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
+    window.tick()
+    before = window.reads
+    item(window, "記録を読み直す").act()
+    assert window.reads == before + 1
+
+
+def test_helping_is_explained_as_optional():
+    for words in ("ほかの利用者", "協力は任意", "送らなくても", "アプリのバージョン、曲名、曲名の字を粗い数値にしたものだけ",
+                  "画像、プレイヤー名、スコアは送りません", "次のバージョンのアプリに入れて公開", "取り消すことはできません"):
+        assert words in SHARING
+
+
+def test_the_mark_is_drawn_by_code():
+    pytest.importorskip("tkinter")
+    from dondafolio.adapters.gui.browser_mark import SHAPE, xbm
+
+    assert len({len(row) for row in SHAPE}) == 1
+    assert xbm(("#........#", ".#......#.")) == (
+        "#define mark_width 10\n#define mark_height 2\nstatic char mark_bits[] = { 0x01, 0x02, 0x02, 0x01 };")
 
 
 def test_the_stream_page_is_opened_only_when_pressed():
@@ -675,9 +780,10 @@ def test_real_window(tmp_path, preferences):
     songs.write_text("title\tsubtitle\n架空の曲\t\n", encoding="utf-8")
     charts.write_text("rank\ttitle\tcourse\n上位\t架空の曲\t3\n", encoding="utf-8")
     preferences.save(form := Form(
-        str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(songs), chart_table=str(charts)))
+        str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(songs), chart_table=str(charts),
+        updates_asked=True))
     filled = Records([("架空の {曲}", *[""] * (len(BEST_COLUMNS) - 1))], [("－",) * len(PLAY_COLUMNS)] * 2)
-    seen, counts, notes, streams = [], [], [], []
+    seen, counts, notes, streams, labels, marks, logs = [], [], [], [], [], [], []
 
     def open_window():
         window = TkWindow()
@@ -685,12 +791,21 @@ def test_real_window(tmp_path, preferences):
         def count():
             counts.append([len(table.table.rows) for table in (window._bests, window._plays, window._charts)])
 
+        def press_f5():
+            window._root.update()
+            window._root.focus_force()  # キーは、フォーカスのあるウィンドウに届く
+            window._root.event_generate("<F5>")
+
         def use():
             try:
                 window.show_records(filled, "1", "2", "3", "4")
                 window.show_chart_table(ChartView([("架空の {区分}",) * len(CHART_COLUMNS)] * 3, "4"))
                 count()
-                window._plays.reload.invoke()  # 保存先に記録は無い
+                file, tools, manual = window._menus
+                file.invoke(2)  # 記録を読み直す。保存先に記録は無い
+                count()
+                window.show_records(filled, "1", "2", "3", "4")
+                press_f5()
                 count()
                 notes.extend(table.note.cget("text") for table in (window._bests, window._charts))
                 window.update_log(0, ["1", "2"])
@@ -701,17 +816,35 @@ def test_real_window(tmp_path, preferences):
                 window.show_controls(Controls(True, True, True))
                 seen.append(window._settings.instate(["disabled"]))
 
-                streams.append(bool(window._stream.winfo_manager()))
+                bar = window._root.nametowidget(window._root.cget("menu"))
+                labels.extend([menu.entrycget(index, "label") for index in range(menu.index("end") + 1)]
+                              for menu in (bar, *window._menus))
+                labels.append(file.entrycget(2, "accelerator"))
                 for pressable in (False, True):
-                    window.show_controls(Controls(True, True, True, stream=pressable))
-                    streams.append((bool(window._stream.winfo_manager()), window._stream.instate(["!disabled"])))
-                window._stream.invoke()
+                    window.show_controls(Controls(not pressable, pressable, True, stream=pressable))
+                    labels.append(file.entrycget(0, "label"))
+                    marks.append(str(tools.entrycget(0, "image")) == str(
+                        window._mark.normal if pressable else window._mark.disabled))
+                    streams.append(tools.entrycget(0, "state"))
+                    tools.invoke(0)  # 押せないときは、何も起きない
+                marks.extend(bool(str(menu.entrycget(index, "image"))) for menu, index in ((tools, 1), (tools, 2), (manual, 0)))
+
+                file.invoke(1)  # データフォルダを開く。まだ無い
+                logs.append(window._log.get("1.0", "end"))
+                window.show_sharing(SharingView("1", "2", "3"))
+                [sharing] = [child for child in window._root.winfo_children()
+                             if child.winfo_class() == "Toplevel" and child.title() == "曲名認識の改善に協力する"]
+                sharing.event_generate("<F5>")
+                window.show_records(filled, "1", "2", "3", "4")
+                press_f5()  # ダイアログを開いている間
+                count()
+                sharing.destroy()
 
                 for text in ("知らせ", ""):
                     window.show_notice(text)
                     seen.append(bool(window._notice.winfo_manager()))
                 window._open_language.invoke()
-                window._manual.invoke()
+                manual.invoke(0)
 
                 window._settings.invoke()
                 dialog = window._dialog
@@ -749,14 +882,21 @@ def test_real_window(tmp_path, preferences):
     desktop = FakeDesktop(titles=["架空のウィンドウ", "別のウィンドウ 2"])
     assert main(["gui"], desktop, open_window=open_window, open_preferences=lambda: preferences) == 0
     gc.collect()  # Tcl は作ったスレッドで片付ける。後のテストの監視のスレッドに任せると落ちることがある
-    assert counts == [[1, 2, 3], [0, 0, 1]]
+    assert counts == [[1, 2, 3], *[[0, 0, 1]] * 3]
+    assert labels == [
+        ["ファイル", "ツール", "ヘルプ"], ["監視を停止", "データフォルダを開く", "記録を読み直す", "設定", "終了"],
+        ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"], ["使い方"],
+        "F5", "監視を開始", "監視を停止"]
+    assert marks == [True, True, True, False, True]
+    assert "データフォルダはまだありません" in logs[0]
+    assert desktop.folders == [] and not (tmp_path / "out").exists()
     assert notes == ["自己ベストなし", "1 件。スコアの種類: 通常"]
     assert seen[0][-1] == "3" and "1" not in seen[0]
     assert seen[1:] == [
         True, False, True, False, True, form, ("架空のウィンドウ", "別のウィンドウ 2"), "保存先フォルダを指定してください", False,
         form, False]
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
-    assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
+    assert streams == ["disabled", "normal", (True, False), (False, False), (True, True)]
     assert preferences.load() == replace(form, save_images=True, import_bests=False, stream=True, stream_lan=False)
 
 

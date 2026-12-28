@@ -70,7 +70,8 @@ NAMING_INTRO = (
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
 )
 SHARING = (
-    "曲名を入力した曲が、ほかの人のアプリでも自動で決まるように、下のデータを作者へ送れます。\n\n"
+    "曲名を入力した曲のデータを作者へ送ると、ほかの利用者のアプリでも、その曲名が自動で決まるようにするのに役立ちます。\n"
+    "協力は任意です。送らなくても、アプリは今までと同じように使えます。\n\n"
     "・送るのは、アプリのバージョン、曲名、曲名の字を粗い数値にしたものだけです\n"
     "・画像、プレイヤー名、スコアは送りません\n"
     "・確かめたうえで、次のバージョンのアプリに入れて公開することがあります\n"
@@ -90,9 +91,20 @@ class Controls:
     name: bool = False  # 「プレイ履歴」の「曲名を入力」
     rename: bool = False  # そのボタンを「曲名を修正」にするか
     tweet: bool = False  # 「成果をツイート」
-    share: bool | None = None  # 「データを送る」。None なら出さない
+    share: bool = False  # 「曲名認識の改善に協力する」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
-    stream: bool | None = None  # 「OBS・スマホ用ページを開く」。None なら出さない
+    stream: bool = False  # 「OBS・スマホ用ページを開く」
+
+
+@dataclass(frozen=True)
+class MenuItem:
+    """メニューの 1 項目。text と enabled のほかは、いつも同じ。"""
+
+    text: str
+    act: Callable[[], None]
+    enabled: bool = True
+    browser: bool = False  # ブラウザを開く。印を付ける
+    key: str = ""  # 同じことをするキー
 
 
 @dataclass(frozen=True)
@@ -122,7 +134,15 @@ class Actions(Protocol):
 
     def stop(self) -> None: ...
 
+    def toggle_monitoring(self) -> None:
+        """メニューの「監視を開始」か「監視を停止」を選んだ。"""
+        ...
+
     def close(self) -> None: ...
+
+    def open_folder(self) -> None:
+        """「データフォルダを開く」を選んだ。"""
+        ...
 
     def open_settings(self) -> None: ...
 
@@ -132,7 +152,9 @@ class Actions(Protocol):
 
     def refresh_titles(self) -> None: ...
 
-    def reload_records(self) -> None: ...
+    def reload_records(self) -> None:
+        """「記録を読み直す」を選んだか、F5 を押した。"""
+        ...
 
     def select_play(self, index: int | None) -> None:
         """プレイ履歴の上から index 番目（0 から）を選んだ。選んでいなければ None。"""
@@ -143,11 +165,11 @@ class Actions(Protocol):
         ...
 
     def open_tweet(self) -> None:
-        """「成果をツイート」を押した。"""
+        """「成果をツイート」を選んだ。"""
         ...
 
     def open_sharing(self) -> None:
-        """「データを送る」を押した。"""
+        """「曲名認識の改善に協力する」を選んだ。"""
         ...
 
     def open_sharing_form(self) -> None:
@@ -173,7 +195,7 @@ class Actions(Protocol):
     def open_manual(self) -> None: ...
 
     def open_stream(self) -> None:
-        """「OBS・スマホ用ページを開く」を押した。"""
+        """「OBS・スマホ用ページを開く」を選んだ。"""
         ...
 
     def answer_about_updates(self, automatic: bool) -> None:
@@ -193,6 +215,26 @@ class Actions(Protocol):
     def cancel_update(self) -> None: ...
 
 
+def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem]]]:
+    """メニューバーに左から並べるメニューの名前と、上から並べる項目。項目の数と順番は変わらない。"""
+    return [
+        ("ファイル", [
+            MenuItem("監視を停止" if controls.stop else "監視を開始", actions.toggle_monitoring,
+                     controls.start or controls.stop),
+            MenuItem("データフォルダを開く", actions.open_folder),
+            MenuItem("記録を読み直す", actions.reload_records, key="F5"),
+            MenuItem("設定", actions.open_settings, controls.settings),
+            MenuItem("終了", actions.close),
+        ]),
+        ("ツール", [
+            MenuItem("OBS・スマホ用ページを開く", actions.open_stream, controls.stream, browser=True),
+            MenuItem("成果をツイート", actions.open_tweet, controls.tweet, browser=True),
+            MenuItem("曲名認識の改善に協力する…", actions.open_sharing, controls.share),
+        ]),
+        ("ヘルプ", [MenuItem("使い方", actions.open_manual, browser=True)]),
+    ]
+
+
 class Window(Protocol):
     """ウィンドウ。すべて GUI のスレッドで呼ぶ。"""
 
@@ -208,7 +250,9 @@ class Window(Protocol):
 
     def close_settings(self) -> None: ...
 
-    def show_controls(self, controls: Controls) -> None: ...
+    def show_controls(self, controls: Controls) -> None:
+        """ボタンと、メニューの項目（menus）に反映する。"""
+        ...
 
     def show_status(self, text: str) -> None: ...
 
@@ -345,6 +389,12 @@ class Presenter:
         self._monitor.stop()
         self._take_events()
 
+    def toggle_monitoring(self) -> None:
+        if self._controls().stop:
+            self.stop()
+        else:
+            self.start()
+
     def close(self) -> None:
         if self._closing:
             return
@@ -354,6 +404,16 @@ class Presenter:
         self._monitor.stop()
         self._refresh()
         self._take_events()
+
+    def open_folder(self) -> None:
+        folder = Path(self._form.folder)
+        try:
+            if folder.is_dir():
+                self._desktop.open_folder(folder)
+            else:
+                self._log(f"データフォルダはまだありません。監視を始めると作られます: {folder}")
+        except OSError as error:
+            self._log(f"データフォルダを開けません: {error.strerror or error}")
 
     def open_settings(self) -> None:
         if self._is_editable():
@@ -430,7 +490,7 @@ class Presenter:
         self._sharing = Path(self._form.folder), batch
         again = "（前にもフォームを開いた曲です。送信済みなら、送らなくてかまいません）" if batch[0].opened else ""
         rest = sum(not taught.opened for taught in self._records.taught) - len(batch)
-        summary = f"{len(batch)} 曲{again}" + (f"。残りの {rest} 曲は、次に押したときに送れます" if rest > 0 else "")
+        summary = f"{len(batch)} 曲{again}" + (f"。残りの {rest} 曲は、次に開いたときに送れます" if rest > 0 else "")
         self._window.show_sharing(SharingView(summary, SHARING, sharing_text(batch)))
 
     def open_sharing_form(self) -> None:
@@ -744,10 +804,10 @@ class Presenter:
             name=self._can_name(),
             rename=self._selected is not None and _has_title(self._records.targets[self._selected]),
             tweet=bool(self._records.plays) and not self._closing,
-            share=self._can_share() if self._desktop.can_share() else None,
+            share=self._can_share(),
             name_intro=self._can_name_intro(),
             # ページを出すのは、監視している間だけ
-            stream=self._status == MonitorStatus.RUNNING and not self._closing if self._form.stream else None,
+            stream=self._form.stream and self._status == MonitorStatus.RUNNING and not self._closing,
         )
 
     def _log(self, text: str) -> None:

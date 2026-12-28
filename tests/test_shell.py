@@ -1,12 +1,14 @@
 """「設定」やブラウザは、実際には開かずに確かめる。"""
 import os
 import sys
+from pathlib import Path
 
 import pytest
 
 from dondafolio.infra.server import DEFAULT_HOST, DEFAULT_PORT
 from dondafolio.infra.shell import (
     STREAM_URL,
+    open_folder,
     open_language_settings,
     open_manual,
     open_release,
@@ -17,6 +19,7 @@ from dondafolio.infra.shell import (
 
 OPENERS = [
     (open_language_settings, "ms-settings:regionlanguage"),
+    (lambda: open_folder(Path("live")), os.path.join(os.path.abspath("live"), "")),
     (open_manual, "https://freedom645.github.io/Dondafolio/"),
     (open_stream, "http://127.0.0.1:14516/"),
     (lambda: open_tweet("★8 +1\n#Dondafolio & a"), "https://x.com/intent/tweet?text=%E2%98%858%20%2B1%0A%23Dondafolio%20%26%20a"),

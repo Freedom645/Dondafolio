@@ -50,6 +50,7 @@ class FakeDesktop:
         self._titles = list(titles)
         self.asked = []
         self.language_settings = 0  # 言語の設定を開いた回数
+        self.folders = []  # エクスプローラーで開いたフォルダ
         self.manuals = 0  # 使い方のページを開いた回数
         self.streams = 0  # 配信ページを開いた回数
         self.tweets = []  # 投稿画面に入れた文
@@ -62,6 +63,9 @@ class FakeDesktop:
 
     def open_language_settings(self):
         self.language_settings += 1
+
+    def open_folder(self, folder):
+        self.folders.append(folder)
 
     def open_manual(self):
         self.manuals += 1
