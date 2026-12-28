@@ -141,7 +141,7 @@ def _size(size) -> tuple[int, int]:
 
 
 class WindowCapture:
-    """ウィンドウ 1 つの取り込み。作ると始まる。すべて同じスレッドから呼ぶ。"""
+    """ウィンドウ 1 つの取り込み。作ると始まる。is_foreground のほかは、すべて同じスレッドから呼ぶ。"""
 
     def __init__(self, handle: int, windows, graphics) -> None:
         self._handle = handle
@@ -189,6 +189,10 @@ class WindowCapture:
 
     def is_closed(self) -> bool:
         return not self._windows.is_open(self._handle)
+
+    def is_foreground(self) -> bool:
+        """どのスレッドから呼んでもよい。"""
+        return self._windows.is_foreground(self._handle)
 
     def close(self) -> None:
         """何度呼んでもよい。一部が失敗しても、残りを片付けてから OSError にする。"""

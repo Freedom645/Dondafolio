@@ -1,7 +1,9 @@
 """「設定」やブラウザは、実際には開かずに確かめる。"""
+import ctypes
 import os
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -15,6 +17,7 @@ from dondafolio.infra.shell import (
     open_sharing_form,
     open_stream,
     open_tweet,
+    play_saved_sound,
 )
 
 OPENERS = [
@@ -41,6 +44,19 @@ def test_only_works_on_windows(monkeypatch, opener):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(OSError, match="Windows でのみ"):
         opener()
+
+
+def test_the_sound_is_the_one_of_windows(monkeypatch):
+    answers = [1, 0]
+    beep = SimpleNamespace(MessageBeep=lambda kind: answers.pop(0))
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(user32=beep), raising=False)
+    monkeypatch.setattr(sys, "platform", "win32")
+    play_saved_sound()
+    with pytest.raises(OSError, match="鳴らせません"):
+        play_saved_sound()
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(OSError, match="Windows でのみ"):
+        play_saved_sound()
 
 
 def test_the_sharing_form_gets_the_text(monkeypatch):

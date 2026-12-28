@@ -81,6 +81,13 @@ class SelectedSong:
                 self._log(f"選曲画面の文字の学習でエラー: {type(error).__name__}: {error}")
             self._image = None
 
+    def shown(self, image: np.ndarray) -> IdentifiedSong | None:
+        """observe に渡した後の image で選んでいる曲。決まっていないか、決めた曲と違う曲名が出ていれば None。"""
+        view, found = self._read(image), self._found
+        if view is None or found is None or not self._same_letters(found.mask, view.mask):
+            return None
+        return self._song if self._same_subtitle(found.subtitle, view.subtitle) else None
+
     def _observe(self, image: np.ndarray) -> None:
         view = self._read(image)
         if view is None:

@@ -1,8 +1,12 @@
 """ウィンドウをタイトルで探すことと、中身の範囲の計算。"""
 import sys
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 
+from dondafolio.infra.capture import WindowCapture
+from dondafolio.infra.screen_copy import ScreenCopy
 from dondafolio.infra.windows import Rect, Window, WindowsApi, content_area, find_window
 
 
@@ -44,6 +48,15 @@ def test_find_does_not_choose_from_many():
         find_window(FakeWindows("架空のウィンドウ", "別のウィンドウ", "架空のウィンドウ"), "架空のウィンドウ")
 
 
+@pytest.mark.parametrize(("front", "expected"), [(5, True), (6, False), (None, False)])
+@pytest.mark.parametrize("make", [
+    lambda api: WindowCapture(5, api, MagicMock()), lambda api: ScreenCopy(5, api, None)])
+def test_the_front_window_is_only_compared_by_its_handle(make, front, expected):
+    api = object.__new__(WindowsApi)
+    api._user32 = SimpleNamespace(GetForegroundWindow=lambda: front)  # ほかの関数を呼ぶと失敗する
+    assert make(api).is_foreground() is expected
+
+
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外での断り方")
 def test_only_works_on_windows():
     with pytest.raises(OSError, match="Windows でのみ"):
@@ -55,3 +68,4 @@ def test_real_window_list():
     api = WindowsApi()
     assert all(window.handle and window.title for window in api.list_windows())
     assert not api.is_open(0)
+    assert not api.is_foreground(0)

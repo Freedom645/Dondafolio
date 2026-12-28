@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from ...domain.keys import DEFAULT_KEYS, parse_keys
+from ...domain.keys import DEFAULT_KEYS, DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, parse_keys
 from ..files import write_bytes_atomic
 from ..program import app_root
 from ..settings import STREAM_PORT, WatchSettings
@@ -33,9 +33,12 @@ class Form:
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
     import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
     chart_table: str = ""  # 難易度表のファイル。空なら使わない
-    # ここから下は、設定のダイアログには出さない
+    # 次の 2 つは、設定のダイアログには出さない
     updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
     skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
+    screenshot: bool = False  # ゲームが前面のときにキーを押すと、スクリーンショットを残す
+    screenshot_key: str = DEFAULT_SCREENSHOT_KEY
+    screenshot_sound: bool = True  # スクリーンショットを残したときに音を鳴らす
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -58,6 +61,8 @@ class Form:
         """normalized の後に呼ぶ。監視に使えない値なら ValueError。"""
         if self.stream_keys:
             parse_keys(self.key_layout)
+        if self.screenshot_key not in SCREENSHOT_KEYS:  # ダイアログでは一覧から選ぶので、設定ファイルを書き換えたときだけ
+            raise ValueError(f"スクリーンショットのキーは F1〜F11 から選んでください: {self.screenshot_key}")
 
     def settings(self) -> WatchSettings:
         return WatchSettings(
@@ -72,6 +77,8 @@ class Form:
             stream_port=STREAM_PORT if self.stream else None,
             stream_lan=self.stream and self.stream_lan,
             stream_keys=self.key_layout if self.stream and self.stream_keys else None,
+            screenshot_key=self.screenshot_key if self.screenshot else None,
+            screenshot_sound=self.screenshot_sound,
         )
 
 

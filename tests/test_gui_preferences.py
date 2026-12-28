@@ -96,6 +96,23 @@ def test_unusable_keys_in_the_file_are_refused(preferences):
         preferences.load()
 
 
+def test_screenshots_are_off_until_they_are_chosen(tmp_path, preferences):
+    write(preferences, '{"save_images": false}')  # この項目が無かったころの設定
+    form = preferences.load()
+    assert (form.screenshot, form.screenshot_key, form.screenshot_sound) == (False, "F8", True)
+    assert form.settings().screenshot_key is None
+    preferences.save(Form(str(tmp_path), screenshot=True, screenshot_key="F11", screenshot_sound=False))
+    settings = preferences.load().settings()
+    assert (settings.screenshot_key, settings.screenshot_sound) == ("F11", False)
+
+
+@pytest.mark.parametrize("key", ["F12", "f8", "A", ""])
+def test_unusable_screenshot_keys_in_the_file_are_refused(preferences, key):
+    write(preferences, json.dumps({"screenshot": True, "screenshot_key": key}))
+    with pytest.raises(ValueError, match="F1〜F11"):
+        preferences.load()
+
+
 def test_unknown_values_are_ignored(preferences):
     write(preferences, '{"future": 1, "save_images": false}')
     assert preferences.load().save_images is False

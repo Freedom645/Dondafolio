@@ -85,6 +85,8 @@ class WindowsApi:
         for function in (u.IsWindow, u.IsWindowVisible, u.IsIconic):
             function.argtypes = [wintypes.HWND]
             function.restype = wintypes.BOOL
+        u.GetForegroundWindow.argtypes = []
+        u.GetForegroundWindow.restype = wintypes.HWND
         u.GetWindowTextLengthW.argtypes = [wintypes.HWND]
         u.GetWindowTextLengthW.restype = ctypes.c_int
         u.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
@@ -149,6 +151,10 @@ class WindowsApi:
 
     def is_minimized(self, handle: int) -> bool:
         return bool(self._user32.IsIconic(handle))
+
+    def is_foreground(self, handle: int) -> bool:
+        """前面にあるか。前面がほかのウィンドウのとき、それが何かは調べない。どのスレッドから呼んでもよい。"""
+        return self._user32.GetForegroundWindow() == handle
 
     def bounds(self, handle: int) -> tuple[Rect, Rect]:
         """ウィンドウの外枠と中身の、画面上の座標。外枠は影を含まず、取り込んだ画像の範囲と一致する。"""

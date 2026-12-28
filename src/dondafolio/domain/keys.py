@@ -1,4 +1,4 @@
-"""キー入力の表示（`/input/`）のための、キーと太鼓の打ち分けの対応。
+"""キー入力の表示（`/input/`）のための、キーと太鼓の打ち分けの対応と、スクリーンショットのキー。
 
 太鼓は 4 か所を叩く。キーボードでの既定の割り当て:
 
@@ -18,6 +18,26 @@ SIDES = (KA_LEFT, DON_LEFT, DON_RIGHT, KA_RIGHT)
 SIDE_NAMES = {KA_LEFT: "カッ（左）", DON_LEFT: "ドン（左）",
               DON_RIGHT: "ドン（右）", KA_RIGHT: "カッ（右）"}
 DEFAULT_KEYS = "DFJK"
+
+# スクリーンショットに選べるキーと、仮想キーコード。F12 は、Steam のスクリーンショットの初期設定と重なるので入れない
+SCREENSHOT_KEYS = {f"F{number}": 0x6F + number for number in range(1, 12)}
+DEFAULT_SCREENSHOT_KEY = "F8"
+
+
+class SingleKey:
+    """1 つのキーの上げ下げから、押した瞬間だけを取り出す。"""
+
+    def __init__(self, vkey):
+        self.vkey = vkey
+        self.down = False
+
+    def feed(self, vkey, pressed):
+        """押した瞬間なら真。押しっぱなしの繰り返しと、ほかのキーは偽。"""
+        if vkey != self.vkey:
+            return False
+        first = pressed and not self.down
+        self.down = pressed
+        return first
 
 
 def parse_keys(text):

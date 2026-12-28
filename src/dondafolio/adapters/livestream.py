@@ -9,7 +9,7 @@
 import errno
 import queue
 import threading
-from collections.abc import Callable, Collection, Sequence
+from collections.abc import Callable, Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -19,6 +19,7 @@ from ..domain import keycount
 from ..domain.keys import KeyMap
 from ..domain.screen import ScreenState
 from . import protocol
+from .keyboard import Keyboard, OpenKeyboard, open_raw_keyboard
 from .store import Store
 from .streaming import LiveEvents, RequestHandler
 
@@ -57,29 +58,6 @@ def open_stream_server(
     if not websockets_available():
         raise OSError('websockets がありません。pip install -e ".[stream]" で入れてください')
     return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log)
-
-
-class Keyboard(Protocol):
-    """`infra/keyinput.py` の RawKeyboard のうち、ここで使うもの。"""
-
-    def start(self) -> object:
-        """始められなければ例外。"""
-        ...
-
-    def stop(self) -> None:
-        """start が失敗した後にも呼ぶ。"""
-        ...
-
-
-# 受け取るキーの番号と、キーの上げ下げを受け取る関数。関数は専用のスレッドから呼ばれる
-OpenKeyboard = Callable[[Collection[int], Callable[[int, bool], None]], Keyboard]
-
-
-def open_raw_keyboard(vkeys: Collection[int], on_key: Callable[[int, bool], None]) -> Keyboard:
-    """本物のキーボード。まだ始めない。"""
-    from ..infra.keyinput import RawKeyboard
-
-    return RawKeyboard(vkeys, on_key)
 
 
 class _Logs:

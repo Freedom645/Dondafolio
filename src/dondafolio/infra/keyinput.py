@@ -1,4 +1,4 @@
-"""キーボードの入力を受け取る（`/input/` の打鍵表示用）。Windows の Raw Input を使う。
+"""キーボードの入力を受け取る（`/input/` の打鍵表示と、スクリーンショットのキー用）。Windows の Raw Input を使う。
 
 **キーボードフックは使わない。** フックは
 全アプリのキー入力がこちらの処理を通ってから先へ進むので、ここが遅れると
@@ -10,7 +10,9 @@
 - 受け取ったら、呼ぶ側が渡した**仮想キーコードの集合に入っているかだけ**を見て、
   入っていなければ何もせずに捨てる。割り当て以外のキーは記録も通知もしない
 - ウィンドウとメッセージループは専用のスレッドに置く。コールバックはそのスレッドで
-  呼ばれるので、**軽い処理だけにすること**（配信への受け渡しだけ）
+  呼ばれるので、**軽い処理だけにすること**（配信への受け渡しと、押されたことを伝えるだけ）
+- Raw Input の登録は、1 つのプロセスで 1 つだけ。**RawKeyboard を 2 つ同時に動かさない。**
+  使う側が 2 つ以上あるときは、`adapters/keyboard.py` の SharedKeyboard で分ける
 """
 from __future__ import annotations
 
@@ -97,6 +99,8 @@ def _dlls():
 class RawKeyboard:
     """`on_key(vkey, pressed)` を、`vkeys` に入っているキーについてだけ呼ぶ。
 
+    `vkeys` は、動いている間も別の集合に入れ替えてよい。
+
         kb = RawKeyboard({0x44, 0x46, 0x4A, 0x4B}, on_key).start()
         ...
         kb.stop()
@@ -137,7 +141,6 @@ class RawKeyboard:
         hinst = k.GetModuleHandleW(None)
         buf = RAWINPUT()
         size_header = ctypes.sizeof(RAWINPUTHEADER)
-        vkeys = self.vkeys
         on_key = self.on_key
 
         def wndproc(hwnd, msg, wparam, lparam):
@@ -147,7 +150,7 @@ class RawKeyboard:
                                         ctypes.byref(size), size_header)
                 if got != 0xFFFFFFFF and buf.header.dwType == RIM_TYPEKEYBOARD:
                     vk = buf.keyboard.VKey
-                    if vk in vkeys:     # **割り当て以外はここで捨てる**
+                    if vk in self.vkeys:    # **割り当て以外はここで捨てる**
                         try:
                             on_key(vk, not (buf.keyboard.Flags & RI_KEY_BREAK))
                         except Exception:  # noqa: BLE001 - 表示のために入力を止めない

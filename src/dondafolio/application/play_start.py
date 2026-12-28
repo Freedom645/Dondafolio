@@ -69,6 +69,15 @@ class StartingSong:
         self._kept = None
         return self._playing
 
+    @property
+    def playing(self) -> IdentifiedSong | None:
+        """`プレイ中` の間、いま遊んでいる曲。プレイ開始画面で決まらなければ None。"""
+        return self._playing
+
+    def shown(self, image: np.ndarray) -> IdentifiedSong | None:
+        """observe に渡した後の image がプレイ開始画面なら、そこに出ている曲。まだ決まっていなければ None。"""
+        return self._next if self._is_intro(image) else None
+
     def keep_unread(self) -> None:
         """start の後に呼ぶ。プレイ開始画面で曲が決まっていなければ、その曲名を残す。"""
         if self._playing is None and self._playing_image is not None:
