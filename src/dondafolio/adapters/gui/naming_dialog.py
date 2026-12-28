@@ -1,4 +1,4 @@
-"""曲名を入力するか、変更するダイアログ。tkinter の部品を並べ、値を渡すだけ。"""
+"""曲名を入力するか、修正するダイアログ。tkinter の部品を並べ、値を渡すだけ。"""
 import base64
 import tkinter
 from collections.abc import Sequence

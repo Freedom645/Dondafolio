@@ -5,6 +5,7 @@ from dataclasses import replace
 from tkinter import filedialog, ttk
 
 from ..program import installed_version
+from .hint_entry import HintEntry
 from .preferences import Form
 from .presenter import Actions
 
@@ -86,19 +87,19 @@ class SettingsDialog(Dialog):
         self._place(
             page, 0, "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
             ttk.Button(page, text="参照…", command=self._choose_folder))
-        ttk.Checkbutton(page, text="リザルト画面の画像を保存する", variable=self._save_images).grid(
+        ttk.Checkbutton(page, text="リザルトを画像保存", variable=self._save_images).grid(
             row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
-        ttk.Checkbutton(page, text="選曲画面に出るゲームの自己ベストを取り込む", variable=self._import_bests).grid(
+        ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests).grid(
             row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         self.stream = ttk.Checkbutton(
-            page, text="OBS 用のページを配信する", variable=self._stream, command=self._show_stream)
+            page, text="OBS・スマホ用の表示ページを使う", variable=self._stream, command=self._show_stream)
         self.stream.grid(row=3, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(
-            page, text="ほかの PC からも開けるようにする（同じネットワークの誰でもプレイ履歴とログを見られます）",
+            page, text="同一ネットワークからのアクセスを許可（同じネットワークの誰でもプレイ履歴とログを見られます）",
             variable=self._stream_lan)
         self.lan.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
-            page, text="演奏中に叩いたキーも配信する（キーボードで遊ぶとき）", variable=self._stream_keys, command=self._show_stream)
+            page, text="入力表示を使用する", variable=self._stream_keys, command=self._show_stream)
         self.keys.grid(row=5, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         layout = ttk.Frame(page)
         layout.grid(row=6, column=1, columnspan=2, sticky="w", padx=(PAD * 12, PAD), pady=PAD)
@@ -106,25 +107,25 @@ class SettingsDialog(Dialog):
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
         self._show_stream()
-        ttk.Checkbutton(page, text="起動時に新しいバージョンを確認する", variable=self._check_updates).grid(
+        ttk.Checkbutton(page, text="起動時に更新をチェック", variable=self._check_updates).grid(
             row=7, column=1, sticky="w", padx=PAD, pady=PAD)
         self.check = ttk.Button(page, text="更新を確認", command=actions.check_updates)
         self.check.grid(row=7, column=2, sticky="ew", padx=PAD, pady=PAD)
         self._place(
-            page, 8, "難易度表（空欄: 使わない）", ttk.Entry(page, textvariable=self._chart_table),
+            page, 8, "難易度表", HintEntry(page, self._chart_table, "使わない"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
 
         developer = ttk.LabelFrame(page, text="開発者向け（通常は変更不要）", padding=PAD)
         developer.grid(row=9, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
         developer.columnconfigure(1, weight=1)
         self.titles = ttk.Combobox(developer, textvariable=self._title)
-        self.refresh = ttk.Button(developer, text="更新", command=actions.refresh_titles)
-        self._place(developer, 0, "ウィンドウタイトル", self.titles, self.refresh)
+        self.refresh = ttk.Button(developer, text="一覧を取得", command=actions.refresh_titles)
+        self._place(developer, 0, "監視対象のウィンドウ名", self.titles, self.refresh)
         self._place(
-            developer, 1, "楽曲リスト（空欄: 標準）", ttk.Entry(developer, textvariable=self._songs),
+            developer, 1, "楽曲リスト", HintEntry(developer, self._songs, "標準の楽曲リスト"),
             ttk.Button(developer, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv")))
         self._place(
-            developer, 2, "認識用データ（空欄: 標準）", ttk.Entry(developer, textvariable=self._templates),
+            developer, 2, "認識用データ", HintEntry(developer, self._templates, "標準の認識用データ"),
             ttk.Button(
                 developer, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 
@@ -151,7 +152,7 @@ class SettingsDialog(Dialog):
             stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get())
 
     def _show_stream(self) -> None:
-        """配信しないときは、公開するかとキー入力を選べなくし、選んであれば外す。"""
+        """表示ページを使わないときは、アクセスの許可と入力表示を選べなくし、選んであれば外す。"""
         streaming = self._stream.get()
         if not streaming:
             self._stream_lan.set(False)

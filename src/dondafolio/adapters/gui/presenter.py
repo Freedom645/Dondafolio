@@ -53,6 +53,7 @@ from .records import PLAY_COLUMNS, ChartView, Records, read_chart_view, read_rec
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
+INTRO_TAB = "曲名の手動登録"  # タブの名前。行があれば、後ろに件数を付ける
 CLOSING = "終了処理中…（完了後に閉じます）"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
 NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
@@ -87,11 +88,11 @@ class Controls:
     stop: bool
     settings: bool
     name: bool = False  # 「プレイ履歴」の「曲名を入力」
-    rename: bool = False  # そのボタンを「曲名を変更」にするか
+    rename: bool = False  # そのボタンを「曲名を修正」にするか
     tweet: bool = False  # 「成果をツイート」
     share: bool | None = None  # 「データを送る」。None なら出さない
-    name_intro: bool = False  # 「開始画面」の「曲名を入力」
-    stream: bool | None = None  # 「配信ページを開く」。None なら出さない
+    name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
+    stream: bool | None = None  # 「OBS・スマホ用ページを開く」。None なら出さない
 
 
 @dataclass(frozen=True)
@@ -154,11 +155,11 @@ class Actions(Protocol):
         ...
 
     def select_intro(self, index: int | None) -> None:
-        """「開始画面」の上から index 番目（0 から）を選んだ。選んでいなければ None。"""
+        """「曲名の手動登録」の上から index 番目（0 から）を選んだ。選んでいなければ None。"""
         ...
 
     def open_intro_naming(self) -> None:
-        """「開始画面」の「曲名を入力」を押した。"""
+        """「曲名の手動登録」の「曲名を入力」を押した。"""
         ...
 
     def search_titles(self, text: str) -> None: ...
@@ -172,7 +173,7 @@ class Actions(Protocol):
     def open_manual(self) -> None: ...
 
     def open_stream(self) -> None:
-        """「配信ページを開く」を押した。"""
+        """「OBS・スマホ用ページを開く」を押した。"""
         ...
 
     def answer_about_updates(self, automatic: bool) -> None:
@@ -241,8 +242,11 @@ class Window(Protocol):
         """古いほうから removed 行を消し、added を最後に足す。"""
         ...
 
-    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
-        """自己ベスト、プレイ履歴、開始画面の行をすべて入れ替え、それぞれの表に添える文を出す。"""
+    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str, intro_tab: str) -> None:
+        """自己ベスト、プレイ履歴、曲名の手動登録の行をすべて入れ替え、それぞれの表に添える文を出す。
+
+        intro_tab は、曲名の手動登録のタブの名前。
+        """
         ...
 
     def show_chart_table(self, view: ChartView) -> None:
@@ -297,8 +301,8 @@ class Presenter:
         self._naming = False  # 曲名を記録していて、結果を待っている
         self._records = Records()  # 表に出しているもの
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
-        self._selected_intro: int | None = None  # 開始画面で選んでいる位置
-        # 曲名を入力しているプレイか開始画面と、その保存先
+        self._selected_intro: int | None = None  # 曲名の手動登録で選んでいる位置
+        # 曲名を入力しているプレイか演奏の前の画面と、その保存先
         self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
         self._titles: list[str] = []  # 入力できる曲名
         self._sharing: tuple[Path, list[TaughtTitle]] | None = None  # 見せている、送るデータとその保存先
@@ -392,7 +396,7 @@ class Presenter:
             self._window.show_settings_message(f"ウィンドウの一覧を取得できません: {error}")
             return
         self._window.show_titles(titles)
-        self._window.show_settings_message(f"ウィンドウの一覧を更新: {len(titles)} 件")
+        self._window.show_settings_message(f"ウィンドウの一覧を取得: {len(titles)} 件")
 
     def open_language_settings(self) -> None:
         try:
@@ -410,7 +414,7 @@ class Presenter:
         try:
             self._desktop.open_stream()
         except OSError as error:
-            self._log(f"配信ページを開けません: {error.strerror or error}")
+            self._log(f"OBS・スマホ用ページを開けません: {error.strerror or error}")
 
     def open_tweet(self) -> None:
         try:
@@ -506,7 +510,7 @@ class Presenter:
             return
         intro = self._records.unread[self._selected_intro]
         seen_at, title = self._records.intros[self._selected_intro]
-        summary = f"{seen_at}  プレイ開始画面" + (f"  リザルトの曲名 {title}" if title else "")
+        summary = f"{seen_at}  演奏の前の画面" + (f"  リザルトの曲名 {title}" if title else "")
         self._show_naming(intro, summary, intro_picture(intro), NAMING_INTRO)
 
     def _show_naming(self, target: PlayToName | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
@@ -518,7 +522,7 @@ class Presenter:
         self._target = Path(self._form.folder), target
         self._titles = sorted({music.title for music in songs})
         self._window.show_naming(NamingView(
-            summary, picture, explanation, self._titles, "曲名を変更" if _has_title(target) else "曲名を入力"))
+            summary, picture, explanation, self._titles, "曲名を修正" if _has_title(target) else "曲名を入力"))
 
     def search_titles(self, text: str) -> None:
         found = search_titles(text, self._titles)
@@ -615,15 +619,17 @@ class Presenter:
         self._show_records(
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
-            f"{plays} 件（{limit}）。停止中は曲名を入力・変更できます" if plays else f"プレイ履歴なし。{limit}",
-            f"{len(records.intros)} 件。演奏の前に曲名が決まらなかった画面です。停止中に選んで曲名を入力できます"
-            if records.intros else "演奏の前に曲名が決まらなかった画面なし",
+            f"{plays} 件（{limit}）。停止中は曲名を入力・修正できます" if plays else f"プレイ履歴なし。{limit}",
+            f"{len(records.intros)} 件。演奏の前の画面で曲名が決まらなかった曲。停止中に手動で曲名を付けられます"
+            if records.intros else "演奏の前の画面で曲名が決まらなかった曲なし。あれば、ここで手動で曲名を付けられます",
         )
 
     def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
         self._records = records
         self._selected = self._selected_intro = None  # 行が入れ替わり、選択は消える
-        self._window.show_records(records, best_note, play_note, intro_note)
+        count = len(records.intros)
+        self._window.show_records(
+            records, best_note, play_note, intro_note, f"{INTRO_TAB} ({count})" if count else INTRO_TAB)
         self._refresh()
 
     def _poll(self) -> None:
@@ -639,7 +645,7 @@ class Presenter:
         events = self._monitor.take_events()
         for event in events:
             self._handle(event)
-        # 何件届いても、読むのは 1 回。途中でやめたプレイの開始画面は、結果が届かないので、止めたときに出す
+        # 何件届いても、読むのは 1 回。途中でやめたプレイの、演奏の前の画面は、結果が届かないので、止めたときに出す
         stopped = StatusChanged(MonitorStatus.STOPPED) in events and not self._closing
         if stopped or any(isinstance(event, ResultRecorded | BestImported) for event in events):
             self.reload_records()
@@ -759,7 +765,7 @@ def _has_title(target: PlayToName | UnreadIntro) -> bool:
 
 def _named_line(named: Named | IntroNamed) -> str:
     if isinstance(named, IntroNamed):
-        return f"プレイ開始画面の曲名を学習: {named.title}。次から演奏の前に自動で決まります"
+        return f"演奏の前の画面の曲名を学習: {named.title}。次から演奏の前に自動で決まります"
     parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
     if named.learned:
         parts.append("次から自動で決まります")

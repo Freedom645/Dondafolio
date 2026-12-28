@@ -187,7 +187,7 @@ def test_a_failure_to_keep_does_not_stop_watching(folder, screens, monkeypatch, 
 def test_teaching_from_the_window(folder, mask):
     monitor = FakeMonitor()
     window = show(folder, monitor)
-    assert window.notes[2].endswith("画面なし")
+    assert "演奏の前の画面で曲名が決まらなかった曲なし" in window.notes[2] and window.intro_tab == "曲名の手動登録"
     window.actions.open_intro_naming()
     assert window.naming is None  # 選んでいない
     monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
@@ -196,16 +196,18 @@ def test_teaching_from_the_window(folder, mask):
     monitor.events = [StatusChanged(MonitorStatus.STOPPED)]
     window.tick()  # 止めると、結果の届かなかった開始画面も出る
     assert window.records.intros == [("2026-01-02 03:04:05", FLUTE)] and window.notes[2].startswith("1 件")
+    assert "演奏の前の画面で曲名が決まらなかった曲" in window.notes[2] and "手動で曲名を付け" in window.notes[2]
+    assert window.intro_tab == "曲名の手動登録 (1)"
     assert not window.controls.name_intro
     window.actions.select_intro(0)
     assert window.controls.name_intro and not window.controls.name
     window.actions.open_intro_naming()
-    assert window.naming.summary == f"2026-01-02 03:04:05  プレイ開始画面  リザルトの曲名 {FLUTE}"
+    assert window.naming.summary == f"2026-01-02 03:04:05  演奏の前の画面  リザルトの曲名 {FLUTE}"
     assert window.naming.picture and window.naming.explanation == NAMING_INTRO
     window.actions.name_play(FLUTE)
     window.wait_until(lambda: window.naming is None)
     assert window.records.intros == [] and not window.controls.name_intro
-    assert f"プレイ開始画面の曲名を学習: {FLUTE}" in window.log[-1]
+    assert f"演奏の前の画面の曲名を学習: {FLUTE}" in window.log[-1] and window.intro_tab == "曲名の手動登録"
 
 
 def test_a_database_without_the_table_is_still_shown(folder):
@@ -226,6 +228,8 @@ def test_the_real_tab(folder, mask):
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form(str(folder.path), songs=str(folder.songs), updates_asked=True))
         assert window._name_intro.instate(["disabled"])
+        names = [window._intros._tabs.tab(tab, "text") for tab in window._intros._tabs.tabs()]
+        assert names == ["ログ", "自己ベスト", "プレイ履歴", "曲名の手動登録 (1)", "難易度表"]
         window._intros.table.select(0)
         window._root.update()
         window._name_intro.invoke()
@@ -240,6 +244,7 @@ def test_the_real_tab(folder, mask):
             window._root.update()
             time.sleep(0.01)
         assert not window._intros.table.rows
+        assert window._intros._tabs.tab(3, "text") == "曲名の手動登録"
     finally:
         window.close()
         del window
