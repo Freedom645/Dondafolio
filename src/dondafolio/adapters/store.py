@@ -226,6 +226,12 @@ class Store:
         """列の名前。表が無ければ空。"""
         return {row["name"] for row in self.db.execute(f"PRAGMA table_info({table})")}
 
+    def is_current(self):
+        """表と列が今の形か。existing で開くと、作っている途中や、前の版の形のことがある。"""
+        with self.lock:
+            return "score_type" in self._columns("best") and all(
+                columns.keys() <= self._columns(table) for table, columns in ADDED_COLUMNS.items())
+
     def _rebuild_best(self):
         """best 表を今の形で作り、すでにある履歴から自己ベストを求める。トランザクションの中で呼ぶ。"""
         if self._columns("best"):

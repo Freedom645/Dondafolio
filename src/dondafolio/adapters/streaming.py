@@ -136,6 +136,24 @@ class LiveEvents:
         self._send(protocol.day_rolled(previous, today))
         return True
 
+    def key_hit(self, side: str) -> None:
+        """演奏中に叩いた 1 打。覚えないので、後からつないだページには出ない。"""
+        self._send(protocol.input_hit(side))
+
+    def watch_ended(self) -> None:
+        """監視が終わった。`待機` にし、選んでいた曲と演奏中の曲を消す。最後の結果は覚えたままにする。"""
+        cleared = None
+        with self._lock:
+            playing = self._play_message is not None and self._play_message["type"] == protocol.T_PLAY_STARTED
+            if playing or self._select_message is not None:
+                # 切れている間に監視が終わったページも、つなぎ直したときに消せるよう、覚えておく
+                cleared = self._select_message = protocol.select_changed(None)
+            if playing:
+                self._play_message = None
+        self.state_changed(ScreenState.IDLE)  # 演奏中のページは曲の選択を受け付けないので、先に送る
+        if cleared is not None:
+            self._send(cleared)
+
     def snapshot(self) -> list[dict]:
         """今の状態、最後に始まったプレイか残った結果、その後に選んだ曲、打鍵数、ログ。無いものは入れない。"""
         with self._lock:

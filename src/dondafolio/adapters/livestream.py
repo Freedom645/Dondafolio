@@ -1,9 +1,14 @@
-"""監視で起きたことを、配信ページのサーバにつなぐ。使い方は docs/stream.md。
+"""配信ページのサーバと、監視で起きたことをそこへ渡す部品。使い方は docs/stream.md。
 
-配信に失敗しても例外を出さず、理由をログに 1 回だけ渡す。監視と記録を止めないため。
+- `StreamPages`: ページを出す側。監視していなくても、記録の問い合わせに答える
+- `WatchFeed`: 監視をつなぐ側。監視の間だけ、場面・曲・結果・ログ・打鍵を渡す
+- `LiveStream`: 2 つを一緒に始めて止める。`watch --stream` が使う
+
+どれも、失敗しても例外を出さず、理由をログに 1 回だけ渡す。監視と記録を止めないため。
 """
 import errno
 import queue
+import threading
 from collections.abc import Callable, Collection, Sequence
 from datetime import datetime
 from pathlib import Path
@@ -12,7 +17,6 @@ from typing import Protocol
 from ..application.selecting import Selection
 from ..domain import keycount
 from ..domain.keys import KeyMap
-from ..domain.records import COURSES
 from ..domain.screen import ScreenState
 from . import protocol
 from .store import Store
@@ -78,60 +82,207 @@ def open_raw_keyboard(vkeys: Collection[int], on_key: Callable[[int, bool], None
     return RawKeyboard(vkeys, on_key)
 
 
-class LiveStream:
-    """配信 1 回分。どのメソッドも監視のスレッドから呼ぶ。使い終わったら close を呼ぶ。
+class _Logs:
+    """どのスレッドから入れてもよく、write を呼んだスレッドで log に渡す行。同じ行は 1 回だけ渡す。"""
 
-    サーバのスレッドから出たログはためておき、tick と close で log に渡す。
+    def __init__(self, log: Callable[[str], object]) -> None:
+        self._log = log
+        self._waiting: queue.SimpleQueue[str] = queue.SimpleQueue()  # まだ log に渡していない行
+        self._logged: set[str] = set()  # log に渡した行
+
+    def put(self, text: str) -> None:
+        self._waiting.put(text)
+
+    def clean_up(self, step: Callable[[], object]) -> None:
+        """失敗しても例外にせず、理由を入れる。"""
+        try:
+            step()
+        except Exception as error:
+            self.put(f"終了処理の一部に失敗: {type(error).__name__}: {error}")
+
+    def write(self) -> None:
+        while True:
+            try:
+                text = self._waiting.get_nowait()
+            except queue.Empty:
+                return
+            if text not in self._logged:
+                self._logged.add(text)
+                self._log(text)
+
+    def forget(self) -> None:
+        """渡した行を忘れ、同じ行をまた渡せるようにする。"""
+        self._logged.clear()
+
+
+class _Records:
+    """読むだけの SQLite。ファイルがまだ無ければ空の記録を返し、できてから開く。ファイルは作らない。
+
+    どのスレッドから呼んでもよい。
+    """
+
+    def __init__(self, database: Path, log: Callable[[str], object]) -> None:
+        self._database = database
+        self._log = log
+        self._lock = threading.Lock()
+        self._empty = Store(":memory:")
+        self._store: Store | None = None
+        self._closed = False
+
+    def store(self) -> Store:
+        """今読める記録。受け取った側は閉じない。SQLite として読めなければ sqlite3.Error。"""
+        with self._lock:
+            if self._store is None and not self._closed:
+                self._store = self._open()
+            return self._store or self._empty
+
+    def _open(self) -> Store | None:
+        """表が今の形にそろうまでは None。作ったり直したりするのは、記録する側の仕事。"""
+        try:
+            store = Store(self._database, existing=True)
+            if store.is_current():
+                return store
+            store.close()
+        except FileNotFoundError:
+            return None
+        except OSError:  # 表がまだ無い
+            pass
+        self._log("記録のファイルの準備ができていないため、OBS・スマホ用ページに記録が出ません。監視を開始すると出ます")
+        return None
+
+    def close(self) -> None:
+        with self._lock:
+            self._closed = True
+            store, self._store = self._store, None
+        try:
+            if store:
+                store.close()
+        finally:
+            self._empty.close()
+
+
+class StreamPages:
+    """ページを出す側。監視していなくても、問い合わせに答え、プレイ日の変わり目を知らせる。
+
+    start・tick・close は、持ち主の 1 つのスレッドから呼ぶ。ほかは、どのスレッドから呼んでもよい。
+    ほかのスレッドで出たログはためておき、start・tick・close で log に渡す。
     """
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
-                 open_server: OpenServer = open_stream_server, *, lan: bool = False, keys: str | None = None,
-                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
-        """database は、すでにある SQLite。clock はローカル時刻で、サーバのスレッドからも呼ばれる。
-
-        keys は、演奏中に叩いたことを送る 4 つのキー。None なら、キー入力を受け取らない。
-        """
+                 open_server: OpenServer = open_stream_server, *, lan: bool = False) -> None:
+        """database は、まだ無くてもよい。clock はローカル時刻で、サーバのスレッドからも呼ばれる。"""
         self._database = database
         self._port = port
         self._lan = lan
         self._clock = clock
-        self._log = log
+        self._logs = _Logs(log)
         self._open_server = open_server
+        self._server: Server | None = None
+        self._records: _Records | None = None
+        self._events: LiveEvents | None = None  # 配信できている間だけある
+
+    @property
+    def running(self) -> bool:
+        """配信できているか。"""
+        return self._events is not None
+
+    def start(self) -> None:
+        """始まっていれば何もしない。始められなければ、理由をログに渡す。close の後に、また始められる。"""
+        if self._server is not None:
+            return
+        self._logs.forget()  # 始め直したときは、待ち受けている場所や、また始められない理由も知らせる
+        try:
+            records = self._records = _Records(self._database, self._logs.put)  # 記録用とは別の接続
+            events = LiveEvents(self._broadcast, self._clock)
+
+            def handle(message: object) -> list[dict]:
+                return RequestHandler(records.store(), self._clock)(message)
+
+            self._server = self._open_server(
+                self._port,
+                self._lan,
+                lambda text: protocol.answer(text, handle, self._logs.put),
+                events.snapshot,
+                self._logs.put,
+            )
+            self._server.start()
+            self._events = events
+            self.count_notes(None)
+        except Exception as error:  # 何が起きても、記録と監視は続ける
+            in_use = isinstance(error, OSError) and error.errno == errno.EADDRINUSE
+            reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
+            self._logs.put(f"OBS・スマホ用ページを使えません（監視は続けます）: {reason}")
+            self.close()
+        self._logs.write()
+
+    def tick(self) -> None:
+        """監視していない間も、ときどき呼ぶ。プレイ日の変わり目を知らせ、たまったログを書く。"""
+        self.tell(lambda events: self.count_notes(None) if events.check_day() else None)
+        self._logs.write()
+
+    def close(self) -> None:
+        """サーバを止めてから SQLite を閉じ、残りのログを書く。何度呼んでもよい。"""
+        self._events = None
+        server, self._server = self._server, None
+        records, self._records = self._records, None
+        try:
+            if server:
+                self._logs.clean_up(server.stop)
+        finally:
+            if records:
+                self._logs.clean_up(records.close)
+            self._logs.write()
+
+    def store(self) -> Store:
+        """読むだけの記録。tell に渡す step の中で使う。"""
+        records = self._records
+        if records is None:
+            raise RuntimeError("配信していません")
+        return records.store()
+
+    def count_notes(self, play: dict | None) -> None:
+        """打鍵数は結果が出たときに増える。演奏中の判定は読んでいない。"""
+        self.tell(lambda events: events.judge_counted(
+            keycount.from_judge(play), self.store().daily_judge(keycount.business_date(self._clock()))))
+
+    def tell(self, step: Callable[[LiveEvents], object]) -> None:
+        """配信できている間だけ step を行う。失敗しても例外にしない。"""
+        events = self._events
+        if events is None:
+            return
+        try:
+            step(events)
+        except Exception as error:  # 何が起きても、記録と監視は続ける
+            if self._events is events:  # 別のスレッドで止められたための失敗は、知らせない
+                self._logs.put(f"OBS・スマホ用ページへの送信に失敗: {type(error).__name__}: {error}")
+
+    def _broadcast(self, message: dict) -> None:
+        server = self._server
+        if server:
+            server.broadcast(message)
+
+
+class WatchFeed:
+    """監視をつなぐ側。監視 1 回ごとに start と close を呼ぶ。close の後に、またつなげる。
+
+    どのメソッドも監視のスレッドから呼ぶ。pages が配信していなければ何も送らない。
+    """
+
+    def __init__(self, pages: StreamPages, log: Callable[[str], object], *, keys: str | None = None,
+                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
+        """keys は、演奏中に叩いたことを送る 4 つのキー。None なら、キー入力を受け取らない。"""
+        self._pages = pages
+        self._logs = _Logs(log)
         self._keys = keys
         self._open_keyboard = open_keyboard
         self._keyboard: Keyboard | None = None
         self._playing = False
-        self._waiting: queue.SimpleQueue[str] = queue.SimpleQueue()  # まだ log に渡していない行
-        self._logged: set[str] = set()  # log に渡した行。同じ失敗を繰り返し出さない
-        self._server: Server | None = None
-        self._store: Store | None = None
-        self._events: LiveEvents | None = None  # 配信できている間だけある
         self._selected: Selection | None = None  # 選曲画面で最後に選んでいたもの
 
     def start(self) -> None:
-        try:
-            self._store = Store(self._database, existing=True)  # 記録用とは別の接続。読むだけ
-            events = LiveEvents(self._broadcast, self._clock)
-            handler = RequestHandler(self._store, self._clock)
-            self._server = self._open_server(
-                self._port,
-                self._lan,
-                lambda text: protocol.answer(text, handler, self._waiting.put),
-                events.snapshot,
-                self._waiting.put,
-            )
-            self._server.start()
-            self._events = events
-            self._count_notes(None)
-        except Exception as error:  # 何が起きても、記録と監視は続ける
-            in_use = isinstance(error, OSError) and error.errno == errno.EADDRINUSE
-            reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
-            self._waiting.put(f"OBS・スマホ用ページを使えません（監視は続けます）: {reason}")
-            self.close()
-        else:
-            if self._keys is not None:
-                self._start_keyboard(self._keys)
-        self._write_logs()
+        if self._keys is not None and self._pages.running:
+            self._start_keyboard(self._keys)
+        self._logs.write()
 
     def _start_keyboard(self, keys: str) -> None:
         """使えなくても、ほかのページの配信は続ける。"""
@@ -142,72 +293,53 @@ class LiveStream:
                 side = key_map.feed(vkey, pressed)
                 # ほかのアプリで打った字のことを送らないよう、演奏中だけにする
                 if side is not None and self._playing:
-                    self._broadcast(protocol.input_hit(side))
+                    self._pages.tell(lambda events: events.key_hit(side))
 
             self._keyboard = self._open_keyboard(key_map.map.keys(), on_key)
             self._keyboard.start()
         except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._waiting.put(f"入力表示を使えません（監視は続けます）: {error or type(error).__name__}")
+            self._logs.put(f"入力表示を使えません（監視は続けます）: {error or type(error).__name__}")
             self._stop_keyboard()
 
     def _stop_keyboard(self) -> None:
+        self._playing = False
         keyboard, self._keyboard = self._keyboard, None
         if keyboard:
-            keyboard.stop()
+            self._logs.clean_up(keyboard.stop)
 
     def state_changed(self, state: ScreenState) -> None:
         self._playing = state is ScreenState.PLAYING
-        self._tell(lambda events: events.state_changed(state))
+        self._pages.tell(lambda events: events.state_changed(state))
 
     def play_started(self, payload: dict) -> None:
         """プレイ開始画面に難易度は出ないので、選曲画面と曲名が同じなら、そこで選んでいた難易度を補う。"""
-        self._tell(lambda events: events.play_started(self._with_selected(payload)))
+        self._pages.tell(lambda events: events.play_started(self._with_selected(payload)))
 
     def select_changed(self, selection: Selection) -> None:
         self._selected = selection
-        self._tell(lambda events: events.select_changed(self._select_message(selection)))
+        self._pages.tell(lambda events: events.select_changed(self._select_message(selection)))
 
     def result_recorded(self, payload: dict) -> None:
         """結果を SQLite に残した後に呼ぶ。曲の番号と、更新した後の自己ベストを足して送る。"""
-        self._tell(lambda events: events.result_recorded(self._with_best(payload)))
-        self._count_notes(payload.get("play"))
+        self._pages.tell(lambda events: events.result_recorded(self._with_best(payload)))
+        self._pages.count_notes(payload.get("play"))
 
     def log_appended(self, lines: Sequence[tuple[datetime, str]]) -> None:
         """ツールのログ。個人のフォルダ名などは、渡す前に消しておく。"""
-        self._tell(lambda events: events.log_appended(lines))
+        self._pages.tell(lambda events: events.log_appended(lines))
 
     def tick(self) -> None:
-        """画面を 1 回見るごとに呼ぶ。プレイ日の変わり目を知らせ、たまったログを書く。"""
-        self._tell(lambda events: self._count_notes(None) if events.check_day() else None)
-        self._write_logs()
+        """画面を 1 回見るごとに呼ぶ。たまったログを書く。"""
+        self._logs.write()
 
     def close(self) -> None:
-        """キー入力とサーバを止めてから SQLite を閉じ、残りのログを書く。何度呼んでもよい。"""
-        self._events = None
+        """キー入力を止め、ページを `待機` に戻す。ページは出したままにする。何度呼んでもよい。"""
         try:
             self._stop_keyboard()
         finally:
-            self._close_server()
-
-    def _close_server(self) -> None:
-        server, self._server = self._server, None
-        store, self._store = self._store, None
-        try:
-            if server:
-                server.stop()
-        finally:
-            try:
-                if store:
-                    store.close()
-            finally:
-                self._write_logs()
-
-    def _count_notes(self, play: dict | None) -> None:
-        """打鍵数は結果が出たときに増える。演奏中の判定は読んでいない。"""
-        store = self._store
-        if store is not None:
-            self._tell(lambda events: events.judge_counted(
-                keycount.from_judge(play), store.daily_judge(keycount.business_date(self._clock()))))
+            self._selected = None
+            self._pages.tell(lambda events: events.watch_ended())
+            self._logs.write()
 
     def _select_message(self, selection: Selection) -> dict:
         song, course = selection.song, selection.course
@@ -219,12 +351,9 @@ class LiveStream:
             "course": course,
             "star": None if course is None else selection.stars[course],
         }
-        bests, score_type = self._bests(known.uid if known else None)
+        bests, score_type = self._pages.store().song_bests(known.uid) if known else ({}, None)
         return protocol.select_changed(
             music, bests.get(course), courses=protocol.course_objects(selection.stars, bests), score_type=score_type)
-
-    def _bests(self, uid: int | None) -> tuple[dict, str | None]:
-        return self._store.song_bests(uid) if self._store and uid is not None else ({}, None)
 
     def _with_selected(self, payload: dict) -> dict:
         selected = self._selected
@@ -239,41 +368,45 @@ class LiveStream:
             **music, "uid": known.uid if known else None, "star": music.get("star") or selected.stars[course]}}
 
     def _with_best(self, payload: dict) -> dict:
-        recent = self._store.recent(1) if self._store else []
+        store = self._pages.store()
+        recent = store.recent(1)
         if not recent or recent[0]["stamp"] != payload.get("stamp") or not recent[0]["music"]:
             return payload
         music = recent[0]["music"]
         uid, course = music.get("uid"), payload.get("course")
         if uid is None or course is None:
             return payload
-        bests, score_type = self._bests(uid)
-        stars = self._store.stars(uid) if self._store else (None,) * len(COURSES)
+        bests, score_type = store.song_bests(uid)
         return {
             **payload,
             "music": {**(payload.get("music") or {}), "uid": uid, "star": music.get("star")},
             "best_after": protocol.record_object(bests.get(course)),
-            "courses": protocol.course_objects(stars, bests),
+            "courses": protocol.course_objects(store.stars(uid), bests),
             "best_score_type": score_type,
         }
 
-    def _broadcast(self, message: dict) -> None:
-        if self._server:
-            self._server.broadcast(message)
 
-    def _tell(self, step: Callable[[LiveEvents], object]) -> None:
-        if self._events is None:
-            return
+class LiveStream(WatchFeed):
+    """監視と一緒に始めて止める配信。どのメソッドも監視のスレッドから呼ぶ。使い終わったら close を呼ぶ。"""
+
+    def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
+                 open_server: OpenServer = open_stream_server, *, lan: bool = False, keys: str | None = None,
+                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
+        super().__init__(StreamPages(database, port, clock, log, open_server, lan=lan), log,
+                         keys=keys, open_keyboard=open_keyboard)
+
+    def start(self) -> None:
+        self._pages.start()
+        super().start()
+
+    def tick(self) -> None:
+        self._pages.tick()
+        super().tick()
+
+    def close(self) -> None:
+        """キー入力、サーバの順に止める。サーバも止まるので、選んでいる曲を消す知らせは送らない。"""
         try:
-            step(self._events)
-        except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._waiting.put(f"OBS・スマホ用ページへの送信に失敗: {type(error).__name__}: {error}")
-
-    def _write_logs(self) -> None:
-        while True:
-            try:
-                text = self._waiting.get_nowait()
-            except queue.Empty:
-                return
-            if text not in self._logged:
-                self._logged.add(text)
-                self._log(text)
+            self._stop_keyboard()
+        finally:
+            self._pages.close()
+            self._logs.write()

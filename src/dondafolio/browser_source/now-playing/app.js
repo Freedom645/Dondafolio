@@ -43,8 +43,9 @@
       } else if (msg.type === "select.changed") {
         // プレイ中以外はカーソルに追従する。
         // **「選曲画面のときだけ」にしない。** 状態が読めていないあいだ
-        // 何も出せず、接続直後が空のままになる
-        if (root.dataset.dfState !== "プレイ中" && p.music) render(p.music, false);
+        // 何も出せず、接続直後が空のままになる。
+        // music が null なのは、監視が終わって何も選んでいないとき。表示を消す
+        if (root.dataset.dfState !== "プレイ中") render(p.music, false);
       } else if (msg.type === "play.started") {
         // **持ち越せなかった（music が null）ときは今の表示を消さない。**
         // 接続直後に必ず 1 通来るので、消すと select.changed で出した
