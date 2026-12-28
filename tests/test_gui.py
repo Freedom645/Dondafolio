@@ -15,7 +15,7 @@ import pytest
 from dondafolio.adapters.cli import main
 from dondafolio.adapters.gui import presenter as gui
 from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
-from dondafolio.adapters.gui.presenter import CLOSING, OCR_MISSING, Controls, Presenter
+from dondafolio.adapters.gui.presenter import CLOSING, OCR_MISSING, Controls, Presenter, SettingsTab
 from dondafolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
 from dondafolio.adapters.monitor import (
     THREAD_NAME,
@@ -68,10 +68,10 @@ class FakeWindow:
         self.actions = actions
 
     def show_settings(self, form):
-        self.dialog, self.message = form, ""
+        self.dialog, self.message, self.tab = form, "", None
 
-    def show_settings_message(self, text):
-        self.message = text
+    def show_settings_message(self, text, tab=None):
+        self.message, self.tab = text, tab
 
     def close_settings(self):
         self.dialog = None
@@ -313,6 +313,7 @@ def test_the_folder_is_required():
     window.actions.open_settings()
     window.actions.apply_settings(Form(" "))
     assert window.dialog == form and window.message == "保存先フォルダを指定してください"
+    assert window.tab == SettingsTab.RECORDING
     window.actions.start()
     assert saved == [] and monitor.started == [form.settings()]
 
@@ -358,8 +359,10 @@ def test_values_become_settings(form, settings):
 
 def test_unusable_keys_are_explained_and_not_saved(tmp_path):
     window = opened(FakeMonitor(), Form(str(tmp_path)))
+    window.actions.open_settings()
     window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=True, key_layout="DDJK"))
     assert "同じキー" in window.message
+    assert window.dialog and window.tab == SettingsTab.STREAM
     assert window.controls.stream is None
     window.actions.apply_settings(Form(str(tmp_path), stream=True, stream_keys=False, key_layout="DDJK"))
     assert window.controls.stream is False
@@ -556,6 +559,7 @@ def test_titles_are_listed_but_never_chosen():
     window.actions.refresh_titles()
     assert window.titles == ["架空のウィンドウ", "別のウィンドウ"]
     assert window.dialog.title == GAME_TITLE and window.message == "ウィンドウの一覧を取得: 2 件"
+    assert window.tab is None  # 知らせるだけなら、見ているタブを変えない
 
 
 def test_unavailable_titles_are_explained():
@@ -675,9 +679,10 @@ def test_real_window(tmp_path, preferences):
     songs.write_text("title\tsubtitle\n架空の曲\t\n", encoding="utf-8")
     charts.write_text("rank\ttitle\tcourse\n上位\t架空の曲\t3\n", encoding="utf-8")
     preferences.save(form := Form(
-        str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(songs), chart_table=str(charts)))
+        str(tmp_path / "out"), TITLE, False, str(tmp_path / "a.npz"), str(songs), chart_table=str(charts),
+        updates_asked=True))  # 途中で、更新についての問いを出さない
     filled = Records([("架空の {曲}", *[""] * (len(BEST_COLUMNS) - 1))], [("－",) * len(PLAY_COLUMNS)] * 2)
-    seen, counts, notes, streams = [], [], [], []
+    seen, counts, notes, streams, tabs, looks = [], [], [], [], [], []
 
     def open_window():
         window = TkWindow()
@@ -718,12 +723,25 @@ def test_real_window(tmp_path, preferences):
                 window._settings.invoke()  # 2 つは開かない
                 seen.append(window._dialog is dialog)
                 seen.append(dialog.form())
+                tabs.append([dialog.tabs.tab(page, "text") for page in dialog.tabs.tabs()])
+                tabs.append(dialog.tabs.tab("current", "text"))
+                for page in dialog.pages.values():
+                    dialog.tabs.select(page)
+                    deadline = time.monotonic() + LIMIT
+                    window._root.update()
+                    while not (page.winfo_ismapped() and dialog.save.winfo_ismapped()) and time.monotonic() < deadline:
+                        time.sleep(0.002)  # 混んでいると、出るまでに間がある
+                        window._root.update()
+                    looks.append((
+                        page.winfo_ismapped(), dialog.save.winfo_ismapped(),
+                        dialog.window.winfo_width(), dialog.window.winfo_height()))
                 dialog.check.invoke()
                 dialog.refresh.invoke()
                 seen.append(window._root.tk.splitlist(dialog.titles.cget("values")))
                 dialog._folder.set("")
                 dialog.save.invoke()
                 seen.append(dialog.is_open() and dialog.message.cget("text"))
+                tabs.append(dialog.tabs.tab("current", "text"))
                 dialog.cancel.invoke()
                 seen.append(dialog.is_open())
                 window._settings.invoke()  # 取り消した値は残らない
@@ -738,6 +756,13 @@ def test_real_window(tmp_path, preferences):
                 dialog.stream.invoke()
                 streams.append((dialog.lan.instate(["!disabled"]), dialog.form().stream_lan))
                 dialog.lan.invoke()
+                dialog.keys.invoke()
+                dialog._key_layout.set("DDJK")
+                dialog.show_tab(SettingsTab.UPDATES)
+                dialog.save.invoke()
+                tabs.extend([dialog.is_open(), dialog.tabs.tab("current", "text")])
+                dialog._key_layout.set("XCNM")
+                dialog.show_tab(SettingsTab.UPDATES)  # 開いていないタブの値も保存される
                 window._dialog.save.invoke()
                 seen.append(window._dialog.is_open())
             finally:  # tkinter は呼び出しの中の例外を外へ出さないので、必ず閉じ、値は外で確かめる
@@ -757,7 +782,10 @@ def test_real_window(tmp_path, preferences):
         form, False]
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
     assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
-    assert preferences.load() == replace(form, save_images=True, import_bests=False, stream=True, stream_lan=False)
+    assert tabs == [["記録", "OBS・スマホ表示", "更新と通信", "開発者向け"], "記録", "記録", True, "OBS・スマホ表示"]
+    assert looks == [(True, True, *looks[0][2:])] * 4  # どのタブでも「保存」が見え、大きさは変わらない
+    assert preferences.load() == replace(
+        form, save_images=True, import_bests=False, stream=True, stream_lan=False, stream_keys=True, key_layout="XCNM")
 
 
 def texts(widget):
@@ -786,10 +814,13 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
             "起動時に更新をチェック", "監視対象のウィンドウ名", "一覧を取得", "難易度表", "楽曲リスト", "認識用データ",
         } <= set(texts(dialog.window))
         charts, songs, templates = entries = [
-            entry for page in (dialog.page, *dialog.page.winfo_children()) for entry in page.winfo_children()
+            entry for page in dialog.pages.values() for entry in page.winfo_children()
             if isinstance(entry, HintEntry)]
         assert [entry.hint.cget("text") for entry in entries] == ["使わない", "標準の楽曲リスト", "標準の認識用データ"]
-        assert all(entry.hint.winfo_ismapped() and entry.get() == "" for entry in entries)
+        for entry, tab in zip(entries, (SettingsTab.RECORDING, *[SettingsTab.DEVELOPER] * 2), strict=True):
+            dialog.show_tab(tab)
+            window._root.update()
+            assert entry.hint.winfo_ismapped() and entry.get() == ""
         assert dialog.form() == form
 
         dialog.window.focus_force()

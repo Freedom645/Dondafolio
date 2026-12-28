@@ -5,6 +5,7 @@ import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
@@ -78,6 +79,15 @@ SHARING = (
     "「フォームを開く」を押すと、データを入れた Google フォームをブラウザで開きます。"
     "開いたときに、データは Google に渡ります。作者に届くのは、フォームで「送信」を押したときです。"
 )
+
+
+class SettingsTab(StrEnum):
+    """設定のダイアログのタブの名前。この順に並べ、開いたときは最初のものを出す。"""
+
+    RECORDING = "記録"
+    STREAM = "OBS・スマホ表示"
+    UPDATES = "更新と通信"
+    DEVELOPER = "開発者向け"
 
 
 @dataclass(frozen=True)
@@ -202,8 +212,8 @@ class Window(Protocol):
         """設定のダイアログを開く。開いていれば、前に出すだけ。"""
         ...
 
-    def show_settings_message(self, text: str) -> None:
-        """設定のダイアログに 1 行を出す。開いていなければ何もしない。"""
+    def show_settings_message(self, text: str, tab: SettingsTab | None = None) -> None:
+        """設定のダイアログに 1 行を出し、tab があればそのタブに切り替える。開いていなければ何もしない。"""
         ...
 
     def close_settings(self) -> None: ...
@@ -364,13 +374,13 @@ class Presenter:
             self._window.show_settings_message("監視中は設定を変更できません")
             return
         if not form.folder.strip():
-            self._window.show_settings_message("保存先フォルダを指定してください")
+            self._window.show_settings_message("保存先フォルダを指定してください", SettingsTab.RECORDING)
             return
         form = form.normalized()
         try:
             form.check()
-        except ValueError as error:
-            self._window.show_settings_message(str(error))
+        except ValueError as error:  # check が確かめるのは、キーの割り当てだけ
+            self._window.show_settings_message(str(error), SettingsTab.STREAM)
             return
         before = self._form
         self._form = replace(  # ダイアログに無い項目は、開いている間に変わったかもしれない今の値を使う
