@@ -208,7 +208,8 @@ class Store:
             raise
 
     def _prepare_tables(self):
-        self.db.executescript(SCHEMA)
+        # 1 つにまとめないと、CREATE のたびにディスクへ書き終わるのを待つ
+        self.db.executescript(f"BEGIN; {SCHEMA} COMMIT;")
         for table, columns in ADDED_COLUMNS.items():
             existing = self._columns(table)
             for name, kind in columns.items():
