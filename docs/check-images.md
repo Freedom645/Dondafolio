@@ -245,11 +245,14 @@ OCR で決まる曲は入れない。
 - 画像の無い曲は、市販のフォントで描いて比べただけで、実際の画面では未確認
 
 作り直すときは、正解の確かな画像を渡す。Windows の日本語の OCR が要る。OCR で決まらない曲と、画像が 2 枚以上あるかは、スクリプトが確かめる。
+元のファイルにあって、渡した画像からは作れなかった曲は、そのまま残す。外すときは手で消す。
 `stamp` と `title` のほか、`plays.tsv` に要る列は、認識用データのときと同じ。
 
 ```
 python scripts/make_titles.py src/dondafolio/data/titles.json local/check local/check/plays.tsv
 ```
+
+利用者から届いたデータで曲を足すときは、[受け取る側の文書](maintainer/sharing-form.md#確かめて足す)を見る。
 
 曲を足したら、`tests/test_title_features.py` で、データの曲どうしが紛れないことを確かめる。
 曲名が 1 字だけ違う曲（「轟け！太鼓の達人」と「響け！太鼓の達人」など）は、この粗さでは見分けられないので入れない。

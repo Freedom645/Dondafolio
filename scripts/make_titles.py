@@ -2,6 +2,7 @@
 
 python scripts/make_titles.py <保存先.json> <画像のフォルダ> <plays.tsv> [<画像のフォルダ> <plays.tsv> ...]
 """
+import json
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -12,7 +13,7 @@ from dondafolio.adapters.samples import AnswerFileError, load_answers, match_ima
 from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
 from dondafolio.adapters.tsv import read_rows
 from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import IMAGES_MIN, make_title_features
+from dondafolio.adapters.vision.title_features import IMAGES_MIN, make_title_features, write_titles
 from dondafolio.adapters.vision.title_ocr import ResultTitleCutter
 from dondafolio.adapters.watch import open_windows_ocr
 from dondafolio.application.song_identifying import SongIdentifier
@@ -58,8 +59,15 @@ def main(arguments: list[str]) -> int:
         return 1
     enough = sorted(title for title in unread if len(masks[title]) >= IMAGES_MIN)
     text = make_title_features((title, mask) for title in enough for mask in masks[title])
+    made = json.loads(text)["titles"]
+    kept = {}
+    if output.exists():  # 利用者から届いたデータで足した曲は、手元の画像からは作れない
+        kept = {title: cells for title, cells in json.loads(output.read_text(encoding="utf-8"))["titles"].items()
+                if title not in made}
+        text = write_titles({**kept, **made})
     output.write_text(text, encoding="utf-8", newline="\n")
     print(f"{sum(map(len, masks.values()))} 枚を確かめ、{len(enough)} 曲を {sum(len(masks[t]) for t in enough)} 枚から作成: {output}")
+    print(f"元のファイルから残した曲: {', '.join(sorted(kept)) or 'なし'}")
     print(f"画像が足りず入れなかった曲: {', '.join(sorted(unread.difference(enough))) or 'なし'}")
     return 0
 
