@@ -1,6 +1,18 @@
+<div align="center">
+
 <img src="assets/icon.png" width="128" alt="Dondafolio のアイコン">
 
-# Dondafolio
+<h1 align="center">Dondafolio</h1>
+
+太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコア自動記録・配信支援ツール（非公式）
+
+[![最新のバージョン](https://img.shields.io/github/v/release/Freedom645/Dondafolio?include_prereleases)](https://github.com/Freedom645/Dondafolio/releases)
+[![対応 OS: Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6)](#動作環境)
+[![コードのライセンス: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE)
+
+**[ダウンロード](https://github.com/Freedom645/Dondafolio/releases)** ｜ **[使い方のページ](https://freedom645.github.io/Dondafolio/)**
+
+</div>
 
 Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam 版）のリザルト画面を画像認識で読み取り、
 スコアや自己ベストを自動で記録する Windows 用のツールです。
@@ -10,7 +22,24 @@ Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam �
 現在は**試用版**として公開しています。無料で利用でき、利用期間の制限はありません。
 開発途中のため、不具合や仕様変更が発生する場合があります。
 
-**[ダウンロード](https://github.com/Freedom645/Dondafolio/releases)** ｜ **[使い方のページ](https://freedom645.github.io/Dondafolio/)**
+## できること
+
+### 配信に出す
+
+選んでいる曲の自己ベスト、いまの曲、直近の結果、本日の成果、打鍵数、キーボードの入力を、配信の画面に並べられます。
+設定で表示ページをオンにし（初期設定はオフ）、使いたいページの URL を OBS の「ブラウザ」に貼るだけです。
+OBS が別の PC でも使えます。出し方は[使い方のページ](https://freedom645.github.io/Dondafolio/#obs)を見てください。
+
+### スマホで見る
+
+次に遊ぶ曲を選びながら、手元のスマホで自己ベストの一覧や今日の統計を見られます。
+設定で同一ネットワークからのアクセスを許可し、PC に出る QR コードを、同じネットワークのスマホで読み取ると開けます。
+ページの種類は[表示ページの説明](docs/stream.md#ページ)にまとめています。
+
+### 配信のタイムスタンプを作る
+
+[INF-TIMESTAMPER](https://github.com/Freedom645/inf-timestamper) と組み合わせると、配信で遊んだ曲と結果が、YouTube のチャプター用のタイムスタンプになります。
+配信の後に、動画を見返して曲の始まりを探す手間を減らせます。設定は [INF-TIMESTAMPER と連携する](#inf-timestamper-と連携する)を見てください。
 
 ## スクリーンショット
 
@@ -26,7 +55,6 @@ Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam �
 - **譜面ごとの自己ベスト**: Dondafolio で記録した最高スコアを、表で見られます
 - **プレイ履歴の一覧**: 記録したプレイを、新しい順に 500 件まで見られます
 - **表計算ソフトで開ける形式（TSV）での出力**: プレイ履歴をファイルにも書き出します
-- **OBS での表示**: いまの曲、直近の結果、本日の成果などを、OBS の「ブラウザ」で表示できます。初期設定はオフです
 - **外部ツールとの連携**: ゲームの状態と結果を、ほかのツールが読めるファイルに書き出します
 
 ## 動作環境
@@ -47,6 +75,14 @@ Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam �
 
 Windows の警告が出たとき、曲名が「不明」になるとき、OBS で表示するとき、アップデートするときなどは、
 [使い方のページ](https://freedom645.github.io/Dondafolio/)を見てください。
+
+## INF-TIMESTAMPER と連携する
+
+1. [INF-TIMESTAMPER](https://github.com/Freedom645/inf-timestamper) の「太鼓の達人」のタブで、**Dondafolio のフォルダの中の `data`** を指定します。
+   Dondafolio のフォルダそのものではありません。Dondafolio の設定で保存先フォルダを変えているときは、そのフォルダを指定してください
+2. Dondafolio で「開始」を押してから遊びます
+
+連携に使うファイルは `state.txt`、`playing.json`、`result.json` です。形は[出力ファイルの形](docs/file-output.md)にまとめています。
 
 ## データとプライバシー
 
