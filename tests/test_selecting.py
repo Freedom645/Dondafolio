@@ -72,6 +72,18 @@ def test_the_same_title_matches_across_the_two_screens():
     assert not is_same_letters(a.mask, other.mask)
 
 
+def test_dense_letters_that_mostly_overlap_are_told_apart():
+    """画数の多い 1 字の曲は、違う字でもほとんど重なる。「踊」と「唱」が同じ曲になっていた。"""
+    letter = np.zeros((48, 48), np.uint8)
+    for start in (0, 1):
+        letter[start::10] = letter[:, start::10] = 255
+    other = letter.copy()
+    other[22:30, 22:30] = 255  # 升目の 1 つを埋めた字。はみ出すのは全体の 1.7%
+    assert is_same_letters(letter, letter.copy())
+    assert not is_same_letters(letter, other)
+    assert not is_same_letters(other, letter)
+
+
 def test_the_subtitle_is_cut_only_when_there_is_one():
     cutter = SelectTitleCutter()
     assert cutter.cut_subtitle(listing()) == []
