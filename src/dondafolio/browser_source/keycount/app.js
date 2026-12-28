@@ -5,7 +5,7 @@
 // **数えるのは結果が出たとき。** 演奏中の判定は読まないので、演奏の途中では増えず、
 // 途中でやめたプレイは入らない。
 //
-// その下にプレイごとの判定積み上げ棒と、プレー数・平均スコアのタイルを出す。
+// その下にプレイごとの判定積み上げ棒と、プレイ数・平均スコアのタイルを出す。
 //
 //   ?bars=0   数字だけにする
 //   ?plays=8  棒を出すプレイ数（新しいほうから、既定 8）
@@ -42,7 +42,7 @@
   function renderDay(p) {
     const s = p.summary || {};
     tiles.textContent = "";
-    Dondafolio.tile(tiles, "プレー", Dondafolio.num(s.plays), "回");
+    Dondafolio.tile(tiles, "プレイ", Dondafolio.num(s.plays), "回");
     Dondafolio.tile(tiles, "平均スコア", Dondafolio.num(s.average_score));
 
     // 新しいものを上に。サーバは古い順に返す。途中でやめたプレイは数えられないので出さない

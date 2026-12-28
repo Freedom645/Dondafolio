@@ -1,6 +1,6 @@
 // /today/ — 本日の成果
 //
-// その日のリザルトの表と、レシート風の集計（プレー数・伸びた点数…）を 1 枚に。
+// その日のリザルトの表と、レシート風の集計（プレイ数・伸びた点数…）を 1 枚に。
 //
 //   ?filter=all       その日のリザルト全部（既定）
 //   ?filter=updated   自己ベストか王冠を更新したものだけ
@@ -32,7 +32,7 @@
 
   function renderTiles(s, gain) {
     tiles.textContent = "";
-    Dondafolio.tile(tiles, "プレー", Dondafolio.num(s.plays), "回");
+    Dondafolio.tile(tiles, "プレイ", Dondafolio.num(s.plays), "回");
     Dondafolio.tile(tiles, "打鍵", Dondafolio.num((s.notes || {}).total));
     Dondafolio.tile(tiles, "平均スコア", Dondafolio.num(s.average_score));
     Dondafolio.tile(tiles, "クリア", Dondafolio.num(s.cleared) + " / " + Dondafolio.num(s.results));
