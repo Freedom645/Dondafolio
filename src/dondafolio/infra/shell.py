@@ -14,6 +14,10 @@ TWEET_URL = "https://x.com/intent/tweet?text="  # この後に文を付ける。
 SHARING_FORM_URL = (
     "https://docs.google.com/forms/d/e/1FAIpQLSetXjrBNN4UZpa8mmMvRNk_MZovuyDM02CMQVlHgW8rMpJIvw/viewform"
     "?usp=pp_url&entry.874082726=")
+# 不具合を報告する Google フォーム。この後にバージョンを付ける。ほかの情報は入れない。開いた画面で、利用者が送信を押すまで送られない
+REPORT_FORM_URL = (
+    "https://docs.google.com/forms/d/e/1FAIpQLSdEogpJgBfJMTsmFj_RALmdxat9ce7DA-g1d3rHQRZAyp7M-w/viewform"
+    "?usp=pp_url&entry.384767108=")
 RELEASE_URL = "https://github.com/Freedom645/Dondafolio/releases/tag/v"  # この後にバージョンを付ける
 
 
@@ -48,6 +52,11 @@ def open_sharing_form(text: str) -> None:
     if not SHARING_FORM_URL:
         raise OSError("送り先のフォームがありません")
     _open(SHARING_FORM_URL + quote(text, safe=""))
+
+
+def open_report_form(version: str | None) -> None:
+    """不具合を報告するフォームを、いつものブラウザで開く。version が None なら、何も入れない。開けなければ OSError。"""
+    _open(REPORT_FORM_URL + quote(version or "", safe=""))
 
 
 def open_release(version: str) -> None:

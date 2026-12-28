@@ -60,6 +60,7 @@ class FakeDesktop:
         self.tweets = []  # 投稿画面に入れた文
         self.forms = []  # データを送るフォームに入れた文
         self.sharing = False  # フォームがあるか
+        self.reports = []  # 不具合を報告するフォームに入れたバージョン
         self.releases = []  # ダウンロードページを開いたバージョン
         self.sounds = 0  # 保存の音を鳴らした回数
 
@@ -86,6 +87,9 @@ class FakeDesktop:
 
     def open_sharing_form(self, text):
         self.forms.append(text)
+
+    def open_report_form(self, version):
+        self.reports.append(version)
 
     def open_release(self, version):
         self.releases.append(version)

@@ -4,18 +4,22 @@ python release/build.py [<タグ>]    タグを渡すと、pyproject.toml の版
 """
 import hashlib
 import importlib.metadata
+import re
 import shutil
 import subprocess
 import sys
 import tomllib
 import zipfile
+from datetime import date
 from pathlib import Path
 
+from dondafolio.adapters.program import RELEASE_DATE
 from dondafolio.adapters.update_apply import MANIFEST
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 APP = DIST / "Dondafolio"
+PACKED = APP / "_internal" / "dondafolio"
 ZIP = DIST / "Dondafolio.zip"
 # zip での名前 -> リポジトリでの場所。データの条件の名前に LICENSE を入れると、GitHub が MIT と判定しなくなる
 TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
@@ -39,7 +43,9 @@ def main(arguments: list[str]) -> int:
     for name, source in TEXTS.items():
         shutil.copy(ROOT / source, APP / name)
     collect_licenses(APP / "licenses")
-    check_contents()
+    released = release_date((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version)
+    write_release_date(PACKED, released)
+    check_contents(dated=released is not None)
     write_manifest()
     ZIP.unlink(missing_ok=True)
     with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -48,8 +54,23 @@ def main(arguments: list[str]) -> int:
                 archive.write(path, path.relative_to(APP))
     digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
     (DIST / "Dondafolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
-    print(f"{ZIP}（{version}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
+    print(f"{ZIP}（{version}、リリース日 {released or 'なし'}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
     return 0
+
+
+def release_date(changelog: str, version: str) -> str | None:
+    """changelog の、version の見出し `## 0.5.0（2026-12-28）` の日付。見出しか正しい日付が無ければ None。"""
+    match = re.search(rf"^## {re.escape(version)}（([0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}})）$", changelog, re.MULTILINE)
+    try:
+        return date.fromisoformat(match[1]).isoformat() if match else None
+    except ValueError:
+        return None
+
+
+def write_release_date(packed: Path, released: str | None) -> None:
+    """アプリの「バージョン情報」に出す日付を、同梱した `dondafolio` フォルダに書く。無ければ、ファイルも作らない。"""
+    if released:
+        (packed / RELEASE_DATE).write_text(released + "\n", encoding="utf-8", newline="\n")
 
 
 def collect_licenses(folder: Path) -> None:
@@ -84,12 +105,14 @@ def license_files(distribution: importlib.metadata.Distribution) -> list[Path]:
         if ".dist-info" in file.parts[0] and any(word in file.name.lower() for word in LICENSE_WORDS)]
 
 
-def check_data(packed: Path, source: Path) -> None:
+def check_data(packed: Path, source: Path, *, dated: bool = False) -> None:
     """同梱した `dondafolio` フォルダ packed に、足りないか余計なファイルがあれば RuntimeError。
 
-    source はリポジトリの `dondafolio` フォルダ。
+    source はリポジトリの `dondafolio` フォルダ。dated は、リリース日のファイルを書いたか。
     """
     expected = OWN_DATA | {f"browser_source/{name}" for name in files_in(source / "browser_source")}
+    if dated:
+        expected.add(RELEASE_DATE)
     actual = files_in(packed)
     if actual != expected:
         raise RuntimeError(
@@ -100,9 +123,9 @@ def files_in(folder: Path) -> set[str]:
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
 
-def check_contents() -> None:
+def check_contents(*, dated: bool) -> None:
     """足りないものがあるか、入れてはいけないものが混ざっていれば RuntimeError。"""
-    check_data(APP / "_internal" / "dondafolio", ROOT / "src" / "dondafolio")
+    check_data(PACKED, ROOT / "src" / "dondafolio", dated=dated)
     if mixed := [name for name in USER_FILES if (APP / name).exists()]:
         raise RuntimeError(f"利用者のデータが混ざっています: {mixed}")
     here = str(ROOT).encode()

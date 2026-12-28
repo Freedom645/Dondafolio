@@ -74,6 +74,9 @@ class FakeWindow:
         self.progress = []  # 更新のダイアログに出した様子
         self.failure = None  # 更新のダイアログに出した、できなかった理由
         self.updates_closed = 0
+        self.check = None  # 更新の確認のダイアログに出している文
+        self.checks = []  # そのダイアログに出した文のすべて
+        self.about = None  # バージョン情報に出しているもの
         self.sharing = None  # 送る前に見せているデータ
         self.naming = None  # 曲名を入力するダイアログに出しているもの
 
@@ -85,6 +88,9 @@ class FakeWindow:
 
     def show_settings_message(self, text, tab=None):
         self.message, self.tab = text, tab
+
+    def is_settings_open(self):
+        return self.dialog is not None
 
     def close_settings(self):
         self.dialog = None
@@ -115,6 +121,16 @@ class FakeWindow:
 
     def close_update(self):
         self.updates_closed += 1
+
+    def show_update_check(self, text):
+        self.check = text
+        self.checks.append(text)
+
+    def close_update_check(self):
+        self.check = None
+
+    def show_about(self, view):
+        self.about = view
 
     def show_titles(self, titles):
         self.titles = titles
@@ -519,15 +535,18 @@ def test_the_menus():
     assert [(name, [each.text for each in items]) for name, items in shown] == [
         ("ファイル", ["監視を開始", "データフォルダを開く", "記録を読み直す", "設定", "終了"]),
         ("ツール", ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"]),
-        ("ヘルプ", ["使い方"])]
+        ("ヘルプ", ["使い方", "不具合を報告", "更新を確認", "バージョン情報"])]
     items = [each for _, items in shown for each in items]
     for each in items:
         each.act()
     assert called == [
         "toggle_monitoring", "open_folder", "reload_records", "open_settings", "close",
-        "open_stream", "open_tweet", "open_sharing", "open_manual"]
-    assert [each.text for each in items if each.enabled] == ["データフォルダを開く", "記録を読み直す", "終了", "使い方"]
-    assert [each.text for each in items if each.browser] == ["OBS・スマホ用ページを開く", "成果をツイート", "使い方"]
+        "open_stream", "open_tweet", "open_sharing", "open_manual",
+        "open_report_form", "check_updates", "open_about"]
+    assert [each.text for each in items if each.enabled] == [
+        "データフォルダを開く", "記録を読み直す", "終了", "使い方", "不具合を報告", "更新を確認", "バージョン情報"]
+    assert [each.text for each in items if each.browser] == [
+        "OBS・スマホ用ページを開く", "成果をツイート", "使い方", "不具合を報告"]
     assert [(each.text, each.key) for each in items if each.key] == [("記録を読み直す", "F5")]
     everything = Controls(True, False, True, tweet=True, share=True, stream=True)
     assert all(each.enabled for _, items in menus(everything, Pressed()) for each in items)
@@ -860,7 +879,8 @@ def test_real_window(tmp_path, preferences):
                     marks.append(str(tools.entrycget(0, "image")) == str(window._mark.normal))
                     streams.append(tools.entrycget(0, "state"))
                     tools.invoke(0)  # 押せないときは、何も起きない
-                marks.extend(bool(str(menu.entrycget(index, "image"))) for menu, index in ((tools, 1), (tools, 2), (manual, 0)))
+                marks.extend(bool(str(menu.entrycget(index, "image"))) for menu, index in (
+                    (tools, 1), (tools, 2), (manual, 0), (manual, 1), (manual, 2), (manual, 3)))
 
                 file.invoke(1)  # データフォルダを開く。まだ無い
                 logs.append(window._log.get("1.0", "end"))
@@ -938,9 +958,10 @@ def test_real_window(tmp_path, preferences):
     assert counts == [[1, 2, 3], *[[0, 0, 1]] * 3]
     assert labels == [
         ["ファイル", "ツール", "ヘルプ"], ["監視を停止", "データフォルダを開く", "記録を読み直す", "設定", "終了"],
-        ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"], ["使い方"],
+        ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"],
+        ["使い方", "不具合を報告", "更新を確認", "バージョン情報"],
         "F5", "監視を開始", "監視を停止"]
-    assert marks == [True, True, True, False, True]
+    assert marks == [True, True, True, False, True, True, False, False]
     assert "データフォルダはまだありません" in logs[0]
     assert desktop.folders == [] and not (tmp_path / "out").exists()
     assert notes == ["自己ベストなし", "1 件。スコアの種類: 通常"]

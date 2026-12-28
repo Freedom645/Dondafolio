@@ -2,7 +2,9 @@
 import re
 from pathlib import Path
 
-from dondafolio.infra.shell import MANUAL_URL
+import pytest
+
+from dondafolio.infra.shell import MANUAL_URL, REPORT_FORM_URL
 
 SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
@@ -59,6 +61,17 @@ def test_the_windows_screens_are_shown_under_the_terms():
     assert "Used with permission from Microsoft." in PAGE
     terms = (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
     assert all(f"`{name}`" in terms for name in WINDOWS)
+
+
+@pytest.mark.parametrize("name", ["README.md", "site/index.html", "release/README.txt"])
+def test_problems_can_be_reported_without_an_account(name):
+    text = (SITE.parent / name).read_text(encoding="utf-8")
+    form = REPORT_FORM_URL.split("?")[0]
+    assert form in text and f"{form}?" not in text  # アプリが入れるバージョンの欄は、付けない
+    assert text.index(form) < text.index("https://github.com/Freedom645/Dondafolio/issues/new/choose")
+    for words in ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
+                  "Issues は誰でも見られます"):
+        assert words in text
 
 
 def test_the_app_opens_this_page():

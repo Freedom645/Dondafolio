@@ -73,6 +73,17 @@ class UpdateQuestion(Dialog):
         self.show(parent)
 
 
+class UpdateCheckDialog(Dialog):
+    """「更新を確認」の様子と結果。結果が出る前に閉じてもよい。"""
+
+    def __init__(self, parent: tkinter.Misc, text: str) -> None:
+        super().__init__(parent, "更新の確認")
+        [self.done] = self.add_buttons(("閉じる", lambda: None))
+        self.message = ttk.Label(self.page, text=text, width=50, wraplength=400)
+        self.message.pack(anchor="w", padx=PAD, pady=PAD)
+        self.show(parent)
+
+
 class UpdateDialog(Dialog):
     """新しいバージョンと変更点を見せる。更新を始めたら、その進み具合も出す。"""
 
