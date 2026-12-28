@@ -14,13 +14,19 @@ from dondafolio.infra.shell import (
     open_language_settings,
     open_manual,
     open_release,
+    open_report_form,
     open_sharing_form,
     open_stream,
     open_tweet,
     play_saved_sound,
 )
 
+REPORT_FORM = (
+    "https://docs.google.com/forms/d/e/1FAIpQLSdEogpJgBfJMTsmFj_RALmdxat9ce7DA-g1d3rHQRZAyp7M-w/viewform"
+    "?usp=pp_url&entry.384767108=")
 OPENERS = [
+    (lambda: open_report_form("0.5.0"), f"{REPORT_FORM}0.5.0"),
+    (lambda: open_report_form(None), REPORT_FORM),
     (open_language_settings, "ms-settings:regionlanguage"),
     (lambda: open_folder(Path("live")), os.path.join(os.path.abspath("live"), "")),
     (open_manual, "https://freedom645.github.io/Dondafolio/"),

@@ -7,9 +7,11 @@ from datetime import datetime
 
 import pytest
 
+from dondafolio.adapters import program
 from dondafolio.adapters.cli import main
+from dondafolio.adapters.gui import presenter
 from dondafolio.adapters.gui.preferences import Form, Preferences
-from dondafolio.adapters.gui.presenter import Presenter
+from dondafolio.adapters.gui.presenter import AboutView, Presenter
 from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
 from dondafolio.adapters.update_install import (
     Downloading,
@@ -163,6 +165,114 @@ def test_the_button_always_answers(tmp_path, outcome, message):
     assert app.window.message == message and app.window.updates == []
 
 
+@pytest.mark.parametrize(("outcome", "message"), [
+    (NoUpdate(), "新しいバージョンはありません（現在のバージョン: 0.1.0）"), (CheckFailed("わざと"), "更新を確認できません: わざと")])
+@pytest.mark.parametrize("status", [MonitorStatus.STOPPED, MonitorStatus.RUNNING])
+@pytest.mark.parametrize("saved", [{"updates_asked": True}, AGREED])  # 起動時の確認が終わる前に押しても、答える
+def test_the_menu_answers_once_in_a_dialog(tmp_path, outcome, message, status, saved):
+    app = App(tmp_path, saved)
+    app.change(status)
+    app.actions.check_updates()
+    assert app.window.check == "更新を確認中…"
+    app.receive(outcome)
+    app.window.tick()
+    assert app.window.check == message and app.window.checks == ["更新を確認中…", message]
+    assert app.window.updates == []
+
+
+def test_the_menu_shows_only_the_update_when_found(tmp_path):
+    app = App(tmp_path, {"updates_asked": True, "skipped_version": "0.2.0"})
+    app.actions.check_updates()
+    app.receive(UpdateFound(NEW))
+    app.window.tick()
+    assert app.window.updates == [SHOWN]
+    assert app.window.check is None and app.window.checks == ["更新を確認中…"]
+
+
+def test_an_update_found_from_the_menu_waits_for_the_end_of_monitoring(tmp_path):
+    app = App(tmp_path, {"updates_asked": True})
+    app.change(MonitorStatus.RUNNING)
+    app.actions.check_updates()
+    app.receive(UpdateFound(NEW))
+    assert app.window.check is None and app.window.updates == []
+    assert app.window.log == [f"{STAMP}新しいバージョンがあります: 0.2.0"]
+    app.change(MonitorStatus.STOPPED)
+    app.window.tick()
+    assert app.window.updates == [SHOWN]
+
+
+def test_the_answer_appears_where_the_user_is_now(tmp_path):
+    message = "新しいバージョンはありません（現在のバージョン: 0.1.0）"
+    app = App(tmp_path, {"updates_asked": True})
+    app.actions.open_settings()
+    app.actions.check_updates()
+    assert app.window.checks == []
+    app.window.dialog = None  # 結果が出る前に、設定を閉じた
+    app.receive(NoUpdate())
+    assert app.window.checks == [message]
+
+    app = App(tmp_path, {"updates_asked": True})
+    app.actions.check_updates()
+    app.actions.open_settings()
+    app.receive(NoUpdate())
+    assert app.window.message == message and app.window.check is None and app.window.checks == ["更新を確認中…"]
+
+
+def test_updates_are_not_checked_while_installing_or_closing(tmp_path):
+    app = installing(tmp_path)
+    started = app.updates.started
+    app.actions.check_updates()
+    app.actions.close()
+    app.actions.check_updates()
+    assert app.window.checks == [] and app.updates.started == started
+
+
+@pytest.mark.parametrize("version", ["0.1.0", None])
+def test_the_report_form_gets_only_the_version(tmp_path, monkeypatch, version):
+    monkeypatch.setattr(presenter, "installed_version", lambda: version)
+    app = App(tmp_path, {"updates_asked": True})
+    assert app.desktop.reports == []
+    app.actions.open_report_form()
+    assert app.desktop.reports == [version] and app.window.log == []
+
+
+def test_pages_that_cannot_open_are_explained(tmp_path, monkeypatch):
+    def fail(version):
+        raise OSError("わざと")
+
+    monkeypatch.setattr(presenter, "installed_version", lambda: "0.1.0")
+    app = App(tmp_path, {"updates_asked": True})
+    app.desktop.open_report_form = app.desktop.open_release = fail
+    app.actions.open_report_form()
+    app.actions.open_release_notes()
+    assert app.window.log == [f"{STAMP}不具合を報告するフォームを開けません: わざと", f"{STAMP}リリースノートを開けません: わざと"]
+
+
+@pytest.mark.parametrize(("version", "released", "view"), [
+    ("0.1.0", "2026-01-02", AboutView(("Dondafolio", "バージョン 0.1.0", "リリース日 2026-01-02"), True)),
+    ("0.1.0", None, AboutView(("Dondafolio", "バージョン 0.1.0"), True)),
+    (None, None, AboutView(("Dondafolio", "バージョン 不明"), False))])
+def test_the_version_and_its_date_are_shown(tmp_path, monkeypatch, version, released, view):
+    monkeypatch.setattr(presenter, "installed_version", lambda: version)
+    monkeypatch.setattr(presenter, "release_date", lambda: released)
+    app = App(tmp_path, {"updates_asked": True})
+    app.actions.open_about()
+    assert app.window.about == view and app.updates.started == 0
+    app.actions.open_release_notes()
+    assert app.desktop.releases == ([version] if version else [])
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    ("2026-01-02\n", "2026-01-02"), ("", None), ("未公開\n", None), ("2026-13-02\n", None), (None, None)])
+def test_the_date_is_read_only_from_the_distributed_app(tmp_path, monkeypatch, text, shown):
+    monkeypatch.setattr(program, "__file__", str(tmp_path / "adapters" / "program.py"))
+    if text is not None:
+        (tmp_path / program.RELEASE_DATE).write_text(text, encoding="utf-8")
+    assert program.release_date() is None  # Python から動かしている
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert program.release_date() == shown
+
+
 def test_saving_the_settings_keeps_what_the_dialog_does_not_have(tmp_path):
     app = App(tmp_path)
     app.actions.open_settings()
@@ -290,6 +400,55 @@ def test_real_update_dialog():
         window.close()
         gc.collect()
     assert done == [("install_update", NEW), ("cancel_update",), ("open_release", NEW.version)]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_real_check_and_about_dialogs():
+    from dondafolio.adapters.gui.window import TkWindow
+
+    window, done = TkWindow(), []
+
+    class Pressed:
+        def __getattr__(self, name):
+            return lambda *arguments: done.append((name, *arguments))
+
+    def abouts():
+        return [child for child in window._root.winfo_children()
+                if child.winfo_class() == "Toplevel" and child.title() == "バージョン情報"]
+
+    def widgets(parent, kind):
+        return [found for child in parent.winfo_children()
+                for found in ([child] if child.winfo_class() == kind else widgets(child, kind))]
+
+    try:
+        window.connect(Pressed())
+        assert not window.is_settings_open()
+        window.close_update_check()  # まだ開いていない
+        window.show_update_check("途中")
+        dialog = window._check
+        window.show_update_check("結果")
+        assert window._check is dialog and dialog.message.cget("text") == "結果"
+        dialog.done.invoke()
+        assert not dialog.is_open()
+        window.show_update_check("次の結果")  # 閉じた後でも、結果は出る
+        assert window._check.is_open() and window._check.message.cget("text") == "次の結果"
+        window.close_update_check()
+        assert not window._check.is_open()
+
+        for lines, notes in ((("名前", "版", "日付"), True), (("名前", "版"), False)):
+            window.show_about(AboutView(lines, notes))
+            [about] = abouts()
+            assert [label.cget("text") for label in widgets(about, "TLabel")] == list(lines)
+            button, close = widgets(about, "TButton")
+            assert button.instate(["!disabled"]) is notes and button.cget("image")  # ブラウザを開く印
+            button.invoke()  # 押せないときは、何も起きない
+            if not notes:
+                close.invoke()
+            assert abouts() == []
+    finally:
+        window.close()
+        gc.collect()
+    assert done == [("open_release_notes",)]
 
 
 def test_only_the_distributed_app_can_replace_itself():

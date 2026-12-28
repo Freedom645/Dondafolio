@@ -10,15 +10,16 @@ from pathlib import Path
 from tkinter import ttk
 
 from ...domain.release import Release, Version
+from .about_dialog import AboutDialog
 from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import INTRO_TAB, Actions, Controls, NamingView, SettingsTab, SharingView, menus
+from .presenter import INTRO_TAB, AboutView, Actions, Controls, NamingView, SettingsTab, SharingView, menus
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
-from .update_dialog import UpdateDialog, UpdateQuestion
+from .update_dialog import UpdateCheckDialog, UpdateDialog, UpdateQuestion
 
 TITLE = "Dondafolio"
 ICON = Path(__file__).with_name("icon.ico")  # scripts/make_icon.py が作る
@@ -78,6 +79,7 @@ class TkWindow:
         self._dialog: SettingsDialog | None = None
         self._naming: NamingDialog | None = None
         self._update: Dialog | None = None  # 更新について尋ねるか、知らせるもの
+        self._check: UpdateCheckDialog | None = None
         self._root.title(TITLE)
         if sys.platform == "win32":  # .ico を読めるのは Windows の Tk だけ
             with contextlib.suppress(tkinter.TclError):  # アイコンが無くても使える
@@ -187,6 +189,9 @@ class TkWindow:
             if tab is not None:
                 dialog.show_tab(tab)
 
+    def is_settings_open(self) -> bool:
+        return self._open_dialog() is not None
+
     def close_settings(self) -> None:
         if dialog := self._open_dialog():
             dialog.close()
@@ -214,6 +219,19 @@ class TkWindow:
     def close_update(self) -> None:
         if self._update is not None and self._update.is_open():
             self._update.close()
+
+    def show_update_check(self, text: str) -> None:
+        if self._check is not None and self._check.is_open():
+            self._check.message.configure(text=text)
+        else:
+            self._check = UpdateCheckDialog(self._root, text)
+
+    def close_update_check(self) -> None:
+        if self._check is not None and self._check.is_open():
+            self._check.close()
+
+    def show_about(self, view: AboutView) -> None:
+        AboutDialog(self._root, view, self._actions)
 
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [

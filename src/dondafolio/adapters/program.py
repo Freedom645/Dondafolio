@@ -2,10 +2,12 @@
 import importlib.metadata
 import os
 import sys
+from datetime import date
 from pathlib import Path
 
 GUI_EXE = "Dondafolio.exe"
 CLI_EXE = "Dondafolio-cli.exe"
+RELEASE_DATE = "release-date.txt"  # 同梱した `dondafolio` フォルダの中の、この版の日付。release/build.py が書く
 
 
 def app_root() -> Path | None:
@@ -18,6 +20,17 @@ def installed_version() -> str | None:
     try:
         return importlib.metadata.version("dondafolio")
     except importlib.metadata.PackageNotFoundError:
+        return None
+
+
+def release_date() -> str | None:
+    """配布したアプリの、この版のリリース日（`2026-01-02` の形）。Python から動かしているときと、分からないときは None。"""
+    if app_root() is None:
+        return None
+    try:
+        text = (Path(__file__).resolve().parents[1] / RELEASE_DATE).read_text(encoding="utf-8").strip()
+        return date.fromisoformat(text).isoformat()
+    except (OSError, ValueError):
         return None
 
 

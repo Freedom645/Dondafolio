@@ -11,9 +11,18 @@ from pathlib import Path
 
 import pytest
 
+from dondafolio.adapters import program
 from dondafolio.infra.server import browser_source_root
 from release import smoke
-from release.build import OWN_DATA, TEXTS, check_data, license_files, needs_license
+from release.build import (
+    OWN_DATA,
+    TEXTS,
+    check_data,
+    license_files,
+    needs_license,
+    release_date,
+    write_release_date,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "src" / "dondafolio"
@@ -66,6 +75,49 @@ def test_an_extra_file_is_found(packed, name):
     (packed / name).touch()
     with pytest.raises(RuntimeError, match=f"足りない \\[\\]、余計 .*'{name}'"):
         check_data(packed, SOURCE)
+
+
+CHANGELOG = """# 変更履歴
+
+## 未公開
+
+## 0.6.0（未公開）
+
+## 0.5.10（2026-02-03）
+
+### 変更点
+- 0.5.9（2026-02-02）の続き
+
+## 0.5.1（2026-01-02）
+
+## 0.4.0（2026-13-02）
+"""
+
+
+@pytest.mark.parametrize(("version", "released"), [
+    ("0.5.10", "2026-02-03"), ("0.5.1", "2026-01-02"), ("0.5.9", None), ("0.7.0", None),
+    ("0.6.0", None), ("未公開", None), ("0.4.0", None), ("0.5", None), ("0x5.1", None)])
+def test_the_date_is_read_from_the_heading_of_the_version(version, released):
+    assert release_date(CHANGELOG, version) == released
+
+
+def test_the_current_version_has_a_date():
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    assert release_date((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version)
+
+
+def test_the_date_is_packed_only_when_known(packed, monkeypatch):
+    write_release_date(packed, None)
+    check_data(packed, SOURCE)
+    with pytest.raises(RuntimeError, match="足りない .*'release-date.txt'"):
+        check_data(packed, SOURCE, dated=True)
+    write_release_date(packed, "2026-01-02")
+    check_data(packed, SOURCE, dated=True)
+    with pytest.raises(RuntimeError, match="余計 .*'release-date.txt'"):
+        check_data(packed, SOURCE)
+    monkeypatch.setattr(program, "__file__", str(packed / "adapters" / "program.py"))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    assert program.release_date() == "2026-01-02"  # 書いたものを、アプリが読める
 
 
 def test_the_data_is_kept_out_of_the_code_license():

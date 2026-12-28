@@ -79,6 +79,10 @@ class Desktop(Protocol):
         """text を入れた、データを送るフォームをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_report_form(self, version: str | None) -> None:
+        """不具合を報告するフォームをブラウザで開く。version が None なら、何も入れない。利用者が押したときだけ呼ぶ。"""
+        ...
+
     def open_release(self, version: str) -> None:
         """そのバージョンのダウンロードページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -135,6 +139,11 @@ class WindowsDesktop:
         from ..infra.shell import open_sharing_form
 
         open_sharing_form(text)
+
+    def open_report_form(self, version: str | None) -> None:
+        from ..infra.shell import open_report_form
+
+        open_report_form(version)
 
     def open_release(self, version: str) -> None:
         from ..infra.shell import open_release

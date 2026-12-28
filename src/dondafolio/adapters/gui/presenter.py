@@ -37,6 +37,7 @@ from ..naming import (
     title_picture,
 )
 from ..pages import PageKeeper, PageSettings
+from ..program import installed_version, release_date
 from ..recorder import DATABASE
 from ..settings import InputError, read_songs
 from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
@@ -152,6 +153,14 @@ class SharingView:
     text: str  # フォームに入れる文
 
 
+@dataclass(frozen=True)
+class AboutView:
+    """バージョン情報のダイアログに出すもの。"""
+
+    lines: tuple[str, ...]
+    notes: bool  # 「リリースノートを開く」を押せるか
+
+
 class Actions(Protocol):
     """利用者がしたことを、ウィンドウから知らせる先。"""
 
@@ -227,7 +236,21 @@ class Actions(Protocol):
         """起動時に更新を確認してよいかに答えた。"""
         ...
 
-    def check_updates(self) -> None: ...
+    def check_updates(self) -> None:
+        """設定かメニューの「更新を確認」を押した。"""
+        ...
+
+    def open_report_form(self) -> None:
+        """「不具合を報告」を選んだ。"""
+        ...
+
+    def open_about(self) -> None:
+        """「バージョン情報」を選んだ。"""
+        ...
+
+    def open_release_notes(self) -> None:
+        """バージョン情報の「リリースノートを開く」を押した。"""
+        ...
 
     def skip_update(self, version: Version) -> None: ...
 
@@ -256,7 +279,12 @@ def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem
             MenuItem("成果をツイート", actions.open_tweet, controls.tweet, browser=True),
             MenuItem("曲名認識の改善に協力する…", actions.open_sharing, controls.share),
         ]),
-        ("ヘルプ", [MenuItem("使い方", actions.open_manual, browser=True)]),
+        ("ヘルプ", [
+            MenuItem("使い方", actions.open_manual, browser=True),
+            MenuItem("不具合を報告", actions.open_report_form, browser=True),
+            MenuItem("更新を確認", actions.check_updates),
+            MenuItem("バージョン情報", actions.open_about),
+        ]),
     ]
 
 
@@ -272,6 +300,8 @@ class Window(Protocol):
     def show_settings_message(self, text: str, tab: SettingsTab | None = None) -> None:
         """設定のダイアログに 1 行を出し、tab があればそのタブに切り替える。開いていなければ何もしない。"""
         ...
+
+    def is_settings_open(self) -> bool: ...
 
     def close_settings(self) -> None: ...
 
@@ -302,6 +332,14 @@ class Window(Protocol):
     def show_update_failure(self, text: str) -> None: ...
 
     def close_update(self) -> None: ...
+
+    def show_update_check(self, text: str) -> None:
+        """更新を確認している様子か結果を、ダイアログに出す。開いていれば、文だけを入れ替える。"""
+        ...
+
+    def close_update_check(self) -> None: ...
+
+    def show_about(self, view: AboutView) -> None: ...
 
     def show_titles(self, titles: list[str]) -> None:
         """設定のダイアログで選べるタイトルを入れ替える。入っているタイトルは変えない。"""
@@ -545,9 +583,40 @@ class Presenter:
             self._updates.start()
 
     def check_updates(self) -> None:
+        if self._closing or self._installing:  # 結果を知らせられないか、更新のダイアログの邪魔になる
+            return
         self._asked_for_updates = True
-        self._window.show_settings_message("更新を確認中…")
+        self._answer_check("更新を確認中…")
         self._updates.start()
+
+    def _answer_check(self, text: str) -> None:
+        """「更新を確認」への答えを、設定を開いていればそこに、いなければダイアログに出す。"""
+        if self._window.is_settings_open():
+            self._window.close_update_check()
+            self._window.show_settings_message(text)
+        else:
+            self._window.show_update_check(text)
+
+    def open_report_form(self) -> None:
+        try:
+            self._desktop.open_report_form(installed_version())
+        except OSError as error:
+            self._log(f"不具合を報告するフォームを開けません: {error.strerror or error}")
+
+    def open_about(self) -> None:
+        version, released = installed_version(), release_date()
+        lines = ["Dondafolio", f"バージョン {version or '不明'}"]
+        if released:
+            lines.append(f"リリース日 {released}")
+        self._window.show_about(AboutView(tuple(lines), notes=version is not None))
+
+    def open_release_notes(self) -> None:
+        if (version := installed_version()) is None:
+            return
+        try:
+            self._desktop.open_release(version)
+        except OSError as error:
+            self._log(f"リリースノートを開けません: {error.strerror or error}")
 
     def skip_update(self, version: Version) -> None:
         self._amend(skipped_version=str(version))
@@ -821,8 +890,12 @@ class Presenter:
             case CheckFailed(reason):
                 text = f"更新を確認できません: {reason}"
                 self._log(text)
-        if asked:
-            self._window.show_settings_message(text)
+        if not asked:
+            return
+        if isinstance(outcome, UpdateFound) and not self._window.is_settings_open():
+            self._window.close_update_check()  # 代わりに、更新のダイアログを出す。監視中なら、止めてから
+        else:
+            self._answer_check(text)
 
     def _handle(self, event: MonitorEvent) -> None:
         match event:

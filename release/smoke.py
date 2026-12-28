@@ -23,6 +23,7 @@ from websockets.sync.client import ClientConnection, connect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from dondafolio.adapters.program import RELEASE_DATE  # noqa: E402
 from dondafolio.adapters.update_apply import MANIFEST, WORK  # noqa: E402
 from dondafolio.adapters.update_install import (  # noqa: E402
     InstallFailed,
@@ -31,6 +32,7 @@ from dondafolio.adapters.update_install import (  # noqa: E402
     start_updater,
 )
 from dondafolio.domain.release import Release, Version  # noqa: E402
+from release.build import release_date  # noqa: E402
 from tests.synthetic import result_screen  # noqa: E402
 from tests.test_cli import KINDS  # noqa: E402
 
@@ -48,6 +50,7 @@ def main() -> int:
         app = Path(folder) / "架空の フォルダ"
         with zipfile.ZipFile(ROOT / "dist" / "Dondafolio.zip") as archive:
             archive.extractall(app)
+        check_release_date(app)
         before = files(app)
         # 開発用の Python が混ざらないよう、見える場所を減らす
         clean = {key: value for key, value in os.environ.items() if not key.upper().startswith("PYTHON")}
@@ -93,6 +96,15 @@ def main() -> int:
         check_update(app, broken=False)
     print("OK")
     return 0
+
+
+def check_release_date(app: Path) -> None:
+    """展開した app に、CHANGELOG.md の、この版の日付が入っているか。見出しが無い版では、ファイルも無い。"""
+    version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    file = app / "_internal" / "dondafolio" / RELEASE_DATE
+    packed = file.read_text(encoding="utf-8").strip() if file.exists() else None
+    assert packed == release_date((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version), packed
+    print(f"リリース日 {packed or 'なし'}", flush=True)
 
 
 def check_stream(command: list[object], folder: Path, env: dict[str, str]) -> None:
