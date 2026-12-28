@@ -7,6 +7,7 @@ from enum import StrEnum
 
 from ..application.ports import TextReader
 from ..domain.screen import ScreenState
+from .livestream import StreamPages
 from .settings import InputError, WatchSettings
 from .watch import Desktop, WindowsDesktop, open_windows_ocr, watch
 
@@ -93,14 +94,17 @@ class Monitor:
         desktop: Desktop | None = None,
         clock: Callable[[], datetime] = datetime.now,
         open_ocr: Callable[[], TextReader] = open_windows_ocr,
+        connect_pages: Callable[[], StreamPages | None] | None = None,
     ) -> None:
         """省けば、本物の画面・時計・OCR を使う。どれも監視のスレッドから呼ばれる。
 
         clock はローカル時刻で、サーバとキー入力のスレッドからも呼ばれる。
+        connect_pages は、監視とは別に動いている表示ページにつなぐ。省けば、監視の間だけサーバを動かす。
         """
         self._desktop = desktop or WindowsDesktop()
         self._clock = clock
         self._open_ocr = open_ocr
+        self._connect_pages = connect_pages
         self._lock = threading.Lock()  # 下の 3 つを守る。様子の変化と、その知らせの順番をそろえる
         self._status = MonitorStatus.STOPPED
         self._events: list[MonitorEvent] = []
@@ -148,7 +152,7 @@ class Monitor:
         try:
             # ウィンドウを探すもの、取り込み元、OCR、SQLite は、すべて watch の中で作られて片付けられる
             watch(settings, self._desktop, stop.wait, self._clock, self, self._open_ocr, stop.is_set,
-                  title_hint=TITLE_HINT)
+                  title_hint=TITLE_HINT, connect_pages=self._connect_pages)
         except (InputError, OSError) as error:
             self._add(Failed(str(error) or type(error).__name__))
         except BaseException as error:  # 何が起きても、黙って消えずに理由を届ける

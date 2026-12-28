@@ -11,6 +11,7 @@ from .presenter import (
     SCREENSHOT_KEY_CHOICES,
     SCREENSHOT_SOUND_TEXT,
     SCREENSHOT_TEXT,
+    STREAM_LAN_TEXT,
     Actions,
     SettingsTab,
     can_choose_screenshot,
@@ -150,9 +151,7 @@ class SettingsDialog(Dialog):
         self.stream = ttk.Checkbutton(
             page, text="OBS・スマホ用の表示ページを使う", variable=self._stream, command=self._show_stream)
         self.stream.pack(anchor="w", padx=PAD, pady=PAD)
-        self.lan = ttk.Checkbutton(
-            page, text="同一ネットワークからのアクセスを許可（同じネットワークの誰でもプレイ履歴とログを見られます）",
-            variable=self._stream_lan)
+        self.lan = ttk.Checkbutton(page, text=STREAM_LAN_TEXT, variable=self._stream_lan)
         self.lan.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
             page, text="入力表示を使用する", variable=self._stream_keys, command=self._show_stream)

@@ -344,7 +344,7 @@
     const onOpen = (opts && opts.onOpen) || function () {};
     let ws = null;
     let reconnectDelay = 500;
-    // **上限を短くしてある。** 監視を止めて開始し直したとき、長く待たせない。
+    // **上限を短くしてある。** アプリを開き直したときや、設定を変えたときに、長く待たせない。
     // 相手は自分の PC（か LAN）なので、2 秒おきに叩いても負荷にならない。
     const maxDelay = 2000;
 
