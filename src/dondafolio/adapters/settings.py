@@ -17,16 +17,16 @@ class InputError(Exception):
 @dataclass(frozen=True)
 class WatchSettings:
     folder: Path  # 保存先
-    title: str  # ウィンドウタイトル。完全に一致させる
+    title: str  # ウィンドウ名。完全に一致させる
     record: bool = False  # リザルトも記録する
     templates: Path | None = None  # 認識用データのファイル。無ければ、認識用データの要らない項目だけを読む
     songs: Path | None = None  # 楽曲リストのファイル。あれば曲名も残す
     save_images: bool = True  # 記録するとき、リザルト画面の画像も残す
     ocr_required: bool = True  # False なら、OCR を使えなくても、楽曲リストを使う監視を始める
     stream_port: int | None = None  # 配信ページを、この PC の中だけに出すポート。0 なら空いている番号。None なら配信しない
-    stream_lan: bool = False  # 配信ページを、同じネットワークのほかの PC からも開けるようにする
-    stream_keys: str | None = None  # 演奏中に叩いたキーも配信するときの、左から 4 つのキー。None ならキー入力を受け取らない
-    import_bests: bool = True  # 楽曲リストを使って記録するとき、選曲画面に出るゲームの自己ベストを取り込む
+    stream_lan: bool = False  # 配信ページを、同じネットワークのほかの機器からも開けるようにする
+    stream_keys: str | None = None  # 入力表示を使うときの、左から 4 つのキー。None ならキー入力を受け取らない
+    import_bests: bool = True  # 楽曲リストを使って記録するとき、選曲画面から自己ベストを取り込む
 
 
 def check_settings(settings: WatchSettings) -> None:

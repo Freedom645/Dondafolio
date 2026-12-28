@@ -429,7 +429,7 @@ def test_a_keyboard_that_cannot_start_does_not_stop_the_pages(out, keyboards, mo
     monkeypatch.setattr(FakeKeyboard, "start", fail)
     out.mkdir()
     sides, logs = watched_hits(out, "DFJK")
-    assert logs == ["キー入力を配信できません（監視は続けます）: わざと"]
+    assert logs == ["入力表示を使えません（監視は続けます）: わざと"]
     assert keyboards[0].running is False
 
 
@@ -437,7 +437,7 @@ def test_watching_passes_the_chosen_keys(out, keyboards):
     watch(WatchSettings(out, TITLE, record=True, stream_port=0, stream_keys="XCNM"), FakeDesktop(), lambda seconds: None,
           lambda: START, FakeOutput(), should_stop=lambda: True, open_server=NoServer)
     assert (keyboards[0].vkeys, keyboards[0].running) == ({ord(c) for c in "XCNM"}, False)
-    assert any("キー入力の配信: オン" in line for line in log_lines(out))
+    assert any("入力表示: オン" in line for line in log_lines(out))
 
 
 class NeverReady(NoServer):
@@ -468,7 +468,7 @@ def test_a_used_port_does_not_stop_recording(out, screens, templates):  # noqa: 
     with socket.create_server(("127.0.0.1", 0)) as used:
         port = used.getsockname()[1]
         assert recorded_with(out, screens, templates, port) == [
-            f"配信を開始できません（監視は続けます）: ポート {port} は使用中です"]
+            f"OBS・スマホ用ページを使えません（監視は続けます）: ポート {port} は使用中です"]
 
 
 def test_missing_websockets_does_not_stop_recording(out, screens, templates, monkeypatch):  # noqa: F811

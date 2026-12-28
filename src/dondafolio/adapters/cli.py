@@ -129,7 +129,7 @@ def _parser() -> argparse.ArgumentParser:
     learn.set_defaults(run=_learn_images)
     watching = commands.add_parser("watch", help="ゲーム画面を監視し、ゲームの状態を state.txt に出力する。Ctrl+C で終了")
     watching.add_argument("folder", type=Path, metavar="<保存先フォルダ>")
-    watching.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル。省略すると、表示中のウィンドウの一覧を出力して終了")
+    watching.add_argument("--window", metavar="<ウィンドウ名>", help="ゲームのウィンドウ名。省略すると、表示中のウィンドウの一覧を出力して終了")
     _add_record_options(watching)
     watching.add_argument(
         "--stream", type=_port, nargs="?", const=STREAM_PORT, metavar="<ポート>",
@@ -142,7 +142,7 @@ def _parser() -> argparse.ArgumentParser:
     watching.set_defaults(run=_watch)
     gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
-    gui.add_argument("--window", metavar="<ウィンドウタイトル>", help="ゲームのウィンドウタイトル")
+    gui.add_argument("--window", metavar="<ウィンドウ名>", help="ゲームのウィンドウ名")
     gui.add_argument("--templates", type=Path, metavar="<認識用データ.npz>", help="learn-images で作った認識用データ。標準のものの代わりに使う")
     gui.add_argument(
         "--songs", type=Path, nargs="?", const=BUNDLED_SONGS, metavar="<楽曲リスト.tsv>",
@@ -249,7 +249,7 @@ def _watch(args: argparse.Namespace) -> int:
     try:
         if not settings.title:
             titles = [f"  「{title}」" for title in args.desktop.titles()]
-            return _fail("--window でウィンドウタイトルを指定してください。表示中のウィンドウ:", *(titles or ["  （無い）"]))
+            return _fail("--window でウィンドウ名を指定してください。表示中のウィンドウ:", *(titles or ["  （無い）"]))
         output = ConsoleOutput(with_title=settings.songs is not None)
         watch(settings, args.desktop, args.wait, args.clock, output, args.open_ocr)
     except OSError as error:

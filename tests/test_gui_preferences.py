@@ -29,6 +29,19 @@ def test_saved_values_come_back(tmp_path, preferences):
     assert preferences.load() == preferences.default
 
 
+def test_settings_of_the_previous_version_are_read(tmp_path, preferences):
+    """v0.5.0 が書いた項目の名前。画面の文言を変えても、これは変えない。"""
+    paths = {name: str(tmp_path / name) for name in ("folder", "templates", "songs", "chart_table")}
+    values = {
+        **paths, "title": "架空", "save_images": False, "check_updates": True, "stream": True, "stream_lan": True,
+        "stream_keys": True, "key_layout": "XCNM", "import_bests": False, "updates_asked": True, "skipped_version": "9.9.9"}
+    write(preferences, json.dumps(values))
+    form = preferences.load()
+    assert form == Form(**values)
+    preferences.save(form)
+    assert json.loads(preferences._path.read_text(encoding="utf-8")) == values
+
+
 def test_unchanged_values_follow_the_new_default(tmp_path, preferences):
     preferences.save(Form(str(tmp_path / "documents"), save_images=False))
     assert json.loads(preferences._path.read_text(encoding="utf-8")) == {"save_images": False}

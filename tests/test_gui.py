@@ -110,8 +110,9 @@ class FakeWindow:
         assert 0 <= removed <= len(self.log)
         self.log = [*self.log[removed:], *added]
 
-    def show_records(self, records, best_note, play_note, intro_note):
+    def show_records(self, records, best_note, play_note, intro_note, intro_tab):
         self.reads += 1
+        self.intro_tab = intro_tab
         self.records, self.notes = records, (best_note, play_note, intro_note)
 
     def show_chart_table(self, view):
@@ -454,7 +455,7 @@ def test_a_stream_page_that_cannot_open_is_explained():
 
     window = opened(FakeMonitor(), Form("live", stream=True), open_stream=fail)
     window.actions.open_stream()
-    assert window.log == [f"{STAMP}配信ページを開けません: わざと"]
+    assert window.log == [f"{STAMP}OBS・スマホ用ページを開けません: わざと"]
 
 
 def test_language_settings_that_cannot_open_are_explained():
@@ -554,7 +555,7 @@ def test_titles_are_listed_but_never_chosen():
     assert window.titles == []
     window.actions.refresh_titles()
     assert window.titles == ["架空のウィンドウ", "別のウィンドウ"]
-    assert window.dialog.title == GAME_TITLE and "2 件" in window.message
+    assert window.dialog.title == GAME_TITLE and window.message == "ウィンドウの一覧を取得: 2 件"
 
 
 def test_unavailable_titles_are_explained():
@@ -686,7 +687,7 @@ def test_real_window(tmp_path, preferences):
 
         def use():
             try:
-                window.show_records(filled, "1", "2", "3")
+                window.show_records(filled, "1", "2", "3", "4")
                 window.show_chart_table(ChartView([("架空の {区分}",) * len(CHART_COLUMNS)] * 3, "4"))
                 count()
                 window._plays.reload.invoke()  # 保存先に記録は無い
@@ -757,6 +758,60 @@ def test_real_window(tmp_path, preferences):
     assert (desktop.language_settings, desktop.manuals, desktop.streams) == (1, 1, 1)
     assert streams == [False, (True, False), (True, True), (True, False), (False, False), (True, True)]
     assert preferences.load() == replace(form, save_images=True, import_bests=False, stream=True, stream_lan=False)
+
+
+def texts(widget):
+    """widget の中のラベルやボタンの文字。"""
+    found = [str(widget.cget("text"))] if "text" in widget.keys() else []
+    return found + [text for child in widget.winfo_children() for text in texts(child)]
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
+    from dondafolio.adapters.gui.hint_entry import HintEntry
+    from dondafolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: NOW, preferences,
+                              FakeUpdates(), FakeInstaller())
+        form = replace(preferences.default, updates_asked=True)
+        presenter.open(form)
+        window._settings.invoke()
+        window._root.update()
+        dialog = window._dialog
+        assert {
+            "リザルトを画像保存", "選曲画面から自己ベストを自動取込", "OBS・スマホ用の表示ページを使う", "入力表示を使用する",
+            "同一ネットワークからのアクセスを許可（同じネットワークの誰でもプレイ履歴とログを見られます）",
+            "起動時に更新をチェック", "監視対象のウィンドウ名", "一覧を取得", "難易度表", "楽曲リスト", "認識用データ",
+        } <= set(texts(dialog.window))
+        charts, songs, templates = entries = [
+            entry for page in (dialog.page, *dialog.page.winfo_children()) for entry in page.winfo_children()
+            if isinstance(entry, HintEntry)]
+        assert [entry.hint.cget("text") for entry in entries] == ["使わない", "標準の楽曲リスト", "標準の認識用データ"]
+        assert all(entry.hint.winfo_ismapped() and entry.get() == "" for entry in entries)
+        assert dialog.form() == form
+
+        dialog.window.focus_force()
+        songs.hint.event_generate("<Button-1>")
+        window._root.update()
+        assert str(window._root.tk.call("focus", "-lastfor", dialog.window)) == str(songs)  # そのまま入力できる
+        songs.insert(0, "a")
+        assert songs.hint.winfo_manager() == "" and dialog.form().songs == "a"
+        songs.delete(0, "end")
+        assert songs.hint.winfo_manager() == "place"
+        dialog._chart_table.set("b")  # 「参照…」で選んだとき
+        assert charts.hint.winfo_manager() == "" and templates.hint.winfo_manager() == "place"
+        dialog._chart_table.set("")
+
+        dialog.save.invoke()
+        assert not dialog.is_open()
+        saved = preferences.load()
+        assert (saved.chart_table, saved.songs, saved.templates) == ("", "", "")
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")

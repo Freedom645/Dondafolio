@@ -110,7 +110,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 `<stamp>.png`。完成したリザルト画面を、取り込んだままの大きさで残す。ゲームの画像なので公開しない。
 
-後から[曲名を入力する](gui.md#曲名を入力する)か[変更する](gui.md#曲名を変更する)と、その行の `title` と、同じ譜面の行の
+後から[曲名を入力する](gui.md#曲名を入力する)か[修正する](gui.md#曲名を修正する)と、その行の `title` と、同じ譜面の行の
 `best_before`・`best_after`・`new_best`・`new_crown` が書き換わる。行の数と順番は変わらない。
 
 ## dondafolio.sqlite3
@@ -126,7 +126,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 **形は変わることがある。** 外部ツールはほかのファイルを読む。
 
 日付が変わると新しいファイルになる。古いファイルは消さない。
-渡したファイルとフォルダのパスは書かず、`<保存先>` などに置き換える。曲名とウィンドウタイトルは入る。
+渡したファイルとフォルダのパスは書かず、`<保存先>` などに置き換える。曲名とウィンドウ名は入る。
 ログに書けない間に起きたことは残らない。
 
 ## scores.tsv

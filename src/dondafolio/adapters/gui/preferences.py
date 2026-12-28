@@ -11,7 +11,7 @@ from ..settings import STREAM_PORT, WatchSettings
 from ..songs import BUNDLED_SONGS
 from ..vision.feature_reader import BUNDLED_FEATURES
 
-GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウタイトル
+GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウ名
 APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前
 SETTINGS = "settings.json"
 DATA = "data"  # 配布したアプリでの、記録の保存先
@@ -27,9 +27,9 @@ class Form:
     templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
-    stream: bool = False  # OBS 用のページを配信する
-    stream_lan: bool = False  # 配信するとき、同じネットワークのほかの PC からも開けるようにする
-    stream_keys: bool = False  # 配信するとき、演奏中に叩いたキーも送る
+    stream: bool = False  # OBS・スマホ用の表示ページを使う
+    stream_lan: bool = False  # 表示ページを、同じネットワークのほかの機器からも開けるようにする
+    stream_keys: bool = False  # 表示ページに、演奏中に叩いたキーも送る
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
     import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
     chart_table: str = ""  # 難易度表のファイル。空なら使わない

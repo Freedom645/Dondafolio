@@ -360,7 +360,7 @@ def test_naming_from_the_window(folder):
     folder.record(FULL, FLUTE)
     folder.record(FULL, drawn="Drum gji")
     window = show(folder)
-    assert "曲名を入力・変更できます" in window.notes[1]
+    assert "曲名を入力・修正できます" in window.notes[1]
     enabled = []
     for index in (0, 1, 2, None):
         window.actions.select_play(index)
@@ -397,7 +397,7 @@ def test_changing_a_title_from_the_window(folder):
     window = show(folder)
     window.actions.select_play(0)
     window.actions.open_naming()
-    assert window.naming.heading == "曲名を変更" and window.naming.summary.endswith(f"今の曲名 {FLUTE}")
+    assert window.naming.heading == "曲名を修正" and window.naming.summary.endswith(f"今の曲名 {FLUTE}")
     window.actions.name_play(FLUTE)
     window.wait_until(lambda: window.controls.start)
     assert "今と同じ曲名" in window.naming_message
@@ -474,7 +474,7 @@ def test_real_naming_dialog(folder):
             table.select(row)
             window._root.update()
             states.append((window._name.instate(["!disabled"]), window._name.cget("text")))
-        assert states == [(True, "曲名を変更"), (True, "曲名を入力")]
+        assert states == [(True, "曲名を修正"), (True, "曲名を入力")]
         window._name.invoke()
         dialog = window._naming
         assert dialog.picture.width() > 50

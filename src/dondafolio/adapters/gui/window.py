@@ -13,7 +13,7 @@ from ...domain.release import Release, Version
 from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import Actions, Controls, NamingView, SharingView
+from .presenter import INTRO_TAB, Actions, Controls, NamingView, SharingView
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
@@ -32,7 +32,8 @@ class RecordTable:
     """1 つのタブの中身。添える文、更新のボタン、表。"""
 
     def __init__(self, tabs: ttk.Notebook, name: str, columns: Sequence[str]) -> None:
-        page = ttk.Frame(tabs)
+        self._tabs = tabs
+        self._page = page = ttk.Frame(tabs)
         tabs.add(page, text=name)
         page.grid_propagate(False)  # すべての列が入る幅まで、ウィンドウを広げない
         page.columnconfigure(0, weight=1)
@@ -62,6 +63,9 @@ class RecordTable:
     def show(self, rows: Sequence[Row], note: str) -> None:
         self.table.show(rows)
         self.note.configure(text=note)
+
+    def rename(self, name: str) -> None:
+        self._tabs.tab(self._page, text=name)
 
 
 class TkWindow:
@@ -100,7 +104,7 @@ class TkWindow:
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
         self._manual = ttk.Button(row, text="使い方")
-        self._stream = ttk.Button(row, text="配信ページを開く")
+        self._stream = ttk.Button(row, text="OBS・スマホ用ページを開く")
         parts = [
             self._start, self._stop, self._settings,
             ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
@@ -134,7 +138,7 @@ class TkWindow:
         self._share = self._plays.add_button("データを送る")
         self._tweet = self._plays.add_button("成果をツイート")
         self._name = self._plays.add_button("曲名を入力")
-        self._intros = RecordTable(tabs, "開始画面", INTRO_COLUMNS)
+        self._intros = RecordTable(tabs, INTRO_TAB, INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
         self._charts = RecordTable(tabs, "難易度表", CHART_COLUMNS)
 
@@ -207,7 +211,7 @@ class TkWindow:
             (controls.share, self._share),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
-        self._name.configure(text="曲名を変更" if controls.rename else "曲名を入力")
+        self._name.configure(text="曲名を修正" if controls.rename else "曲名を入力")
         if controls.share is None:
             self._share.pack_forget()
         elif not self._share.winfo_manager():
@@ -243,10 +247,11 @@ class TkWindow:
         if at_end:
             self._log.see("end")
 
-    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
+    def show_records(self, records: Records, best_note: str, play_note: str, intro_note: str, intro_tab: str) -> None:
         self._bests.show(records.bests, best_note)
         self._plays.show(records.plays, play_note)
         self._intros.show(records.intros, intro_note)
+        self._intros.rename(intro_tab)
 
     def show_chart_table(self, view: ChartView) -> None:
         self._charts.show(view.rows, view.note)

@@ -14,7 +14,7 @@ ctypes.windll.shcore.SetProcessDpiAwareness(1)  # 画面を読み込む前に呼
 from PIL import ImageGrab  # noqa: E402
 
 from dondafolio.adapters.gui.preferences import Form  # noqa: E402
-from dondafolio.adapters.gui.presenter import OCR_MISSING, Presenter  # noqa: E402
+from dondafolio.adapters.gui.presenter import INTRO_TAB, OCR_MISSING, Presenter  # noqa: E402
 from dondafolio.adapters.gui.records import BEST_COLUMNS, Records  # noqa: E402
 from dondafolio.adapters.gui.window import TkWindow  # noqa: E402
 from dondafolio.adapters.monitor import MonitorStatus, StateChanged, StatusChanged  # noqa: E402
@@ -93,7 +93,7 @@ def main() -> None:
         for best in BESTS:
             row = {"スコアの種類": "真打", **dict(zip(NAMES, best, strict=True))}
             rows.append(tuple(str(row.get(column, "")) for column in BEST_COLUMNS))
-        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "", "")
+        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "", "", INTRO_TAB)
         tabs().select(1)
         grab(root, "bests.png")
         presenter.stop()

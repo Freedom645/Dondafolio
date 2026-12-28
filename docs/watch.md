@@ -42,7 +42,7 @@ Windows 10 の Graphics Capture は、取り込んでいる印の枠をゲーム
 画面を写す方法は、Windows 10 Home の実機とゲームで使い、問題は見つからなかった（v0.1.3）。
 ほかのウィンドウが重なったときや、黒い画面が続いたときの動きは、Windows 11 で試験用のウィンドウを使って確かめた。
 
-## ウィンドウタイトルを調べる
+## ウィンドウ名を調べる
 
 ゲームを起動してから、`--window` を付けずに動かす。
 
@@ -51,12 +51,12 @@ python -m dondafolio watch live
 ```
 
 表示中のウィンドウのタイトルの一覧が標準エラーに出て、終了コード 2 で終わる。「」の中がタイトル。
-一覧はファイルに書かない。ほかのアプリのウィンドウタイトルも出るので、人に見せるときは気をつける。
+一覧はファイルに書かない。ほかのアプリのウィンドウ名も出るので、人に見せるときは気をつける。
 
 ## 始める
 
 ```
-python -m dondafolio watch live --window "<ウィンドウタイトル>"
+python -m dondafolio watch live --window "<ウィンドウ名>"
 ```
 
 - タイトルは、空白も含めて完全に一致させる。同じタイトルのウィンドウが 2 つ以上あると、1 つになるまで取り込まない
@@ -83,12 +83,12 @@ Ctrl+C を押す。`state.txt` は `待機` になり、終了コードは 0。
 - ログに書けなくなっても監視は続く。理由を標準エラーに 1 回出し、書けるようになったら続きから残す
 - 古いログは自動では消えない。要らなければ手で消す
 
-**不具合の報告に付けるときは、先に中身を見る。** 曲名やウィンドウタイトルが入っているので、見せたくない所は消してから渡す。
+**不具合の報告に付けるときは、先に中身を見る。** 曲名やウィンドウ名が入っているので、見せたくない所は消してから渡す。
 
 ## リザルトを記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates
+python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates
 ```
 
 `--templates` だけを付けると、[標準の認識用データ](check-images.md#標準の認識用データ)を使う。
@@ -133,7 +133,7 @@ python -m dondafolio watch live --window "<ウィンドウタイトル>" --recor
 ### 曲名も記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウタイトル>" --record --templates --songs
+python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates --songs
 ```
 
 `--songs` だけを付けると、[標準の楽曲リスト](song-list.md#標準の楽曲リスト)を使う。曲名と副題は入るが、★は入らない。
@@ -150,7 +150,7 @@ python -m dondafolio watch live --window "<ウィンドウタイトル>" --recor
 - 演奏の前の画面で曲名が決まらず、同じプレイのリザルトで確かに決まったら、演奏の前の画面の字の形もその曲名で覚える。
   学習したことを標準エラーに出し、次からは演奏の前にも決まる
 - 演奏の前の画面で決まらなかった曲名は、字の形を `dondafolio.sqlite3` に残す。演奏を途中でやめても、
-  [ウィンドウの「開始画面」のタブ](gui.md#演奏の前の画面の曲名を入力する)で教えられる
+  [ウィンドウの「曲名の手動登録」のタブ](gui.md#演奏の前の画面の曲名を入力する)で教えられる
 - 曲名が決まらなくても、画像とほかの値は残る。理由と、[曲名の学習方法](#認識できなかった曲名を学習させる)を標準エラーに出す
 
 **日本語の OCR の入れ方。** Windows の設定の「時刻と言語」→「言語と地域」で日本語を追加し、
@@ -242,7 +242,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
 1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）・サポート（`support`）・オート（`auto`）のほかは空のまま残る
 
    ```
-   python -m dondafolio watch live --window "<ウィンドウタイトル>" --record
+   python -m dondafolio watch live --window "<ウィンドウ名>" --record
    ```
 
 2. 監視を止め、`live/plays.tsv` を `local/answers.tsv` へ写す（`local` フォルダは作っておく）。元のファイルは直さない

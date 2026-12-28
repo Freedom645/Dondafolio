@@ -34,7 +34,7 @@ class Server(Protocol):
         ...
 
 
-# ポート、ほかの PC からも開けるようにするか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ。関数はサーバのスレッドから呼ばれる
+# ポート、同じネットワークからのアクセスを許可するか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ。関数はサーバのスレッドから呼ばれる
 OpenServer = Callable[
     [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object]], Server]
 
@@ -126,7 +126,7 @@ class LiveStream:
         except Exception as error:  # 何が起きても、記録と監視は続ける
             in_use = isinstance(error, OSError) and error.errno == errno.EADDRINUSE
             reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
-            self._waiting.put(f"配信を開始できません（監視は続けます）: {reason}")
+            self._waiting.put(f"OBS・スマホ用ページを使えません（監視は続けます）: {reason}")
             self.close()
         else:
             if self._keys is not None:
@@ -147,7 +147,7 @@ class LiveStream:
             self._keyboard = self._open_keyboard(key_map.map.keys(), on_key)
             self._keyboard.start()
         except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._waiting.put(f"キー入力を配信できません（監視は続けます）: {error or type(error).__name__}")
+            self._waiting.put(f"入力表示を使えません（監視は続けます）: {error or type(error).__name__}")
             self._stop_keyboard()
 
     def _stop_keyboard(self) -> None:
@@ -266,7 +266,7 @@ class LiveStream:
         try:
             step(self._events)
         except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._waiting.put(f"配信の送信に失敗: {type(error).__name__}: {error}")
+            self._waiting.put(f"OBS・スマホ用ページへの送信に失敗: {type(error).__name__}: {error}")
 
     def _write_logs(self) -> None:
         while True:
