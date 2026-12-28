@@ -22,6 +22,20 @@ class Column:
     left_aligned: bool
 
 
+def shorten(text: str, room: int, measure: Callable[[str], int]) -> str:
+    """room に入らなければ、終わりを「…」にする。measure は字の幅を測る。"""
+    if measure(text) <= room:
+        return text
+    short, long = 0, len(text)  # 入る字数を挟み込む
+    while long - short > 1:
+        middle = (short + long) // 2
+        if measure(text[:middle] + "…") <= room:
+            short = middle
+        else:
+            long = middle
+    return text[:short] + "…"
+
+
 class Table(tkinter.Canvas):
     """縦は行の単位で、横は画素の単位で動く。"""
 
@@ -184,17 +198,7 @@ class Table(tkinter.Canvas):
             return text
         if (known := self._fitted.get((text, width))) is not None:
             return known
-        room, fitted = width - MARGIN * 2, text
-        if self._font.measure(text) > room:
-            short, long = 0, len(text)  # 入る字数を挟み込む
-            while long - short > 1:
-                middle = (short + long) // 2
-                if self._font.measure(text[:middle] + "…") <= room:
-                    short = middle
-                else:
-                    long = middle
-            fitted = text[:short] + "…"
-        self._fitted[text, width] = fitted
+        self._fitted[text, width] = fitted = shorten(text, width - MARGIN * 2, self._font.measure)
         return fitted
 
     # 利用者の操作

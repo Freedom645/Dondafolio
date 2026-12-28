@@ -13,9 +13,20 @@ from ...domain.release import Release, Version
 from .about_dialog import AboutDialog
 from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog, SettingsDialog
+from .help_line import HelpLine
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import INTRO_TAB, AboutView, Actions, Controls, NamingView, SettingsTab, SharingView, menus
+from .presenter import (
+    INTRO_TAB,
+    AboutView,
+    Actions,
+    Controls,
+    NamingView,
+    SettingsTab,
+    SharingView,
+    main_help,
+    menus,
+)
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
@@ -28,6 +39,9 @@ TEXT_WIDTHS = {  # 左にそろえる列
     "日時": 140, "曲名": 220, "リザルトの曲名": 220, "副題": 160, "難易度": 80, "スコアの種類": 90, "王冠": 90,
     "区分": 90, "状態": 140,
 }
+
+
+TAB_HELPS = ("tab_log", "tab_bests", "tab_plays", "tab_intros", "tab_charts")  # helps.MAIN の名前。タブの順
 
 
 class RecordTable:
@@ -91,6 +105,9 @@ class TkWindow:
         page.pack(fill="both", expand=True)
         page.columnconfigure(0, weight=1)
         page.rowconfigure(2, weight=1)
+        self._controls = Controls(False, False, False)
+        self.help = HelpLine(page)
+        self.help.grid(row=3, column=0, sticky="ew", padx=PAD, pady=(PAD, 0))
         self._build_monitoring(page)
         self._build_notice(page)
         self._build_tabs(page)
@@ -111,6 +128,11 @@ class TkWindow:
         ]
         for part in parts:
             part.pack(side="left", padx=PAD)
+        for button, name in ((self._start, "start"), (self._stop, "stop"), (self._settings, "settings")):
+            self._explain(button, name)
+
+    def _explain(self, widget: tkinter.Misc, name: str) -> None:
+        self.help.attach(widget, lambda: main_help(name, self._controls))
 
     def _build_notice(self, page: ttk.Frame) -> None:
         self._notice = ttk.Frame(page)
@@ -119,6 +141,7 @@ class TkWindow:
         self._notice_text.pack(side="left", padx=PAD)
         self._open_language = ttk.Button(self._notice, text="Windows の設定を開く")
         self._open_language.pack(side="right", padx=PAD)
+        self._explain(self._open_language, "language")
         self._notice.grid_remove()
 
     def _build_tabs(self, page: ttk.Frame) -> None:
@@ -137,13 +160,18 @@ class TkWindow:
         self._intros = RecordTable(tabs, INTRO_TAB, INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
         self._charts = RecordTable(tabs, "難易度表", CHART_COLUMNS)
+        self._explain(self._name, "name")
+        self._explain(self._name_intro, "name_intro")
+        self.help.attach_tabs(tabs, lambda index: main_help(TAB_HELPS[index], self._controls))
 
     def _build_menus(self, actions: Actions) -> None:
         self._mark = BrowserMark(self._root)
         bar = tkinter.Menu(self._root, tearoff=False)
         self._menus: list[tkinter.Menu] = []
-        for name, items in menus(Controls(False, False, False), actions):
+        self._on_menu_select(bar, lambda active: self.help.hide("menu"))
+        for place, (name, items) in enumerate(menus(self._controls, actions)):
             menu = tkinter.Menu(bar, tearoff=False)
+            self._on_menu_select(menu, lambda active, place=place: self._explain_item(place, active))
             for item in items:
                 menu.add_command(label=item.text, command=item.act, accelerator=item.key)
                 if item.browser:  # 押せないときは Tk が薄くする。薄い印を渡すと、見えなくなる
@@ -153,6 +181,24 @@ class TkWindow:
             bar.add_cascade(label=name, menu=menu)
             self._menus.append(menu)
         self._root.configure(menu=bar)
+
+    def _on_menu_select(self, menu: tkinter.Menu, act: Callable[[str], None]) -> None:
+        """メニューバーに出るのは Tk が作る写しで、選んでいる項目は、知らせの届いた写し（%W）だけが知っている。"""
+        menu.tk.call("bind", str(menu), "<<MenuSelect>>", f"{menu.register(act)} [%W index active]")
+
+    def _explain_item(self, place: int, active: str) -> None:
+        """左から place 番目のメニューの、active の位置の項目の説明を出す。"""
+        index = int(active) if active.isdigit() else self._highlighted_item(place)
+        if index is None:
+            self.help.hide("menu", str(place))
+        else:
+            self.help.show("menu", str(place), lambda: menus(self._controls, self._actions)[place][1][index].help)
+
+    def _highlighted_item(self, place: int) -> int | None:
+        """押せない項目を選んでいるときの位置。Tk からは分からない。"""
+        from ...infra.menus import highlighted_item
+
+        return highlighted_item(int(self._root.wm_frame(), 16), place)
 
     def _show_menus(self, controls: Controls) -> None:
         for menu, (_, items) in zip(self._menus, menus(controls, self._actions), strict=True):
@@ -241,6 +287,8 @@ class TkWindow:
             button.state(["!disabled" if enabled else "disabled"])
         self._name.configure(text="曲名を修正" if controls.rename else "曲名を入力")
         self._show_menus(controls)
+        self._controls = controls
+        self.help.refresh()
 
     def show_status(self, text: str) -> None:
         self._status.set(str(text))
