@@ -1,6 +1,8 @@
 """使い方のページの、リンク切れと、決まりに反するものが無いか。"""
+import json
 import re
 from pathlib import Path
+from xml.etree import ElementTree
 
 import pytest
 
@@ -25,14 +27,17 @@ def test_the_contents_list_every_section_by_its_heading():
 
 
 def test_nothing_is_loaded_from_outside():
-    loaded = re.findall(r'<(?:img|script|link|iframe)\b[^>]*?\b(?:src|href)="([^"]+)"', PAGE)
+    canonical = f'<link rel="canonical" href="{MANUAL_URL}">'  # 正しい URL を示すだけで、読み込まない
+    assert PAGE.count(canonical) == 1
+    page = PAGE.replace(canonical, "")
+    loaded = re.findall(r'<(?:img|script|link|iframe)\b[^>]*?\b(?:src|href)="([^"]+)"', page)
     assert sorted(loaded) == sorted(["favicon.ico", "style.css", *(f"images/{name}" for name in SCREENSHOTS)])
     assert not re.search(r"url\(|@import", (SITE / "style.css").read_text(encoding="utf-8"))
 
 
 def test_only_the_icon_and_known_screenshots_are_published():
     files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
-    assert files == {"index.html", "style.css", "favicon.ico", *(f"images/{name}" for name in SCREENSHOTS)}
+    assert files == {"index.html", "style.css", "favicon.ico", "sitemap.xml", *(f"images/{name}" for name in SCREENSHOTS)}
 
 
 def test_images_are_described():
@@ -77,3 +82,26 @@ def test_problems_can_be_reported_without_an_account(name):
 def test_the_app_opens_this_page():
     assert MANUAL_URL == "https://freedom645.github.io/Dondafolio/"
     assert MANUAL_URL in (SITE.parent / "release" / "README.txt").read_text(encoding="utf-8")
+
+
+def test_search_engines_and_shared_links_get_the_address_of_this_page():
+    assert re.findall(r'<link rel="canonical" href="([^"]+)">', PAGE) == [MANUAL_URL]
+    assert re.findall(r'<meta property="og:url" content="([^"]+)">', PAGE) == [MANUAL_URL]
+    sitemap = ElementTree.parse(SITE / "sitemap.xml").getroot()
+    assert [loc.text for loc in sitemap.iter("{http://www.sitemaps.org/schemas/sitemap/0.9}loc")] == [MANUAL_URL]
+
+
+def test_the_structured_data_describes_a_free_unofficial_windows_app():
+    [text] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', PAGE, re.DOTALL)
+    data = json.loads(text)
+    assert (data["@type"], data["name"], data["url"]) == ("SoftwareApplication", "Dondafolio", MANUAL_URL)
+    assert data["offers"]["price"] == "0" and "Windows" in data["operatingSystem"] and "非公式" in data["description"]
+    assert not {"aggregateRating", "review"} & set(data)
+
+
+def test_every_display_page_is_introduced():
+    """docs/stream.md の「ページ」の表と、同じ種類を紹介する。"""
+    table = (SITE.parent / "docs" / "stream.md").read_text(encoding="utf-8")
+    pages = re.findall(r"^\| `http://127\.0\.0\.1:14516/([a-z-]+/)` \|", table, re.MULTILINE)
+    section = PAGE.split('<section id="stream">')[1].split("</section>")[0]
+    assert pages and sorted(re.findall(r"<code>([a-z-]+/)</code>", section)) == sorted(pages)

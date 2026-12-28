@@ -65,6 +65,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 ## ページ
 
 ポートを変えたときは、`14516` をその番号に読み替える。
+ページを足したら、`site/index.html` の「配信とスマホで使う」にも、見えるものと使いどころを足す。
 
 | URL | 中身 | 指定できる値 |
 |---|---|---|
