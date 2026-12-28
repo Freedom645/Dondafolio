@@ -823,8 +823,7 @@ def test_real_window(tmp_path, preferences):
                 for pressable in (False, True):
                     window.show_controls(Controls(not pressable, pressable, True, stream=pressable))
                     labels.append(file.entrycget(0, "label"))
-                    marks.append(str(tools.entrycget(0, "image")) == str(
-                        window._mark.normal if pressable else window._mark.disabled))
+                    marks.append(str(tools.entrycget(0, "image")) == str(window._mark.normal))
                     streams.append(tools.entrycget(0, "state"))
                     tools.invoke(0)  # 押せないときは、何も起きない
                 marks.extend(bool(str(menu.entrycget(index, "image"))) for menu, index in ((tools, 1), (tools, 2), (manual, 0)))

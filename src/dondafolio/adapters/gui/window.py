@@ -144,6 +144,8 @@ class TkWindow:
             menu = tkinter.Menu(bar, tearoff=False)
             for item in items:
                 menu.add_command(label=item.text, command=item.act, accelerator=item.key)
+                if item.browser:  # 押せないときは Tk が薄くする。薄い印を渡すと、見えなくなる
+                    menu.entryconfigure("end", image=self._mark.normal, compound="right")
                 if item.key:
                     self._root.bind(f"<{item.key}>", lambda event, act=item.act: act())
             bar.add_cascade(label=name, menu=menu)
@@ -154,9 +156,6 @@ class TkWindow:
         for menu, (_, items) in zip(self._menus, menus(controls, self._actions), strict=True):
             for index, item in enumerate(items):
                 menu.entryconfigure(index, label=item.text, state="normal" if item.enabled else "disabled")
-                if item.browser:
-                    image = self._mark.normal if item.enabled else self._mark.disabled
-                    menu.entryconfigure(index, image=image, compound="right")
 
     # Window として presenter から呼ばれる
 
