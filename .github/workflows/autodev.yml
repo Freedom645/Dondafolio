@@ -3,6 +3,8 @@ name: autodev
 on:
   schedule:
     - cron: "17 */4 * * *"
+    # 2026-12-28 だけ 1 時間ごとに動かす。毎年この日に動くので、終わったら消す
+    - cron: "17 5-7,9-11,13-14 28 12 *"
   workflow_dispatch:
   issues:
     types: [labeled]
