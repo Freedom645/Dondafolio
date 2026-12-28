@@ -2,8 +2,8 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
-from dataclasses import dataclass, replace
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
@@ -52,6 +52,7 @@ from ..update_install import (
 )
 from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
+from . import helps
 from .preferences import Form, Preferences
 from .records import PLAY_COLUMNS, ChartView, Records, read_chart_view, read_records, read_tweet
 
@@ -60,9 +61,14 @@ PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 INTRO_TAB = "曲名の手動登録"  # タブの名前。行があれば、後ろに件数を付ける
 CLOSING = "終了処理中…（完了後に閉じます）"
+CLOSING_REASON = "終了処理中です"
+STOPPING_REASON = "停止処理中です"
+INSTALLING_REASON = "更新の途中です"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
 SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
 SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
+STREAM_TEXT = "OBS・スマホ用の表示ページを使う"
+STREAM_KEYS_TEXT = "入力表示を使用する"
 STREAM_LAN_TEXT = (
     "同一ネットワークからのアクセスを許可\n"
     "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
@@ -102,14 +108,65 @@ class SettingsTab(StrEnum):
     DEVELOPER = "開発者向け"
 
 
-def can_choose_screenshot(form: Form) -> bool:
-    """設定のダイアログで、スクリーンショットのキーと音を選べるか。"""
-    return form.screenshot
+def setting_reasons(form: Form) -> dict[str, str]:
+    """設定のダイアログで、ほかの項目によっては選べない項目と、選べない理由。空なら選べる。"""
+    no_screenshot = "" if form.screenshot else f"「{SCREENSHOT_TEXT}」をオンにしてください"
+    no_stream = "" if form.stream else f"「{STREAM_TEXT}」をオンにしてください"
+    no_keys = "" if form.stream_keys else f"「{STREAM_KEYS_TEXT}」をオンにしてください"
+    return {
+        "screenshot_key": no_screenshot,
+        "screenshot_sound": no_screenshot,
+        "stream_lan": no_stream,
+        "stream_keys": no_stream,
+        "key_layout": no_stream or no_keys,
+    }
+
+
+def setting_help(name: str, form: Form) -> str:
+    """設定のダイアログのヘルプ欄に出す文。name は helps.SETTINGS のもの。"""
+    return _explained(helps.SETTINGS[name], setting_reasons(form).get(name, ""))
+
+
+def main_help(name: str, controls: Controls) -> str:
+    """メインウィンドウのヘルプ欄に出す文。name は helps.MAIN のもの。"""
+    return _explained(helps.MAIN[name], controls.reasons.get(name, ""))
+
+
+def _explained(text: str, reason: str) -> str:
+    return f"{text}。{reason}" if reason else text
+
+
+Describe = Callable[[], str]
+
+
+class HelpChoice:
+    """ヘルプ欄に、どの部品の説明を出すか。
+
+    カーソル（pointer）、キーボード（keyboard）、メニュー（menu）のうち、最後に選んだものを出す。
+    """
+
+    def __init__(self) -> None:
+        self._shown: dict[str, tuple[str, Describe]] = {}  # 選んだ順
+
+    def show(self, kind: str, owner: str, describe: Describe) -> None:
+        self._shown.pop(kind, None)
+        self._shown[kind] = owner, describe
+
+    def hide(self, kind: str, owner: str | None = None) -> None:
+        """owner があれば、それを出しているときだけ。離れた知らせは、次を選んだ知らせより後に届くことがある。"""
+        if kind in self._shown and owner in (None, self._shown[kind][0]):
+            del self._shown[kind]
+
+    def text(self) -> str:
+        if not self._shown:
+            return ""
+        _, describe = list(self._shown.values())[-1]
+        return describe()
 
 
 @dataclass(frozen=True)
 class Controls:
-    """押せるか。"""
+    """押せるか。Presenter は decided で作り、押せないものには必ず理由を付ける。"""
 
     start: bool
     stop: bool
@@ -120,14 +177,21 @@ class Controls:
     share: bool = False  # 「曲名認識の改善に協力する」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
     stream: bool = False  # 「OBS・スマホ用ページを開く」
+    reasons: Mapping[str, str] = field(default_factory=dict, compare=False)  # 上の名前と、押せない理由
+
+    @classmethod
+    def decided(cls, rename: bool, **reasons: str) -> Controls:
+        """理由が空のものだけを押せるようにする。"""
+        return cls(rename=rename, reasons=reasons, **{name: not reason for name, reason in reasons.items()})
 
 
 @dataclass(frozen=True)
 class MenuItem:
-    """メニューの 1 項目。text と enabled のほかは、いつも同じ。"""
+    """メニューの 1 項目。text と enabled と help のほかは、いつも同じ。"""
 
     text: str
     act: Callable[[], None]
+    help: str  # ヘルプ欄に出す文。押せなければ、その理由も入る
     enabled: bool = True
     browser: bool = False  # ブラウザを開く。印を付ける
     key: str = ""  # 同じことをするキー
@@ -265,25 +329,28 @@ class Actions(Protocol):
 
 def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem]]]:
     """メニューバーに左から並べるメニューの名前と、上から並べる項目。項目の数と順番は変わらない。"""
+    def explain(name: str) -> str:
+        return main_help(name, controls)
+
     return [
         ("ファイル", [
             MenuItem("監視を停止" if controls.stop else "監視を開始", actions.toggle_monitoring,
-                     controls.start or controls.stop),
-            MenuItem("データフォルダを開く", actions.open_folder),
-            MenuItem("記録を読み直す", actions.reload_records, key="F5"),
-            MenuItem("設定", actions.open_settings, controls.settings),
-            MenuItem("終了", actions.close),
+                     explain("stop" if controls.stop else "start"), controls.start or controls.stop),
+            MenuItem("データフォルダを開く", actions.open_folder, explain("open_folder")),
+            MenuItem("記録を読み直す", actions.reload_records, explain("reload"), key="F5"),
+            MenuItem("設定", actions.open_settings, explain("settings"), controls.settings),
+            MenuItem("終了", actions.close, explain("close")),
         ]),
         ("ツール", [
-            MenuItem("OBS・スマホ用ページを開く", actions.open_stream, controls.stream, browser=True),
-            MenuItem("成果をツイート", actions.open_tweet, controls.tweet, browser=True),
-            MenuItem("曲名認識の改善に協力する…", actions.open_sharing, controls.share),
+            MenuItem("OBS・スマホ用ページを開く", actions.open_stream, explain("stream"), controls.stream, browser=True),
+            MenuItem("成果をツイート", actions.open_tweet, explain("tweet"), controls.tweet, browser=True),
+            MenuItem("曲名認識の改善に協力する…", actions.open_sharing, explain("share"), controls.share),
         ]),
         ("ヘルプ", [
-            MenuItem("使い方", actions.open_manual, browser=True),
-            MenuItem("不具合を報告", actions.open_report_form, browser=True),
-            MenuItem("更新を確認", actions.check_updates),
-            MenuItem("バージョン情報", actions.open_about),
+            MenuItem("使い方", actions.open_manual, explain("manual"), browser=True),
+            MenuItem("不具合を報告", actions.open_report_form, explain("report"), browser=True),
+            MenuItem("更新を確認", actions.check_updates, explain("check_updates")),
+            MenuItem("バージョン情報", actions.open_about, explain("about")),
         ]),
     ]
 
@@ -721,13 +788,65 @@ class Presenter:
         self._refresh()
 
     def _can_name(self) -> bool:
-        return self._is_editable() and self._selected is not None
+        return not self._why_not_name()
 
     def _can_share(self) -> bool:
-        return self._is_editable() and self._desktop.can_share() and bool(self._records.taught)
+        return not self._why_not_share()
 
     def _can_name_intro(self) -> bool:
-        return self._is_editable() and self._selected_intro is not None
+        return not self._why_not_name_intro()
+
+    # 押せない理由。空なら押せる
+
+    def _why_not_name(self) -> str:
+        return self._why_busy("監視中は曲名を入力できません") or (
+            "プレイ履歴で行を選んでください" if self._selected is None else "")
+
+    def _why_not_name_intro(self) -> str:
+        return self._why_busy("監視中は曲名を入力できません") or (
+            f"「{INTRO_TAB}」で行を選んでください" if self._selected_intro is None else "")
+
+    def _why_not_share(self) -> str:
+        if busy := self._why_busy("監視中は選べません"):
+            return busy
+        if not self._desktop.can_share():
+            return "データを送るフォームがありません"
+        return "" if self._records.taught else "送れる曲がありません。曲名を入力すると送れます"
+
+    def _why_not_stop(self) -> str:
+        if self._closing:
+            return CLOSING_REASON
+        if self._status == MonitorStatus.STOPPING:
+            return STOPPING_REASON
+        return "監視していません" if self._status == MonitorStatus.STOPPED else ""
+
+    def _why_not_tweet(self) -> str:
+        if self._closing:
+            return CLOSING_REASON
+        return "" if self._records.plays else "プレイ履歴がありません"
+
+    def _why_not_stream(self) -> str:
+        if self._closing:
+            return CLOSING_REASON
+        if self._pages_running:
+            return ""
+        if not self._form.stream:
+            return f"設定で「{STREAM_TEXT}」をオンにしてください"
+        if self._installing:
+            return INSTALLING_REASON
+        return "準備中か、開始できませんでした（詳細は「ログ」タブ）"
+
+    def _why_busy(self, monitoring: str) -> str:
+        """止まっているときだけできることを、今できない理由。monitoring は、監視中のときの理由。"""
+        if self._closing:
+            return CLOSING_REASON
+        if self._installing:
+            return INSTALLING_REASON
+        if self._naming:
+            return "曲名を記録しています"
+        if self._status == MonitorStatus.STOPPING:
+            return STOPPING_REASON
+        return "" if self._status == MonitorStatus.STOPPED else monitoring
 
     def _amend(self, **values: str | bool) -> None:
         self._form = replace(self._form, **values)
@@ -928,20 +1047,19 @@ class Presenter:
         self._window.show_controls(self._controls())
 
     def _is_editable(self) -> bool:
-        return self._status == MonitorStatus.STOPPED and not (self._closing or self._installing or self._naming)
+        return not self._why_busy("監視中")
 
     def _controls(self) -> Controls:
-        editable = self._is_editable()
-        return Controls(
-            start=editable,
-            stop=self._status in (MonitorStatus.STARTING, MonitorStatus.RUNNING) and not self._closing,
-            settings=editable,
-            name=self._can_name(),
+        return Controls.decided(
             rename=self._selected is not None and _has_title(self._records.targets[self._selected]),
-            tweet=bool(self._records.plays) and not self._closing,
-            share=self._can_share(),
-            name_intro=self._can_name_intro(),
-            stream=self._pages_running and not self._closing,
+            start=self._why_busy("すでに監視しています"),
+            stop=self._why_not_stop(),
+            settings=self._why_busy("監視中は変更できません"),
+            name=self._why_not_name(),
+            tweet=self._why_not_tweet(),
+            share=self._why_not_share(),
+            name_intro=self._why_not_name_intro(),
+            stream=self._why_not_stream(),
         )
 
     def _log(self, text: str) -> None:

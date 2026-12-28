@@ -5,16 +5,20 @@ from dataclasses import replace
 from tkinter import filedialog, ttk
 
 from ..program import installed_version
+from .help_line import HelpLine
 from .hint_entry import HintEntry
 from .preferences import Form
 from .presenter import (
     SCREENSHOT_KEY_CHOICES,
     SCREENSHOT_SOUND_TEXT,
     SCREENSHOT_TEXT,
+    STREAM_KEYS_TEXT,
     STREAM_LAN_TEXT,
+    STREAM_TEXT,
     Actions,
     SettingsTab,
-    can_choose_screenshot,
+    setting_help,
+    setting_reasons,
 )
 
 PAD = 4
@@ -94,15 +98,18 @@ class SettingsDialog(Dialog):
         self._screenshot_key = tkinter.StringVar(window, form.screenshot_key)
         self._screenshot_sound = tkinter.BooleanVar(window, form.screenshot_sound)
 
+        self.help = HelpLine(page)
         self.tabs = ttk.Notebook(page)  # 大きさは、一番大きいタブに合う
         self.tabs.pack(fill="both", expand=True)
         self.pages = {tab: ttk.Frame(self.tabs, padding=PAD * 2) for tab in SettingsTab}
         for tab, content in self.pages.items():
             self.tabs.add(content, text=tab)
+        self.help.attach_tabs(self.tabs, lambda index: setting_help(list(SettingsTab)[index].name, self.form()))
         self._build_recording(self.pages[SettingsTab.RECORDING])
         self._build_stream(self.pages[SettingsTab.STREAM])
         self._build_updates(self.pages[SettingsTab.UPDATES], actions)
         self._build_developer(self.pages[SettingsTab.DEVELOPER], actions)
+        self._show_stream()
 
         self.message = ttk.Label(page)
         self.message.pack(anchor="w", padx=PAD, pady=(PAD, 0))
@@ -116,70 +123,86 @@ class SettingsDialog(Dialog):
         self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
         for button in (self.save, self.cancel):
             button.pack(side="left", padx=PAD, pady=PAD)
+        for part, name in ((self.version, "version"), (self.save, "save"), (self.cancel, "cancel")):
+            self._explain(part, name)
+        self.help.pack(fill="x", padx=PAD, pady=(PAD, 0))
         window.resizable(True, False)
         self.show(parent)
 
     def show_tab(self, tab: SettingsTab) -> None:
         self.tabs.select(self.pages[tab])
 
+    def _explain(self, widget: tkinter.Misc, name: str) -> None:
+        self.help.attach(widget, lambda: setting_help(name, self.form()))
+
     def _build_recording(self, page: ttk.Frame) -> None:
         page.columnconfigure(1, weight=1)
         self._place(
-            page, 0, "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
+            page, 0, "folder", "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
             ttk.Button(page, text="参照…", command=self._choose_folder))
-        ttk.Checkbutton(page, text="リザルトを画像保存", variable=self._save_images).grid(
-            row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
-        ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests).grid(
-            row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        save_images = ttk.Checkbutton(page, text="リザルトを画像保存", variable=self._save_images)
+        import_bests = ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests)
         self.screenshot = ttk.Checkbutton(
-            page, text=SCREENSHOT_TEXT, variable=self._screenshot, command=self._show_screenshot)
-        self.screenshot.grid(row=3, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+            page, text=SCREENSHOT_TEXT, variable=self._screenshot, command=self._show_choices)
+        for row, (box, name) in enumerate((
+            (save_images, "save_images"), (import_bests, "import_bests"), (self.screenshot, "screenshot"),
+        ), 1):
+            box.grid(row=row, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+            self._explain(box, name)
         choices = ttk.Frame(page)
         choices.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
-        ttk.Label(choices, text="キー").pack(side="left")
+        key = ttk.Label(choices, text="キー")
+        key.pack(side="left")
         self.screenshot_key = ttk.Combobox(
             choices, textvariable=self._screenshot_key, values=SCREENSHOT_KEY_CHOICES, state="readonly", width=5)
         self.screenshot_key.pack(side="left", padx=(PAD, PAD * 3))
         self.screenshot_sound = ttk.Checkbutton(choices, text=SCREENSHOT_SOUND_TEXT, variable=self._screenshot_sound)
         self.screenshot_sound.pack(side="left")
-        self._show_screenshot()
+        for part, name in (
+            (key, "screenshot_key"), (self.screenshot_key, "screenshot_key"), (self.screenshot_sound, "screenshot_sound"),
+        ):
+            self._explain(part, name)
         self._place(
-            page, 5, "難易度表", HintEntry(page, self._chart_table, "使わない"),
+            page, 5, "chart_table", "難易度表", HintEntry(page, self._chart_table, "使わない"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
 
     def _build_stream(self, page: ttk.Frame) -> None:
         self.stream = ttk.Checkbutton(
-            page, text="OBS・スマホ用の表示ページを使う", variable=self._stream, command=self._show_stream)
+            page, text=STREAM_TEXT, variable=self._stream, command=self._show_stream)
         self.stream.pack(anchor="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(page, text=STREAM_LAN_TEXT, variable=self._stream_lan)
         self.lan.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
-            page, text="入力表示を使用する", variable=self._stream_keys, command=self._show_stream)
+            page, text=STREAM_KEYS_TEXT, variable=self._stream_keys, command=self._show_stream)
         self.keys.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
         layout = ttk.Frame(page)
         layout.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
         ttk.Label(layout, text="キー（左から カッ・ドン・ドン・カッ）").pack(side="left")
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
-        self._show_stream()
+        for part, name in (
+            (self.stream, "stream"), (self.lan, "stream_lan"), (self.keys, "stream_keys"), (layout, "key_layout"),
+        ):
+            self._explain(part, name)
 
     def _build_updates(self, page: ttk.Frame, actions: Actions) -> None:
-        ttk.Checkbutton(page, text="起動時に更新をチェック", variable=self._check_updates).pack(
-            anchor="w", padx=PAD, pady=PAD)
+        automatic = ttk.Checkbutton(page, text="起動時に更新をチェック", variable=self._check_updates)
         self.check = ttk.Button(page, text="更新を確認", command=actions.check_updates)
-        self.check.pack(anchor="w", padx=PAD, pady=PAD)
+        for part, name in ((automatic, "check_updates"), (self.check, "check_now")):
+            part.pack(anchor="w", padx=PAD, pady=PAD)
+            self._explain(part, name)
 
     def _build_developer(self, page: ttk.Frame, actions: Actions) -> None:
         page.columnconfigure(1, weight=1)
         ttk.Label(page, text="通常は変更不要です").grid(row=0, column=0, columnspan=3, sticky="w", padx=PAD, pady=PAD)
         self.titles = ttk.Combobox(page, textvariable=self._title)
         self.refresh = ttk.Button(page, text="一覧を取得", command=actions.refresh_titles)
-        self._place(page, 1, "監視対象のウィンドウ名", self.titles, self.refresh)
+        self._place(page, 1, "title", "監視対象のウィンドウ名", self.titles, self.refresh, "refresh")
         self._place(
-            page, 2, "楽曲リスト", HintEntry(page, self._songs, "標準の楽曲リスト"),
+            page, 2, "songs", "楽曲リスト", HintEntry(page, self._songs, "標準の楽曲リスト"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv")))
         self._place(
-            page, 3, "認識用データ", HintEntry(page, self._templates, "標準の認識用データ"),
+            page, 3, "templates", "認識用データ", HintEntry(page, self._templates, "標準の認識用データ"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 
     def form(self) -> Form:
@@ -193,25 +216,32 @@ class SettingsDialog(Dialog):
             screenshot=self._screenshot.get(), screenshot_key=self._screenshot_key.get(),
             screenshot_sound=self._screenshot_sound.get())
 
-    def _show_screenshot(self) -> None:
-        for choice in (self.screenshot_key, self.screenshot_sound):
-            choice.state(["!disabled" if can_choose_screenshot(self.form()) else "disabled"])
+    def _show_choices(self) -> None:
+        """ほかの項目によって選べるかが変わる項目に、今の値を反映する。"""
+        choices = {
+            "screenshot_key": self.screenshot_key, "screenshot_sound": self.screenshot_sound,
+            "stream_lan": self.lan, "stream_keys": self.keys, "key_layout": self.layout,
+        }
+        for name, reason in setting_reasons(self.form()).items():
+            choices[name].state(["disabled" if reason else "!disabled"])
+        self.help.refresh()
 
     def _show_stream(self) -> None:
         """表示ページを使わないときは、アクセスの許可と入力表示を選べなくし、選んであれば外す。"""
-        streaming = self._stream.get()
-        if not streaming:
+        if not self._stream.get():
             self._stream_lan.set(False)
             self._stream_keys.set(False)
-        for box in (self.lan, self.keys):
-            box.state(["!disabled" if streaming else "disabled"])
-        self.layout.state(["!disabled" if self._stream_keys.get() else "disabled"])
+        self._show_choices()
 
-    @staticmethod
-    def _place(page: ttk.Widget, row: int, name: str, field: ttk.Widget, button: ttk.Button) -> None:
-        ttk.Label(page, text=name).grid(row=row, column=0, sticky="w", padx=PAD, pady=PAD)
+    def _place(self, page: ttk.Widget, row: int, name: str, text: str, field: ttk.Widget, button: ttk.Button,
+               button_name: str = "") -> None:
+        """name と button_name は説明の名前。button_name が無ければ、ボタンにも name の説明を出す。"""
+        label = ttk.Label(page, text=text)
+        label.grid(row=row, column=0, sticky="w", padx=PAD, pady=PAD)
         field.grid(row=row, column=1, sticky="ew", padx=PAD, pady=PAD)
         button.grid(row=row, column=2, sticky="ew", padx=PAD, pady=PAD)
+        for part, part_name in ((label, name), (field, name), (button, button_name or name)):
+            self._explain(part, part_name)
 
     def _choose_folder(self) -> None:
         if path := filedialog.askdirectory(parent=self.window, title="保存先フォルダ"):
