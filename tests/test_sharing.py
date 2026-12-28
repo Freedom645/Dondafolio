@@ -149,10 +149,10 @@ def test_the_form_is_opened_only_after_the_data_is_shown(folder):
     assert "前にもフォームを開いた" in window.sharing.summary
 
 
-def test_the_button_is_hidden_without_a_form(folder):
+def test_nothing_can_be_sent_without_a_form(folder):
     teach(folder, DRUM, 1)
     window = window_of(folder, FakeDesktop(), can_share=lambda: False)
-    assert window.controls.share is None
+    assert window.controls.share is False
     window.actions.open_sharing()
     assert window.sharing is None
 

@@ -4,6 +4,7 @@ from collections.abc import Callable
 from tkinter import font, ttk
 
 from ...domain.release import Release, Version
+from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog
 from .markdown import DEEPEST, parse
 from .presenter import Actions
@@ -14,6 +15,7 @@ EXPLANATION = (
     "この選択は、後から「設定」で変更できます。"
 )
 
+DISABLED_TEXT = "#888888"
 # ボタンの役割ごとの、ふだん、指したとき、押したときの色と、字の色
 COLORS = {
     "Cancel": ("#e1e4e8", "#d0d5db", "#bcc3cb", "#24292f"),
@@ -36,7 +38,7 @@ def add_button_styles(parent: tkinter.Misc) -> None:
             name, background=normal, foreground=text, bordercolor=pressed, lightcolor=normal, darkcolor=normal,
             relief="flat", padding=(14, 5), anchor="center")
         shades = [("disabled", "#eeeeee"), ("pressed", pressed), ("active", over)]
-        style.map(name, background=shades, lightcolor=shades, darkcolor=shades, foreground=[("disabled", "#888888")])
+        style.map(name, background=shades, lightcolor=shades, darkcolor=shades, foreground=[("disabled", DISABLED_TEXT)])
 
 
 def show_markdown(field: tkinter.Text, source: str) -> None:
@@ -80,6 +82,7 @@ class UpdateDialog(Dialog):
         """installable なら「更新」で入れ替える。そうでなければ、ダウンロードページを開くだけ。"""
         super().__init__(parent, "新しいバージョン")
         add_button_styles(self.window)
+        self._mark = BrowserMark(self.window, COLORS["Main"][-1], DISABLED_TEXT)  # ボタンの字と同じ色
         self._release = release
         self._actions = actions
         self._dismissed: Callable[[], None] | None = None  # 閉じる操作を、閉じる代わりに知らせる先
@@ -106,6 +109,8 @@ class UpdateDialog(Dialog):
         self.later, self.skip, self.main = self._offer(
             ("キャンセル", self.close, "Cancel"),
             ("スキップ", self._closing(lambda: actions.skip_update(release.version)), "Skip"), main)
+        if not installable:
+            self._mark.put_on(self.main)
         self.show(parent)
 
     def show_progress(self, text: str) -> None:
@@ -116,6 +121,7 @@ class UpdateDialog(Dialog):
         self._dismissed = None
         self.message.configure(text=text)
         self.later, self.main = self._offer(("閉じる", self.close, "Cancel"), self._download())
+        self._mark.put_on(self.main)
 
     def dismiss(self) -> None:
         (self._dismissed or self.close)()

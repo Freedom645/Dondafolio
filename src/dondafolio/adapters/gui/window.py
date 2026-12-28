@@ -10,10 +10,11 @@ from pathlib import Path
 from tkinter import ttk
 
 from ...domain.release import Release, Version
+from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import INTRO_TAB, Actions, Controls, NamingView, SettingsTab, SharingView
+from .presenter import INTRO_TAB, Actions, Controls, NamingView, SettingsTab, SharingView, menus
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
@@ -29,7 +30,7 @@ TEXT_WIDTHS = {  # 左にそろえる列
 
 
 class RecordTable:
-    """1 つのタブの中身。添える文、更新のボタン、表。"""
+    """1 つのタブの中身。添える文、ボタン、表。"""
 
     def __init__(self, tabs: ttk.Notebook, name: str, columns: Sequence[str]) -> None:
         self._tabs = tabs
@@ -40,22 +41,20 @@ class RecordTable:
         page.rowconfigure(1, weight=1)
         self.note = ttk.Label(page)
         self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
-        self.reload = ttk.Button(page, text="更新")
-        self.reload.grid(row=0, column=2, columnspan=2, padx=PAD, pady=PAD)
         self._buttons = ttk.Frame(page)
-        self._buttons.grid(row=0, column=1)
+        self._buttons.grid(row=0, column=1, columnspan=2)
         self.table = Table(page, [
             Column(name, TEXT_WIDTHS.get(name) or max(70, len(name) * 13 + 20), name in TEXT_WIDTHS) for name in columns])
         down = ttk.Scrollbar(page, command=self.table.yview)
         across = ttk.Scrollbar(page, orient="horizontal", command=self.table.xview)
         self.table.report_yview(down.set)
         self.table.configure(xscrollcommand=across.set)
-        self.table.grid(row=1, column=0, columnspan=3, sticky="nsew")
-        down.grid(row=1, column=3, sticky="ns")
-        across.grid(row=2, column=0, columnspan=3, sticky="ew")
+        self.table.grid(row=1, column=0, columnspan=2, sticky="nsew")
+        down.grid(row=1, column=2, sticky="ns")
+        across.grid(row=2, column=0, columnspan=2, sticky="ew")
 
     def add_button(self, text: str) -> ttk.Button:
-        """「更新」の左に足す。"""
+        """表の右上に足す。"""
         button = ttk.Button(self._buttons, text=text)
         button.pack(side="left", padx=PAD, pady=PAD)
         return button
@@ -103,8 +102,6 @@ class TkWindow:
         self._start = ttk.Button(row, text="開始")
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
-        self._manual = ttk.Button(row, text="使い方")
-        self._stream = ttk.Button(row, text="OBS・スマホ用ページを開く")
         parts = [
             self._start, self._stop, self._settings,
             ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
@@ -112,7 +109,6 @@ class TkWindow:
         ]
         for part in parts:
             part.pack(side="left", padx=PAD)
-        self._manual.pack(side="right", padx=PAD)
 
     def _build_notice(self, page: ttk.Frame) -> None:
         self._notice = ttk.Frame(page)
@@ -135,28 +131,42 @@ class TkWindow:
         self._log.pack(side="left", fill="both", expand=True)
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
-        self._share = self._plays.add_button("データを送る")
-        self._tweet = self._plays.add_button("成果をツイート")
         self._name = self._plays.add_button("曲名を入力")
         self._intros = RecordTable(tabs, INTRO_TAB, INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
         self._charts = RecordTable(tabs, "難易度表", CHART_COLUMNS)
 
+    def _build_menus(self, actions: Actions) -> None:
+        self._mark = BrowserMark(self._root)
+        bar = tkinter.Menu(self._root, tearoff=False)
+        self._menus: list[tkinter.Menu] = []
+        for name, items in menus(Controls(False, False, False), actions):
+            menu = tkinter.Menu(bar, tearoff=False)
+            for item in items:
+                menu.add_command(label=item.text, command=item.act, accelerator=item.key)
+                if item.browser:  # 押せないときは Tk が薄くする。薄い印を渡すと、見えなくなる
+                    menu.entryconfigure("end", image=self._mark.normal, compound="right")
+                if item.key:
+                    self._root.bind(f"<{item.key}>", lambda event, act=item.act: act())
+            bar.add_cascade(label=name, menu=menu)
+            self._menus.append(menu)
+        self._root.configure(menu=bar)
+
+    def _show_menus(self, controls: Controls) -> None:
+        for menu, (_, items) in zip(self._menus, menus(controls, self._actions), strict=True):
+            for index, item in enumerate(items):
+                menu.entryconfigure(index, label=item.text, state="normal" if item.enabled else "disabled")
+
     # Window として presenter から呼ばれる
 
     def connect(self, actions: Actions) -> None:
         self._actions = actions
+        self._build_menus(actions)
         self._start.configure(command=actions.start)
         self._stop.configure(command=actions.stop)
         self._settings.configure(command=actions.open_settings)
-        self._manual.configure(command=actions.open_manual)
-        self._stream.configure(command=actions.open_stream)
         self._open_language.configure(command=actions.open_language_settings)
-        for table in (self._bests, self._plays, self._intros, self._charts):
-            table.reload.configure(command=actions.reload_records)
         self._name.configure(command=actions.open_naming)
-        self._tweet.configure(command=actions.open_tweet)
-        self._share.configure(command=actions.open_sharing)
         self._plays.table.on_select = actions.select_play
         self._name_intro.configure(command=actions.open_intro_naming)
         self._intros.table.on_select = actions.select_intro
@@ -209,19 +219,10 @@ class TkWindow:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
             (controls.name, self._name), (controls.name_intro, self._name_intro),
-            (controls.stream, self._stream), (controls.tweet, self._tweet),
-            (controls.share, self._share),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
         self._name.configure(text="曲名を修正" if controls.rename else "曲名を入力")
-        if controls.share is None:
-            self._share.pack_forget()
-        elif not self._share.winfo_manager():
-            self._share.pack(side="left", padx=PAD, pady=PAD, before=self._tweet)
-        if controls.stream is None:
-            self._stream.pack_forget()
-        else:
-            self._stream.pack(side="right", padx=PAD)
+        self._show_menus(controls)
 
     def show_status(self, text: str) -> None:
         self._status.set(str(text))

@@ -53,6 +53,10 @@ class Desktop(Protocol):
         """OS の言語の設定を開く。利用者が押したときだけ呼ぶ。"""
         ...
 
+    def open_folder(self, folder: Path) -> None:
+        """今あるフォルダをエクスプローラーで開く。利用者が押したときだけ呼ぶ。"""
+        ...
+
     def open_manual(self) -> None:
         """使い方のページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -95,6 +99,11 @@ class WindowsDesktop:
         from ..infra.shell import open_language_settings
 
         open_language_settings()
+
+    def open_folder(self, folder: Path) -> None:
+        from ..infra.shell import open_folder
+
+        open_folder(folder)
 
     def open_manual(self) -> None:
         from ..infra.shell import open_manual

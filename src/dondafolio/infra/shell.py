@@ -2,6 +2,7 @@
 import ctypes
 import os
 import sys
+from pathlib import Path
 from urllib.parse import quote
 
 LANGUAGE_PAGE = "ms-settings:regionlanguage"  # 「時刻と言語」→「言語と地域」
@@ -9,7 +10,7 @@ MANUAL_URL = "https://freedom645.github.io/Dondafolio/"  # site/ を GitHub Page
 STREAM_URL = "http://127.0.0.1:14516/"  # `infra/server.py` の既定の場所
 TWEET_URL = "https://x.com/intent/tweet?text="  # この後に文を付ける。開いた画面で、利用者が投稿を押すまで投稿されない
 # 教えた曲名のデータを送る Google フォーム。この後に文を付ける。開いた画面で、利用者が送信を押すまで送られない。
-# 空なら、送るボタンを出さない
+# 空なら、送るためのメニューの項目を押せなくする
 SHARING_FORM_URL = (
     "https://docs.google.com/forms/d/e/1FAIpQLSetXjrBNN4UZpa8mmMvRNk_MZovuyDM02CMQVlHgW8rMpJIvw/viewform"
     "?usp=pp_url&entry.874082726=")
@@ -19,6 +20,12 @@ RELEASE_URL = "https://github.com/Freedom645/Dondafolio/releases/tag/v"  # こ�
 def open_language_settings() -> None:
     """開けなければ OSError。"""
     _open(LANGUAGE_PAGE)
+
+
+def open_folder(folder: Path) -> None:
+    """今あるフォルダを、エクスプローラーで開く。開けなければ OSError。"""
+    # 終わりに区切りを付け、同じ名前の .exe があっても、フォルダのほうを開く
+    _open(os.path.join(folder.absolute(), ""))
 
 
 def open_manual() -> None:

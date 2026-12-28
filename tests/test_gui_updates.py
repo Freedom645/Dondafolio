@@ -280,6 +280,7 @@ def test_real_update_dialog():
         assert dialog.is_open() and dialog.cancel.instate(["disabled"])
         window.show_update_failure("わざと")
         assert dialog.message.cget("text") == "わざと" and dialog.main.cget("text") == "ダウンロードページを開く"
+        assert dialog.main.cget("image")  # ブラウザを開く印
         dialog.main.invoke()
         assert not dialog.is_open()
         window.show_update(NEW, FakeUpdates.current, True)
