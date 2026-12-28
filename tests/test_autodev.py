@@ -85,6 +85,63 @@ def test_choose_order_and_skips():
     assert flow.choose(issues[:2]) is None
 
 
+def test_priority_comes_before_author_and_number():
+    issues = [issue(1, "OWNER", "autodev", "autodev:low"), issue(2, "OWNER", "autodev"),
+              issue(3, flow.BOT, "autodev", "autodev:high"), issue(4, "OWNER", "autodev:high")]
+    order = []
+    while chosen := flow.choose(issues):
+        order.append(chosen["number"])
+        issues.remove(chosen)
+    assert order == [3, 2, 1]  # 4 には autodev が無い
+
+
+def test_both_priorities_count_as_high():
+    issues = [issue(1, "OWNER", "autodev"), issue(2, "OWNER", "autodev", "autodev:low", "autodev:high")]
+    assert flow.choose(issues)["number"] == 2
+
+
+def test_priority_does_not_break_the_order_of_a_plan():
+    issues = [issue(1, flow.BOT, "autodev", "autodev:low"), issue(2, flow.BOT, "autodev", "autodev:high")]
+    for i in issues:
+        i["body"] = "b\n\n<!-- plan:10 -->"
+    assert flow.choose(issues)["number"] == 1
+    assert flow.choose(issues, 2)["number"] == 2  # 所有者が頼んだときは、今までどおり
+    issues[0]["labels"] = []  # 任せるのをやめたものは待たない
+    assert flow.choose(issues)["number"] == 2
+
+
+@pytest.mark.parametrize("body, numbers", [
+    ("Depends on #1", [1]), ("b\r\n\r\n- depends on: #1, #2、#30\r\nb", [1, 2, 30]), ("Depends on #1\nDepends on #2", [1, 2]),
+    ("Depends on #99", []), ("これは Depends on #1 と書く", []), ("Depends on #1 が終わってから", []), ("#1 を見る", []), (None, [])])
+def test_dependencies_are_whole_lines(body, numbers):
+    assert flow.unmet({"body": body}, {1, 2, 30}) == numbers
+
+
+def test_issues_wait_until_their_dependencies_close():
+    waiting = issue(3, "OWNER", "autodev", "autodev:high")
+    waiting["body"] = "Depends on #1, #2"
+    issues = [waiting, issue(4, "OWNER", "autodev")]
+    assert flow.choose(issues, opened={2, 3, 4})["number"] == 4
+    assert flow.choose(issues, 3, opened={2, 3, 4}) is None
+    assert flow.choose(issues, opened={3, 4})["number"] == 3
+
+
+@pytest.mark.parametrize("names, body, ok, said", [
+    ([], "b", True, ""), (["autodev:high"], "b", True, ""), (["autodev:low"], "b", False, "定期実行に回します"),
+    ([], "Depends on #8", False, "#8 が閉じるのを待ちます"), ([], "Depends on #7", True, "")])
+def test_labelling_does_not_start_postponed_issues(tmp_path, monkeypatch, names, body, ok, said):
+    wanted = issue(3, "OWNER", "autodev", *names)
+    wanted["body"] = body
+    monkeypatch.setattr(flow, "api", lambda path: [wanted, issue(8, "stranger")])  # ほかの人の Issue にも依存できる
+    for k, v in {"GITHUB_REPOSITORY_OWNER": "OWNER", "AUTODEV_ENABLED": "true", "HAS_TOKEN": "true", "HUMAN": "true",
+                 "REQUESTED": "3", "GITHUB_OUTPUT": str(tmp_path / "out"),
+                 "GITHUB_STEP_SUMMARY": str(tmp_path / "sum")}.items():
+        monkeypatch.setenv(k, v)
+    flow.gate()
+    assert (tmp_path / "out").read_text() == f"go={str(ok).lower()}\nplan=false\n"
+    assert said in ((tmp_path / "sum").read_text(encoding="utf-8") if said else "")
+
+
 def test_choose_only_the_requested_issue():
     issues = [issue(3, "OWNER", "autodev"), issue(4, flow.BOT, "autodev"), issue(5, "OWNER", "autodev", "autodev:blocked")]
     assert flow.choose(issues, 4)["number"] == 4

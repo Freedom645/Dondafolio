@@ -17,10 +17,14 @@ from autodev import guard
 
 WORK = Path(".autodev")
 READY, HUMAN, BLOCKED, IDLE = "autodev", "autodev:needs-human", "autodev:blocked", "autodev:goals-done"
+HIGH, LOW = "autodev:high", "autodev:low"
 BOT = "github-actions[bot]"
 MAX_ATTEMPTS = 3
 FAILED_MARK = "<!-- autodev:failed -->"
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+#(\d+)\b", re.IGNORECASE)  # GitHub が Issue を閉じる書き方
+# 行の全体が「Depends on #1, #2」のものだけ。文の途中に出てくるものは数えない
+DEPENDS = re.compile(r"^[ \t]*(?:[-*][ \t]+)?depends on:?[ \t]+(#\d+(?:[ \t]*[,、][ \t]*#\d+)*)[ \t]*\r?$",
+                     re.IGNORECASE | re.MULTILINE)
 
 
 def run(*args: str, check: bool = True, stdin: str | None = None) -> str:
@@ -86,24 +90,51 @@ def plan_id(issue: dict) -> str | None:
     return found[1] if found and issue["user"]["login"] == BOT else None
 
 
+def open_numbers() -> set[int]:
+    """開いている Issue と PR の番号。ほかの人が書いたものも含む。"""
+    return {i["number"] for i in api("issues?state=open&per_page=100")}
+
+
+def unmet(issue: dict, opened: Collection[int]) -> list[int]:
+    """本文の「Depends on」に書いてある番号のうち、まだ開いているもの。"""
+    return sorted({int(n) for found in DEPENDS.findall(issue["body"] or "") for n in re.findall(r"\d+", found)} & set(opened))
+
+
+def priority(issue: dict) -> int:
+    """小さいほど先。両方のラベルが付いていれば、高いほうとする。"""
+    names = labels(issue)
+    return 0 if HIGH in names else 2 if LOW in names else 1
+
+
+def postponed(issue: dict, opened: Collection[int]) -> str | None:
+    """ラベル autodev を付けても、すぐには始めない理由。始めてよければ None。"""
+    if numbers := unmet(issue, opened):
+        return "、".join(f"#{n}" for n in numbers) + " が閉じるのを待ちます"
+    return f"ラベル {LOW} が付いているので、定期実行に回します" if priority(issue) == 2 else None
+
+
 def requested() -> int | None:
     """所有者がラベルを付けて頼んだ Issue の番号。定期実行と手動の実行では None。"""
     return int(os.environ.get("REQUESTED") or 0) or None
 
 
-def choose(issues: list[dict], only: int | None = None, reviewing: Collection[int] = ()) -> dict | None:
-    """reviewing は in_review の番号。PR が重ならないように、選ばない。"""
+def choose(issues: list[dict], only: int | None = None, reviewing: Collection[int] = (),
+           opened: Collection[int] = ()) -> dict | None:
+    """reviewing は in_review の番号。PR が重ならないように、選ばない。opened は open_numbers の番号。"""
     stopped = [i for i in issues if labels(i) & {HUMAN, BLOCKED} or i["number"] in reviewing]
 
     def waits(issue: dict) -> bool:
-        """同じ計画の Issue は順に依存するので、前のものが止まっていたら待つ。"""
+        """依存先が開いていたら待つ。同じ計画の Issue は順に依存するので、優先度が違っても、前のものを待つ。"""
+        if unmet(issue, opened):
+            return True
         plan = plan_id(issue)
-        return plan is not None and any(plan_id(s) == plan and s["number"] < issue["number"] for s in stopped)
+        before = [i for i in issues if i in stopped or only is None and READY in labels(i)]
+        return plan is not None and any(plan_id(i) == plan and i["number"] < issue["number"] for i in before)
 
     ready = [i for i in issues if READY in labels(i) and i not in stopped and not waits(i)
              and only in (None, i["number"])]
-    # 所有者が自分で書いた Issue を先に、あとは番号の順に
-    return min(ready, key=lambda i: (i["user"]["login"] == BOT, i["number"]), default=None)
+    # 優先度が同じなら、所有者が自分で書いた Issue を先に、あとは番号の順に
+    return min(ready, key=lambda i: (priority(i), i["user"]["login"] == BOT, i["number"]), default=None)
 
 
 def situation(issues: list[dict]) -> str:
@@ -137,10 +168,13 @@ def gate() -> None:
     if stop:
         summary(stop)
         return output(go="false", plan="false")
-    if requested():
-        return output(go="true", plan="false")
-    issues = all_issues("open")
-    plan = choose(issues, reviewing=in_review()) is None
+    issues, opened = all_issues("open"), open_numbers()
+    if number := requested():
+        reason = next((postponed(i, opened) for i in issues if i["number"] == number), None)
+        if reason:
+            summary(f"#{number}: {reason}")
+        return output(go=str(not reason).lower(), plan="false")
+    plan = choose(issues, reviewing=in_review(), opened=opened) is None
     for idle in [i for i in issues if IDLE in labels(i)]:
         if situation(issues) in (idle["body"] or ""):
             plan = False
@@ -169,7 +203,7 @@ def file_issues() -> None:
 
 def pick() -> None:
     reviewing = in_review()
-    issue = choose(all_issues("open"), requested(), reviewing)
+    issue = choose(all_issues("open"), requested(), reviewing, open_numbers())
     if not issue:
         summary(f"#{requested()} を閉じる PR がもう開いているので、何もしません" if requested() in reviewing
                 else "実装できる Issue がありません")
