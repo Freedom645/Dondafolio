@@ -984,6 +984,24 @@ def texts(widget):
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_the_window_is_settled_before_a_dialog_can_open():
+    """表示の知らせが残ったままダイアログを開くと、Tk がダイアログを隠したままにすることがある。"""
+    from dondafolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        late = []
+        for name in ("<Map>", "<Visibility>"):
+            window._root.bind(name, lambda event, name=name: str(event.widget) == "." and late.append(name))
+        window._root.update()
+        assert window._root.winfo_ismapped() and late == []
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
     from dondafolio.adapters.gui.hint_entry import HintEntry
     from dondafolio.adapters.gui.window import TkWindow
