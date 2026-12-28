@@ -148,7 +148,7 @@ table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: cen
 }
 
 /* -------------------------------------------------- 集計タイル
- * 「プレー数」「打鍵数」のような見出し + 数字の組を並べる。
+ * 「プレイ数」「打鍵数」のような見出し + 数字の組を並べる。
  */
 .df-tiles {
   display: flex;

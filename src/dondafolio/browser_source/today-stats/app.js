@@ -1,6 +1,6 @@
 // /today-stats/ — 1 日の統計
 //
-// ★別のプレー数（クリア / 失敗）、王冠と難易度の内訳、日別の打鍵数グラフ。
+// ★別のプレイ数（クリア / 失敗）、王冠と難易度の内訳、日別の打鍵数グラフ。
 //
 //   ?days=7           日別グラフの日数（1〜90、既定 7）
 //   ?date=2026-12-04  別の日を見る（既定は現在のプレイ日）
@@ -35,7 +35,7 @@
 
   function renderTiles(s) {
     tiles.textContent = "";
-    Dondafolio.tile(tiles, "プレー", Dondafolio.num(s.plays), "回");
+    Dondafolio.tile(tiles, "プレイ", Dondafolio.num(s.plays), "回");
     Dondafolio.tile(tiles, "打鍵", Dondafolio.num((s.notes || {}).total));
     Dondafolio.tile(tiles, "平均スコア", Dondafolio.num(s.average_score));
     Dondafolio.tile(tiles, "最高スコア", Dondafolio.num(s.best_score));
@@ -79,7 +79,7 @@
     });
   }
 
-  // ★別。棒はプレー数で、クリアと失敗に塗り分ける。
+  // ★別。棒はプレイ数で、クリアと失敗に塗り分ける。
   // **★不明（曲が分からなかったプレイ）も残す。**
   function renderStars(stars) {
     starBox.textContent = "";
