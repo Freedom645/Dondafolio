@@ -827,8 +827,12 @@ def test_the_version_is_shown_without_monitoring(monkeypatch, version, shown):
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form("out", updates_asked=True))
         window._settings.invoke()
-        window._root.update()
         label, save = window._dialog.version, window._dialog.save
+        deadline = time.monotonic() + LIMIT
+        window._root.update()
+        while not label.winfo_ismapped() and time.monotonic() < deadline:  # 混んでいると、出るまでに間がある
+            time.sleep(0.002)
+            window._root.update()
         assert label.cget("text") == shown and label.winfo_ismapped()
         assert label.winfo_rootx() + label.winfo_width() <= save.winfo_rootx()  # ボタンに重ならない
     finally:
