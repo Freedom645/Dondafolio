@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import threading
+import time
 import uuid
 from contextlib import closing
 
@@ -17,6 +19,9 @@ from .winrt_calls import explained, prepare_threads, wait_for
 
 FRAME_BUFFERS = 2
 COPY_TIMEOUT = 2.0  # GPU から画像を写すのを待つ上限（秒）
+# ウィンドウが閉じた直後に取り込みを終えると、Windows の GraphicsCaptureSession.close が戻らないことがある
+SETTLE_TIME = 0.5  # ウィンドウが閉じていたとき、取り込みを終える前に待つ時間（秒）
+CLOSE_TIMEOUT = 3.0  # 取り込みの後始末を待つ上限（秒）
 BORDERLESS_BUILD = 20348  # 取り込んでいる印の枠を消せる、最初の Windows のビルド番号。Windows 10 はすべてこれより小さい
 
 D3D_DRIVER_TYPE_HARDWARE = 1
@@ -195,16 +200,33 @@ class WindowCapture:
         return self._windows.is_foreground(self._handle)
 
     def close(self) -> None:
-        """何度呼んでもよい。一部が失敗しても、残りを片付けてから OSError にする。"""
+        """何度呼んでもよい。一部が失敗しても、残りを片付けてから OSError にする。
+
+        後始末が CLOSE_TIMEOUT 秒で終わらなければ、待つのをやめて OSError にする。
+        別の daemon スレッドで行うので、戻ってこなくても、監視とアプリは終われる。
+        """
         self._pool = None
-        failure = None
-        while self._opened:
-            try:
-                self._opened.pop().close()
-            except (OSError, RuntimeError) as error:
-                failure = failure or error
-        if failure is not None:
-            raise OSError(f"キャプチャの終了処理に失敗: {failure}") from failure
+        opened, self._opened = self._opened, []
+        if not opened:
+            return
+        if self.is_closed():
+            time.sleep(SETTLE_TIME)
+        failures: list[Exception] = []
+
+        def close_all() -> None:
+            while opened:
+                try:
+                    opened.pop().close()
+                except Exception as error:  # 何が起きても、残りを片付ける
+                    failures.append(error)
+
+        closer = threading.Thread(target=close_all, name="dondafolio-capture-close", daemon=True)
+        closer.start()
+        closer.join(CLOSE_TIMEOUT)
+        if closer.is_alive():
+            raise OSError("キャプチャの終了処理がタイムアウト")
+        if failures:
+            raise OSError(f"キャプチャの終了処理に失敗: {failures[0]}") from failures[0]
 
     def _keep(self, resource):
         self._opened.append(resource)
