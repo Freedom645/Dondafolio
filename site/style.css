@@ -141,6 +141,32 @@ code { font-family: Consolas, "BIZ UDGothic", monospace; font-size: 0.95em; back
 pre { overflow-x: auto; margin: 1rem 0; padding: 1rem 1.25rem; background: var(--mist); line-height: 1.6; }
 pre code { padding: 0; background: none; white-space: pre-wrap; }
 
+/* 配信での置き方の図。1920×1080 に幅 400 のページを並べたときの、おおよその割合 */
+.layout {
+  display: grid;
+  grid-template: minmax(0, 4fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(5.5rem, 21%);
+  gap: 0.4rem;
+  max-width: 44em;
+  aspect-ratio: 16 / 9;
+  padding: 0.4rem;
+  background: var(--ink);
+  font-size: 0.85rem;
+  line-height: 1.4;
+  text-align: center;
+}
+.layout .side, .layout .under { display: grid; gap: 0.4rem; }
+.layout .side { grid-area: 1 / 2 / 3 / 3; }
+.layout .under { grid-template-columns: 1fr 1fr; }
+.layout .game, .layout .side > div, .layout .under > div { display: grid; place-items: center; min-width: 0; background: #fff; }
+.layout .game { background: var(--mist); font-size: 1.1rem; font-weight: 700; }
+
+/* 連携で指定するフォルダの図 */
+.tree { max-width: 26em; padding: 1rem; border: 1px solid #b9c1da; border-radius: 0.4rem; line-height: 1.6; overflow-wrap: anywhere; }
+.tree ul { list-style: none; margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.tree li { margin: 0; padding: 0.1rem 0.6rem; }
+.tree .pick { border-left: 4px solid var(--don); background: #fdeeea; font-weight: 700; }
+.tree .pick ul { font-weight: 400; }
+
 /* 注意書き。色だけに頼らず、始めに「重要」か「注意」と書く */
 .caution { margin: 1.5rem 0; padding: 1rem 1.25rem; border-left: 5px solid var(--don); background: #fdeeea; max-width: 44em; }
 .caution > strong:first-child { display: block; color: #a32d17; }

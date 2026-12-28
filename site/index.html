@@ -3,16 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dondafolio の使い方</title>
-<meta name="description" content="太鼓の達人 ドンダフルフェスティバル（Steam 版）のプレイ結果を、画面から自動で記録する Windows 用ツールの使い方。">
+<title>Dondafolio | 太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール</title>
+<meta name="description" content="太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコアや自己ベストを、画面から自動で記録する Windows 用の無料ツールです。記録は OBS の配信画面に出したり、スマホで見たりできます。個人が作っている非公式のツールです。">
+<link rel="canonical" href="https://freedom645.github.io/Dondafolio/">
+<meta property="og:title" content="Dondafolio | 太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール">
+<meta property="og:description" content="太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコアや自己ベストを、画面から自動で記録する Windows 用の無料ツールです。記録は OBS の配信画面に出したり、スマホで見たりできます。個人が作っている非公式のツールです。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://freedom645.github.io/Dondafolio/">
+<meta property="og:locale" content="ja_JP">
+<meta property="og:site_name" content="Dondafolio">
+<meta name="twitter:card" content="summary">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Dondafolio",
+  "description": "太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコアや自己ベストを、画面から自動で記録する Windows 用の無料ツールです。記録は OBS の配信画面に出したり、スマホで見たりできます。個人が作っている非公式のツールです。",
+  "url": "https://freedom645.github.io/Dondafolio/",
+  "downloadUrl": "https://github.com/Freedom645/Dondafolio/releases",
+  "applicationCategory": "UtilitiesApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "inLanguage": "ja",
+  "isAccessibleForFree": true,
+  "offers": {"@type": "Offer", "price": "0", "priceCurrency": "JPY"}
+}
+</script>
 </head>
 <body>
 <header class="intro">
   <div class="wrap">
     <h1>遊んだ結果を、自動で記録する</h1>
-    <p>Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam 版）のリザルト画面を画像認識で読み取り、スコアや自己ベストを自動で記録する Windows 用のツールです。非公式のツールで、ゲームのプロセスやファイルには触れません。</p>
+    <p>Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコア自動記録・配信支援ツールです。リザルト画面を画像認識で読み取ってスコアや自己ベストを記録し、OBS の配信画面やスマホにも出せます。Windows 用の非公式のツールで、ゲームのプロセスやファイルには触れません。</p>
     <figure>
       <img src="images/main.png" width="860" height="360" alt="監視中の Dondafolio。ログに、曲名、スコア、王冠、難易度、自己ベスト更新が出ている。">
       <figcaption>1 曲プレイした後の画面。曲名と数値はサンプルです。</figcaption>
@@ -43,6 +66,8 @@
     <p>機能紹介</p>
     <ul>
       <li><a href="#features">主な機能</a></li>
+      <li><a href="#stream">配信とスマホで使う</a></li>
+      <li><a href="#tools">ほかのツールと連携する</a></li>
     </ul>
   </div>
   <div>
@@ -90,9 +115,72 @@
     <li><strong>譜面ごとの自己ベスト</strong>: Dondafolio で記録した最高スコアを、<a href="#records">表</a>で見られます</li>
     <li><strong>プレイ履歴の一覧</strong>: 記録したプレイを、新しい順に 500 件まで見られます</li>
     <li><strong>表計算ソフトで開ける形式（TSV）での出力</strong>: プレイ履歴を<a href="#data">ファイル</a>にも書き出します</li>
-    <li><strong>OBS での表示</strong>: いまの曲、直近の結果、本日の成果などを、<a href="#obs">OBS の「ブラウザ」で表示</a>できます。初期設定はオフです</li>
-    <li><strong>外部ツールとの連携</strong>: ゲームの状態と結果を、ほかのツールが読める<a href="#data">ファイル</a>に書き出します</li>
+    <li><strong>OBS・スマホでの表示</strong>: いまの曲、直近の結果、本日の成果などを、<a href="#stream">配信の画面やスマホに表示</a>できます。初期設定はオフです</li>
+    <li><strong>外部ツールとの連携</strong>: ゲームの状態と結果を、<a href="#tools">ほかのツール</a>が読める<a href="#data">ファイル</a>に書き出します</li>
   </ul>
+</section>
+
+<section id="stream">
+  <h2>配信とスマホで使う</h2>
+  <p>選んでいる曲の自己ベストや本日の成果などを、1 つずつ別のページとして開けます。OBS に並べても、スマホで開いても使えます。使いたいものだけを選んでください。</p>
+  <h3>配信の画面に出すページ</h3>
+  <ul>
+    <li><strong>選んでいる曲</strong> <code>song-history/</code><br>難易度ごとの★・王冠・自己ベストと、過去のプレイ。選曲中に、これまでの記録を視聴者と見るときに</li>
+    <li><strong>いまの曲</strong> <code>now-playing/</code><br>曲名、副題、難易度、★。途中から見に来た人にも、何の曲かを伝えたいときに</li>
+    <li><strong>直近のプレイ</strong> <code>recent/</code><br>新しい順に 10 件の結果。少し前の曲の結果を見せておきたいときに</li>
+    <li><strong>本日の成果</strong> <code>today/</code><br>その日の結果の表と集計。配信の終わりに、1 日を振り返るときに</li>
+    <li><strong>打鍵数</strong> <code>keycount/</code><br>その日の良・可・不可・連打と合計、プレイごとの内訳。その日に叩いた数を話題にしたいときに</li>
+    <li><strong>キー入力</strong> <code>input/</code><br>演奏中のドンとカッを、太鼓と流れる音符で。キーボードで遊ぶ手元の動きを見せたいときに。<a href="#settings">設定</a>で「入力表示を使用する」もオンにします</li>
+    <li><strong>1 日の統計</strong> <code>today-stats/</code><br>★別のプレイ数、王冠と難易度の内訳、日別の打鍵数。休憩中や選曲中に、その日の傾向を見せるときに</li>
+  </ul>
+  <h3>スマホや別の PC で見るページ</h3>
+  <ul>
+    <li><strong>自己ベストの一覧</strong> <code>scores/</code><br>検索、絞り込み、並べ替えのできる一覧。次に遊ぶ曲を、手元で探すときに</li>
+    <li><strong>ログ</strong> <code>log/</code><br>Dondafolio の今の状態と、起きたこと。ゲームの画面を切り替えずに、記録できているか確かめるときに</li>
+  </ul>
+  <h3>配信での置き方の例</h3>
+  <figure>
+    <div class="layout">
+      <div class="game">ゲーム画面</div>
+      <div class="side"><div>選んでいる曲</div><div>本日の成果</div></div>
+      <div class="under"><div>いまの曲</div><div>キー入力</div></div>
+    </div>
+    <figcaption>ゲーム画面を少し小さくし、空いた右と下に並べた例。大きさは目安です。</figcaption>
+  </figure>
+  <p>ページは 1 つずつ別のソースになるので、好きな場所に置けます。足し方は「<a href="#obs">OBS に出す</a>」を見てください。</p>
+  <h3>スマホでの開き方</h3>
+  <ol>
+    <li>「設定」の「OBS・スマホ表示」のタブで「OBS・スマホ用の表示ページを使う」と「同一ネットワークからのアクセスを許可」にチェックを入れ、「保存」を押してください。v0.5.0 までは、設定にタブはありません。</li>
+    <li>「開始」を押して、監視を始めてください。Windows のファイアウォールの確認が出たら、「プライベート ネットワーク」だけを許可してください。</li>
+    <li>「ツール」メニューの「OBS・スマホ用ページを開く」を選んでください。PC のブラウザに、ページの一覧と QR コードが出ます。</li>
+    <li>スマホを PC と同じネットワーク（自宅の Wi-Fi など）につなぎ、カメラで QR コードを読み取ってください。一覧が開くので、見たいページを選んでください。</li>
+  </ol>
+  <p class="caution"><strong>注意</strong>Dondafolio を開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られるようになります（v0.5.0 までは監視中だけです）。自宅など、信頼できるネットワークでだけ使ってください。</p>
+</section>
+
+<section id="tools">
+  <h2>ほかのツールと連携する</h2>
+  <p>Dondafolio は、ゲームの状態と結果をファイルに書き出します。対応するツールは、このファイルを読んで動きます。</p>
+  <h3>配信のタイムスタンプを自動で作る</h3>
+  <p><a href="https://github.com/Freedom645/inf-timestamper">INF-TIMESTAMPER</a> と組み合わせると、配信で遊んだ曲と結果から、YouTube のチャプター用のタイムスタンプを自動で作れます。配信の後に、動画を見返して曲の始まりを探す手間を減らせます。</p>
+  <ol>
+    <li>INF-TIMESTAMPER の「太鼓の達人」のタブで、<strong>Dondafolio のフォルダの中の <code>data</code></strong> を指定してください。</li>
+    <li>Dondafolio で「開始」を押してから遊んでください。</li>
+  </ol>
+  <figure>
+    <div class="tree">
+      <strong>Dondafolio のフォルダ</strong>
+      <ul>
+        <li>Dondafolio.exe など</li>
+        <li class="pick">data ← これを指定する
+          <ul><li>state.txt</li><li>playing.json</li><li>result.json</li></ul>
+        </li>
+      </ul>
+    </div>
+    <figcaption>指定するのは、色の付いた <code>data</code> です。中のファイルは、連携に使うものだけを書いています。</figcaption>
+  </figure>
+  <p class="caution"><strong>注意</strong>Dondafolio のフォルダそのものを指定しないでください。「設定」で保存先フォルダを変えているときは、<code>data</code> の代わりに、そのフォルダを指定してください。</p>
+  <p>ファイルの形は<a href="https://github.com/Freedom645/Dondafolio/blob/main/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
 </section>
 
 <section id="requirements">
