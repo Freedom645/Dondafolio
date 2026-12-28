@@ -14,7 +14,7 @@ from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog, SettingsDialog
 from .naming_dialog import NamingDialog
 from .preferences import Form
-from .presenter import INTRO_TAB, Actions, Controls, NamingView, SharingView, menus
+from .presenter import INTRO_TAB, Actions, Controls, NamingView, SettingsTab, SharingView, menus
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
@@ -181,9 +181,11 @@ class TkWindow:
         else:
             self._dialog = SettingsDialog(self._root, form, self._actions)
 
-    def show_settings_message(self, text: str) -> None:
+    def show_settings_message(self, text: str, tab: SettingsTab | None = None) -> None:
         if dialog := self._open_dialog():
             dialog.message.configure(text=text)
+            if tab is not None:
+                dialog.show_tab(tab)
 
     def close_settings(self) -> None:
         if dialog := self._open_dialog():

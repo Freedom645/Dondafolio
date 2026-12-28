@@ -7,7 +7,7 @@ from tkinter import filedialog, ttk
 from ..program import installed_version
 from .hint_entry import HintEntry
 from .preferences import Form
-from .presenter import Actions
+from .presenter import Actions, SettingsTab
 
 PAD = 4
 
@@ -83,6 +83,35 @@ class SettingsDialog(Dialog):
         self._stream_keys = tkinter.BooleanVar(window, form.stream_keys)
         self._key_layout = tkinter.StringVar(window, form.key_layout)
 
+        self.tabs = ttk.Notebook(page)  # 大きさは、一番大きいタブに合う
+        self.tabs.pack(fill="both", expand=True)
+        self.pages = {tab: ttk.Frame(self.tabs, padding=PAD * 2) for tab in SettingsTab}
+        for tab, content in self.pages.items():
+            self.tabs.add(content, text=tab)
+        self._build_recording(self.pages[SettingsTab.RECORDING])
+        self._build_stream(self.pages[SettingsTab.STREAM])
+        self._build_updates(self.pages[SettingsTab.UPDATES], actions)
+        self._build_developer(self.pages[SettingsTab.DEVELOPER], actions)
+
+        self.message = ttk.Label(page)
+        self.message.pack(anchor="w", padx=PAD, pady=(PAD, 0))
+        bottom = ttk.Frame(page)
+        bottom.pack(fill="x")
+        self.version = ttk.Label(bottom, text=f"バージョン {installed_version() or '不明'}")  # 不具合の報告に書いてもらう
+        self.version.pack(side="left", padx=PAD)
+        buttons = ttk.Frame(bottom)
+        buttons.pack(side="right")
+        self.save = ttk.Button(buttons, text="保存", command=lambda: actions.apply_settings(self.form()))
+        self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
+        for button in (self.save, self.cancel):
+            button.pack(side="left", padx=PAD, pady=PAD)
+        window.resizable(True, False)
+        self.show(parent)
+
+    def show_tab(self, tab: SettingsTab) -> None:
+        self.tabs.select(self.pages[tab])
+
+    def _build_recording(self, page: ttk.Frame) -> None:
         page.columnconfigure(1, weight=1)
         self._place(
             page, 0, "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
@@ -91,56 +120,46 @@ class SettingsDialog(Dialog):
             row=1, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
         ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests).grid(
             row=2, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        self._place(
+            page, 3, "難易度表", HintEntry(page, self._chart_table, "使わない"),
+            ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
+
+    def _build_stream(self, page: ttk.Frame) -> None:
         self.stream = ttk.Checkbutton(
             page, text="OBS・スマホ用の表示ページを使う", variable=self._stream, command=self._show_stream)
-        self.stream.grid(row=3, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
+        self.stream.pack(anchor="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(
             page, text="同一ネットワークからのアクセスを許可（同じネットワークの誰でもプレイ履歴とログを見られます）",
             variable=self._stream_lan)
-        self.lan.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.lan.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
             page, text="入力表示を使用する", variable=self._stream_keys, command=self._show_stream)
-        self.keys.grid(row=5, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.keys.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
         layout = ttk.Frame(page)
-        layout.grid(row=6, column=1, columnspan=2, sticky="w", padx=(PAD * 12, PAD), pady=PAD)
+        layout.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
         ttk.Label(layout, text="キー（左から カッ・ドン・ドン・カッ）").pack(side="left")
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
         self._show_stream()
-        ttk.Checkbutton(page, text="起動時に更新をチェック", variable=self._check_updates).grid(
-            row=7, column=1, sticky="w", padx=PAD, pady=PAD)
+
+    def _build_updates(self, page: ttk.Frame, actions: Actions) -> None:
+        ttk.Checkbutton(page, text="起動時に更新をチェック", variable=self._check_updates).pack(
+            anchor="w", padx=PAD, pady=PAD)
         self.check = ttk.Button(page, text="更新を確認", command=actions.check_updates)
-        self.check.grid(row=7, column=2, sticky="ew", padx=PAD, pady=PAD)
-        self._place(
-            page, 8, "難易度表", HintEntry(page, self._chart_table, "使わない"),
-            ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
+        self.check.pack(anchor="w", padx=PAD, pady=PAD)
 
-        developer = ttk.LabelFrame(page, text="開発者向け（通常は変更不要）", padding=PAD)
-        developer.grid(row=9, column=0, columnspan=3, sticky="ew", pady=PAD * 2)
-        developer.columnconfigure(1, weight=1)
-        self.titles = ttk.Combobox(developer, textvariable=self._title)
-        self.refresh = ttk.Button(developer, text="一覧を取得", command=actions.refresh_titles)
-        self._place(developer, 0, "監視対象のウィンドウ名", self.titles, self.refresh)
+    def _build_developer(self, page: ttk.Frame, actions: Actions) -> None:
+        page.columnconfigure(1, weight=1)
+        ttk.Label(page, text="通常は変更不要です").grid(row=0, column=0, columnspan=3, sticky="w", padx=PAD, pady=PAD)
+        self.titles = ttk.Combobox(page, textvariable=self._title)
+        self.refresh = ttk.Button(page, text="一覧を取得", command=actions.refresh_titles)
+        self._place(page, 1, "監視対象のウィンドウ名", self.titles, self.refresh)
         self._place(
-            developer, 1, "楽曲リスト", HintEntry(developer, self._songs, "標準の楽曲リスト"),
-            ttk.Button(developer, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv")))
+            page, 2, "楽曲リスト", HintEntry(page, self._songs, "標準の楽曲リスト"),
+            ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._songs, "楽曲リスト", "*.tsv")))
         self._place(
-            developer, 2, "認識用データ", HintEntry(developer, self._templates, "標準の認識用データ"),
-            ttk.Button(
-                developer, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
-
-        self.message = ttk.Label(page)
-        self.message.grid(row=10, column=0, columnspan=3, sticky="w", padx=PAD)
-        self.version = ttk.Label(page, text=f"バージョン {installed_version() or '不明'}")  # 不具合の報告に書いてもらう
-        self.version.grid(row=11, column=0, columnspan=2, sticky="w", padx=PAD)
-        buttons = ttk.Frame(page)
-        buttons.grid(row=11, column=1, columnspan=2, sticky="e")
-        self.save = ttk.Button(buttons, text="保存", command=lambda: actions.apply_settings(self.form()))
-        self.cancel = ttk.Button(buttons, text="キャンセル", command=self.close)
-        for button in (self.save, self.cancel):
-            button.pack(side="left", padx=PAD, pady=PAD)
-        window.resizable(True, False)
-        self.show(parent)
+            page, 3, "認識用データ", HintEntry(page, self._templates, "標準の認識用データ"),
+            ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
 
     def form(self) -> Form:
         return replace(
