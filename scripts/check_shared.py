@@ -6,7 +6,6 @@ python scripts/check_shared.py <回答.csv> [--images <画像のフォルダ> <p
 """
 import argparse
 import csv
-import json
 import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
@@ -23,23 +22,24 @@ from dondafolio.adapters.vision.title import extract_title
 from dondafolio.adapters.vision.title_features import (
     APART_MIN,
     BUNDLED_TITLES,
-    DIFFERENCE_MAX,
     FORMAT_VERSION,
-    LEVELS,
+    difference,
     encode_cells,
+    load_cells,
+    read_cells,
+    stretch,
     write_titles,
 )
 from dondafolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER_WIDTH, letter_count
 
-HEADER = re.compile(rf"Dondafolio {FORMAT_VERSION} \S{{1,20}}")
-LINE = re.compile(r"([0-9a-f]{36}) (.{1,200})")
-SAME_MAX = 0.03  # 同じ曲の数値とみなす差。実測は 0.023 まで
+HEADER = re.compile(r"Dondafolio (\d{1,4}) \S{1,20}", re.ASCII)
+LINE = re.compile(r"([0-9a-f]{16,}) (.{1,200})")
 FONTS = ("meiryob.ttc", "YuGothB.ttc", "BIZ-UDGothicB.ttc")  # Windows に入っている太い字
 FONT_FOLDER = Path("C:/Windows/Fonts")
 
 OK, CANDIDATE, HOLD, DONE = "入れてよい", "候補", "保留", "同梱済み"
 
-Cells = np.ndarray  # 36 升の濃さ。0〜1
+Cells = np.ndarray  # 曲名の字数の升目の濃さ。0〜1
 
 
 @dataclass
@@ -50,6 +50,7 @@ class Received:
     responses: int = 0
     broken: int = 0  # 形の正しくない行
     unlisted: int = 0  # 楽曲リストに無い曲名の行
+    outdated: int = 0  # 前の形式の行。今の数値には直せない
 
 
 @dataclass(frozen=True)
@@ -72,8 +73,12 @@ def read_responses(path: Path, listed: set[str]) -> Received:
             lines = [line.strip() for line in cell.splitlines() if line.strip()]
             if not lines:
                 continue
-            if not HEADER.fullmatch(lines[0]):
+            header = HEADER.fullmatch(lines[0])
+            if header is None or not 1 <= int(header[1]) <= FORMAT_VERSION:
                 received.broken += len(lines)
+                continue
+            if int(header[1]) < FORMAT_VERSION:
+                received.outdated += len(lines) - 1
                 continue
             for line in lines[1:]:
                 match = LINE.fullmatch(line)
@@ -82,13 +87,19 @@ def read_responses(path: Path, listed: set[str]) -> Received:
                 elif match[2] not in listed:
                     received.unlisted += 1
                 elif match[2] not in seen:
+                    try:
+                        cells = decode(match[1], match[2])
+                    except ValueError:
+                        received.broken += 1
+                        continue
                     seen.add(match[2])
-                    received.titles.setdefault(match[2], []).append(decode(match[1]))
+                    received.titles.setdefault(match[2], []).append(cells)
     return received
 
 
-def decode(text: str) -> Cells:
-    return np.array([int(char, 16) for char in text]) / (LEVELS - 1)
+def decode(text: str, title: str) -> Cells:
+    """数が title の字数に合わなければ ValueError。"""
+    return read_cells([int(char, 16) for char in text], title)
 
 
 def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Cells]], bundled: Mapping[str, Cells],
@@ -101,17 +112,18 @@ def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Ce
             continue
         mine = own.get(title, ())
         problems = []
-        if any(_apart(a, b) > SAME_MAX for i, a in enumerate(cells) for b in cells[i + 1:]):
+        if any(difference(a, b) > 1 for i, a in enumerate(cells) for b in cells[i + 1:]):
             problems.append("同じ曲名で、違う形が届いている")
-        if any(_apart(a, b) > SAME_MAX for a in cells for b in mine):
+        if any(difference(a, b) > 1 for a in cells for b in mine):
             problems.append("作者の画面の形と違う")
         mean = np.mean([*cells, *mine], axis=0)
         others = {**{other: np.mean(shapes, axis=0) for other, shapes in received.items()}, **bundled}
-        near = sorted(other for other, shape in others.items() if other != title and _apart(mean, shape) <= APART_MIN)
+        near = sorted(other for other, shape in others.items() if other != title and difference(mean, stretch(shape, title)) <= APART_MIN)
         if near:
             problems.append(f"ほかの曲のデータと近い: {'、'.join(near)}")
         twins = sorted(other for other, shape in drawn.items()
-                       if other != title and _apart(drawn[title], shape) <= DIFFERENCE_MAX)
+                       if other != title and _is_as_wide(title, other)
+                       and difference(drawn[title], stretch(shape, title)) <= APART_MIN)
         if twins:
             problems.append(f"この粗さでは見分けられない曲がある: {'、'.join(twins)}")
         place = _place(title, mean, drawn)
@@ -132,26 +144,26 @@ def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Ce
     return verdicts
 
 
-def _apart(a: Cells, b: Cells) -> float:
-    return float(np.abs(a - b).mean())
+def _is_as_wide(title: str, other: str) -> bool:
+    """字の幅が重なりうるか。"""
+    letters, others = letter_count(title), letter_count(other)
+    return letters * MIN_LETTER_WIDTH <= others * MAX_LETTER_WIDTH and others * MIN_LETTER_WIDTH <= letters * MAX_LETTER_WIDTH
 
 
 def _place(title: str, cells: Cells, drawn: Mapping[str, Cells]) -> int:
     """字の幅が重なりうる曲の中で、title をフォントで描いた形が、何番目に cells と似ているか。"""
-    letters = letter_count(title)
-    low, high = letters * MIN_LETTER_WIDTH / MAX_LETTER_WIDTH, letters * MAX_LETTER_WIDTH / MIN_LETTER_WIDTH
-    likeness = {other: _likeness(cells, shape) for other, shape in drawn.items() if low <= letter_count(other) <= high}
+    likeness = {other: _likeness(cells, stretch(shape, title)) for other, shape in drawn.items() if _is_as_wide(title, other)}
     return 1 + sum(value > likeness[title] for value in likeness.values())
 
 
 def _likeness(a: Cells, b: Cells) -> float:
     a, b = a - a.mean(), b - b.mean()
     size = np.linalg.norm(a) * np.linalg.norm(b)
-    return float(a @ b / size) if size else 0.0
+    return float((a * b).sum() / size) if size else 0.0
 
 
 def draw_titles(titles: Iterable[str]) -> dict[str, Cells]:
-    """曲名を市販のフォントで描き、36 升にしたもの。フォントごとの平均。"""
+    """曲名を市販のフォントで描き、升目にしたもの。フォントごとの平均。"""
     from PIL import Image, ImageDraw, ImageFont
 
     fonts = [ImageFont.truetype(str(FONT_FOLDER / name), 50) for name in FONTS]
@@ -161,7 +173,7 @@ def draw_titles(titles: Iterable[str]) -> dict[str, Cells]:
         ImageDraw.Draw(image).text((20, 20), title, font=font, fill=255, stroke_width=1)
         letters = (np.array(image) > 127).astype(np.uint8) * 255
         x, y, width, height = cv2.boundingRect(letters)
-        return decode(encode_cells(letters[y : y + height, x : x + width]))
+        return decode(encode_cells(letters[y : y + height, x : x + width], title), title)
 
     return {title: np.mean([draw(title, font) for font in fonts], axis=0) for title in titles}
 
@@ -175,19 +187,19 @@ def read_own(folders: Iterable[tuple[Path, Path]], wanted: set[str]) -> dict[str
             title = titles[sample.stamp]
             mask = extract_title(read_image(sample.image)) if title in wanted else None
             if mask is not None:
-                own.setdefault(title, []).append(decode(encode_cells(mask)))
+                own.setdefault(title, []).append(decode(encode_cells(mask, title), title))
     return own
 
 
 def add_titles(path: Path, verdicts: Iterable[Verdict], chosen: Iterable[str]) -> None:
     """選んだ曲を path に足す。条件を満たさない曲が 1 つでもあれば ValueError で、何も変えない。"""
     found = {verdict.title: verdict for verdict in verdicts}
-    values = json.loads(path.read_text(encoding="utf-8"))["titles"]
+    values = load_cells(path)
     for title in chosen:
         verdict = found.get(title)
         if verdict is None or verdict.result not in (OK, CANDIDATE):
             raise ValueError(f"足せません: {title}（{verdict.result if verdict else '届いていない'}）")
-        values[title] = np.rint(np.mean(verdict.cells, axis=0) * (LEVELS - 1)).astype(int).tolist()
+        values[title] = np.mean(verdict.cells, axis=0)
     path.write_text(write_titles(values), encoding="utf-8", newline="\n")
 
 
@@ -202,11 +214,10 @@ def main(arguments: Sequence[str], draw: Callable[[Iterable[str]], dict[str, Cel
 
     listed = {music.title for music in load_songs(songs).songs}
     received = read_responses(options.responses, listed)
-    bundled = {title: np.array(values) / (LEVELS - 1)
-               for title, values in json.loads(output.read_text(encoding="utf-8"))["titles"].items()}
+    bundled = load_cells(output)
     # 届いた文はそのまま出さない。出すのは、リストにある曲名と数だけ
     print(f"回答 {received.responses} 件、{len(received.titles)} 曲。"
-          f"除いた行: 形が違う {received.broken}、リストに無い曲名 {received.unlisted}")
+          f"除いた行: 形が違う {received.broken}、リストに無い曲名 {received.unlisted}、前の形式 {received.outdated}")
     verdicts = judge(received.titles, read_own(options.images, set(received.titles)), bundled,
                      draw(sorted(listed)) if received.titles else {})
     for result in (OK, CANDIDATE, HOLD, DONE):

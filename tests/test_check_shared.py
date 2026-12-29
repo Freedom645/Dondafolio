@@ -1,6 +1,5 @@
 """届いた曲名のデータの確かめ方。曲名は架空のもの、フォントで描く代わりに決まった形を使う。"""
 import csv
-import json
 
 import numpy as np
 import pytest
@@ -9,6 +8,7 @@ from dondafolio.adapters.sharing import TaughtTitle, sharing_text
 from dondafolio.adapters.vision.title_features import (
     BUNDLED_TITLES,
     encode_cells,
+    load_cells,
     load_title_features,
     write_titles,
 )
@@ -17,8 +17,8 @@ from tests.test_title_features import shape
 
 SONG, FLUTE, DRUM, OLD = "架空の歌", "架空の笛", "架空の鼓", "架空の琴"
 TITLES = [SONG, FLUTE, DRUM, OLD]
-CELLS = {title: encode_cells(shape(number)) for number, title in enumerate(TITLES)}
-DRAWN = {title: decode(cells) for title, cells in CELLS.items()}
+CELLS = {title: encode_cells(shape(number), title) for number, title in enumerate(TITLES)}
+DRAWN = {title: decode(cells, title) for title, cells in CELLS.items()}
 
 
 def text(*titles, cells=None):
@@ -49,10 +49,18 @@ def test_what_the_app_sends_is_read(respond):
 
 def test_broken_answers_are_dropped(respond):
     received = read_responses(respond(
-        "いたずら", "", text(SONG).replace("Dondafolio 1", "Dondafolio 9"), text("リストに無い", cells="0" * 36),
-        text(SONG, cells="g" * 36), text(SONG, cells="0" * 35), text(SONG, SONG)), set(TITLES))
+        "いたずら", "", text(SONG).replace("Dondafolio 2", "Dondafolio 9"), text("リストに無い", cells="0" * 64),
+        text(SONG, cells="g" * 64), text(SONG, cells="0" * 63), text(SONG, SONG)), set(TITLES))
     assert (received.responses, received.broken, received.unlisted) == (7, 5, 1)
     assert [len(cells) for cells in received.titles.values()] == [1]  # 1 件の回答に同じ曲が 2 回あっても 1 つ
+
+
+def test_answers_in_the_old_form_are_counted_apart(respond):
+    """0.7.0 より前のアプリから届くもの。いたずらと区別する。"""
+    old = "Dondafolio 1 0.6.1\n" + "0" * 36 + f" {SONG}\n" + "1" * 36 + f" {FLUTE}"
+    received = read_responses(respond(old, text(DRUM)), set(TITLES))
+    assert (received.outdated, received.broken, received.unlisted) == (2, 0, 0)
+    assert received.titles.keys() == {DRUM}
 
 
 def test_only_what_matches_the_own_screen_is_good():
@@ -83,7 +91,7 @@ def test_titles_already_bundled_are_told_apart():
 @pytest.fixture
 def bundled(tmp_path):
     path = tmp_path / "titles.json"
-    path.write_text(write_titles({OLD: [int(cell, 16) for cell in CELLS[OLD]]}), encoding="utf-8")
+    path.write_text(write_titles({OLD: DRAWN[OLD]}), encoding="utf-8")
     return path
 
 
@@ -108,7 +116,7 @@ def test_nothing_is_written_when_a_title_is_not_good(bundled, title):
 def test_the_command_does_not_print_what_strangers_wrote(respond, bundled, tmp_path, capsys):
     songs = tmp_path / "songs.tsv"
     songs.write_text("title\tcourse\tstar\n" + "".join(f"{title}\t3\t5\n" for title in TITLES), encoding="utf-8")
-    answers = respond("\x1b[31mいたずら", text("\x1b[31mいたずら", cells="0" * 36), text(SONG), text(SONG))
+    answers = respond("\x1b[31mいたずら", text("\x1b[31mいたずら", cells="0" * 64), text(SONG), text(SONG))
     before = bundled.read_bytes()
 
     def run(*options):
@@ -122,9 +130,9 @@ def test_the_command_does_not_print_what_strangers_wrote(respond, bundled, tmp_p
     assert run("--add", FLUTE) == 1
     assert bundled.read_bytes() == before
     assert run("--add", SONG) == 0
-    assert json.loads(bundled.read_text(encoding="utf-8"))["titles"].keys() == {OLD, SONG}
+    assert load_cells(bundled).keys() == {OLD, SONG}
 
 
 def test_making_the_data_again_gives_the_same_file():
     text = BUNDLED_TITLES.read_text(encoding="utf-8")
-    assert write_titles(json.loads(text)["titles"]) == text
+    assert write_titles(load_cells(BUNDLED_TITLES)) == text

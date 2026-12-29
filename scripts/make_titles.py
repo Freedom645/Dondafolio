@@ -1,14 +1,13 @@
 """標準の曲名データ（src/dondafolio/data/titles.json）を作る。使い方は docs/check-images.md。Windows の OCR を使う。
 
 python scripts/make_titles.py <保存先.json> <画像のフォルダ> <plays.tsv> [<画像のフォルダ> <plays.tsv> ...]
-    [--select <画像のフォルダ> <正解.tsv>]... [--learned <dondafolio.sqlite3>]...
+    [--select <画像のフォルダ> <正解.tsv>]... [--learned <dondafolio.sqlite3>]... [--also <曲名> ...]
 """
 import argparse
-import json
 import sqlite3
 import sys
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from contextlib import closing
 from pathlib import Path
 
@@ -23,9 +22,11 @@ from dondafolio.adapters.vision.title import extract_title
 from dondafolio.adapters.vision.title_features import (
     APART_MIN,
     IMAGES_MIN,
-    LEVELS,
-    make_title_features,
-    nearest_other,
+    average_cells,
+    difference,
+    load_cells,
+    stretch,
+    title_cells,
     write_titles,
 )
 from dondafolio.adapters.vision.title_ocr import ResultTitleCutter
@@ -72,6 +73,8 @@ def main(arguments: list[str]) -> int:
                         help="選曲画面の画像と、image（フォルダからのパス）と title の列のある正解")
     parser.add_argument("--learned", type=Path, action="append", default=[], metavar="<dondafolio.sqlite3>",
                         help="アプリが学習した字の形も平均に入れる")
+    parser.add_argument("--also", nargs="+", default=[], metavar="<曲名>",
+                        help="渡した画像では OCR で決まっても、決まらないことがあると分かっている曲")
     options = parser.parse_args(arguments)
     output, paths = options.output, options.results
     if len(paths) % 2:
@@ -86,7 +89,8 @@ def main(arguments: list[str]) -> int:
     pictures += [(selects, row["title"], folder / row["image"], select_mask) for folder, answers in options.select
                  for _, row in read_rows(answers, ["image", "title"], [], AnswerFileError)]
     masks: dict[str, list[np.ndarray]] = defaultdict(list)
-    unread: set[str] = set()
+    before = load_cells(output) if output.exists() else {}
+    unread = {*before, *options.also}  # 前に決まらなかった曲は、渡した画像で決まっても外さない
     wrong: list[str] = []
     for identifier, title, path, cut in pictures:
         image = read_image(path) if title in listed else None
@@ -110,34 +114,30 @@ def main(arguments: list[str]) -> int:
         if title in unread and not any(np.array_equal(mask, known) for known in masks[title]):
             masks[title].append(mask)
     enough = sorted(title for title in unread if len(masks[title]) >= IMAGES_MIN)
-    text = make_title_features((title, mask) for title in enough for mask in masks[title])
-    made = json.loads(text)["titles"]
-    near = {}
-    for title, cells in list(made.items()):
-        found = nearest_other(cells, ((other, mask) for other, mask in shapes if other != title and _fits(title, mask.shape[1])))
-        if found is not None and found[0] <= APART_MIN:
-            near[title] = found
-            del made[title]
-    before = json.loads(output.read_text(encoding="utf-8"))["titles"] if output.exists() else {}
-    kept = {title: cells for title, cells in before.items() if title not in made and title not in near}
-    values = {**kept, **{title: cells for title, cells in made.items() if title in before}}
-    for title, cells in sorted(made.items()):  # データにした形どうしが近ければ、前からある曲を残す
-        if title in values:
-            continue
-        apart, other = min(((float(np.abs(np.subtract(cells, known)).mean()) / (LEVELS - 1), name)
-                            for name, known in values.items()), default=(1.0, ""))
+    near: dict[str, tuple[float, str]] = {}
+
+    def is_apart(title: str, cells: np.ndarray, others: Iterable[tuple[str, np.ndarray]]) -> bool:
+        apart, other = min(((difference(cells, shape), other) for other, shape in others if other != title), default=(np.inf, ""))
         if apart <= APART_MIN:
             near[title] = apart, other
-            del made[title]
-        else:
+        return title not in near
+
+    made = {title: average_cells(title, masks[title]) for title in enough}
+    made = {title: cells for title, cells in made.items() if is_apart(
+        title, cells, ((other, title_cells(mask, title)) for other, mask in shapes if _fits(title, mask.shape[1])))}
+    kept = {title: cells for title, cells in before.items() if title not in made and title not in near}
+    values = {**kept, **{title: cells for title, cells in made.items() if title in before}}
+    for title, cells in made.items():  # データにした形どうしが近ければ、前からある曲を残す
+        if title not in values and is_apart(title, cells, [(other, stretch(known, title)) for other, known in values.items()]):
             values[title] = cells
+    made = {title: cells for title, cells in made.items() if title in values}
     text = write_titles(values)
     output.write_text(text, encoding="utf-8", newline="\n")
     print(f"{count} 枚を確かめ、{len(made)} 曲を {sum(len(masks[t]) for t in made)} 個の字の形から作成: {output}")
     print(f"元のファイルから残した曲: {', '.join(sorted(kept)) or 'なし'}")
     print(f"画像が足りず入れなかった曲: {', '.join(sorted(unread.difference(enough))) or 'なし'}")
     print("別の曲に近く入れなかった曲:", ", ".join(
-        f"{title}（{other} との差 {apart:.3f}）" for title, (apart, other) in sorted(near.items())) or "なし")
+        f"{title}（{other} との差は上限の {apart:.2f} 倍）" for title, (apart, other) in sorted(near.items())) or "なし")
     return 0
 
 

@@ -24,7 +24,7 @@ from dondafolio.adapters.store import Store
 from dondafolio.adapters.streaming import RequestHandler
 from dondafolio.adapters.vision.intro import IntroTitleCutter
 from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import load_title_features, make_title_features
+from dondafolio.adapters.vision.title_features import average_cells, load_title_features, write_titles
 from dondafolio.adapters.watch import watch
 from dondafolio.application import watching
 from dondafolio.domain.screen import ScreenState
@@ -157,7 +157,7 @@ def test_songs_that_ocr_cannot_read_are_decided_on_every_screen(out, tmp_path, s
     songs.write_text(f"title\tcourse\tstar\n架空の笛\t3\t7\n{title}\t3\t\n", encoding="utf-8")
     # 合成した字は線が細く、画面による差が実物より大きいので、2 つの画面の平均で作る
     masks = [extract_title(screens["曲名"]), IntroTitleCutter().cut(intro_screen("Drum gji")).mask]
-    made = make_title_features((title, mask) for mask in masks)
+    made = write_titles({title: average_cells(title, masks)})
     (tmp_path / "titles.json").write_text(made, encoding="utf-8")
     monkeypatch.setattr("dondafolio.adapters.watch.load_title_features", lambda: load_title_features(tmp_path / "titles.json"))
     source = Source()

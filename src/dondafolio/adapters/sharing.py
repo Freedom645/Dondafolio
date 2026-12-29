@@ -24,7 +24,7 @@ QUOTED_MAX = 1700
 class TaughtTitle:
     title: str
     cells: str  # 1 升 1 字の 16 進
-    opened: bool  # この曲を入れたフォームを開いたことがあるか。送信したかは分からない
+    opened: bool  # この曲を、今の形式で入れたフォームを開いたことがあるか。送信したかは分からない
 
 
 def pick_titles(store: Store) -> list[TaughtTitle]:
@@ -41,10 +41,10 @@ def pick_titles(store: Store) -> list[TaughtTitle]:
     except (OSError, FeatureFileError):
         features = None
     picked: dict[str, TaughtTitle] = {}
-    for title, mask, opened in rows:
+    for title, mask, form in rows:
         if title not in listed or title in picked or (features and title in features.near_titles(mask)):
             continue
-        picked[title] = TaughtTitle(title, encode_cells(mask), opened)
+        picked[title] = TaughtTitle(title, encode_cells(mask, title), form >= FORMAT_VERSION)
     return list(picked.values())
 
 
@@ -68,6 +68,6 @@ def mark_opened(folder: Path, titles: Iterable[TaughtTitle]) -> None:
     """フォームを開いたことを残す。できなければ OSError。"""
     try:
         with closing(Store(folder / DATABASE, existing=True)) as store:
-            store.mark_shared([taught.title for taught in titles])
+            store.mark_shared([taught.title for taught in titles], FORMAT_VERSION)
     except sqlite3.Error as error:
         raise OSError(str(error)) from error
