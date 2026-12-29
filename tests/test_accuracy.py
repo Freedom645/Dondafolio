@@ -5,8 +5,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from dondafolio.application.accuracy import FieldCount, NotEnoughStampsError, measure_accuracy
-from dondafolio.domain.play import PlayResult
+from donderfolio.application.accuracy import FieldCount, NotEnoughStampsError, measure_accuracy
+from donderfolio.domain.play import PlayResult
 
 ANSWER = PlayResult(score=700000, good=200, ok=50, bad=0, combo=120, renda=60, crown=2, course=3)
 

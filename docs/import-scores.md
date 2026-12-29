@@ -10,17 +10,17 @@
 ## 始める前に
 
 1. `watch` を動かしていれば、Ctrl+C で止める
-2. 保存先フォルダに `dondafolio.sqlite3` があれば、コピーを別の場所に取っておく
+2. 保存先フォルダに `donderfolio.sqlite3` があれば、コピーを別の場所に取っておく
 3. `scores.tsv` を用意する（[形](#scorestsv-の形)）。リポジトリの外か、git が無視する `local/` に置く
 
-やり直すときは、監視を止めたまま、`dondafolio.sqlite3` を取っておいたコピーに戻す。
-取り込む前にファイルが無かったのなら、取り込みで作られた `dondafolio.sqlite3` を別の場所へ移す。
+やり直すときは、監視を止めたまま、`donderfolio.sqlite3` を取っておいたコピーに戻す。
+取り込む前にファイルが無かったのなら、取り込みで作られた `donderfolio.sqlite3` を別の場所へ移す。
 どちらでも、取り込んだ後に記録したプレイの履歴と自己ベストも、取り込む前に戻る。
 
 ## 取り込む
 
 ```
-python -m dondafolio import-scores live local/scores.tsv --songs local/songs.tsv
+python -m donderfolio import-scores live local/scores.tsv --songs local/songs.tsv
 ```
 
 | 引数 | 意味 |

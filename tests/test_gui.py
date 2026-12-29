@@ -12,10 +12,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.gui import presenter as gui
-from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
-from dondafolio.adapters.gui.presenter import (
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.gui import presenter as gui
+from donderfolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences
+from donderfolio.adapters.gui.presenter import (
     CLOSING,
     OCR_MISSING,
     SHARING,
@@ -26,8 +26,8 @@ from dondafolio.adapters.gui.presenter import (
     SharingView,
     menus,
 )
-from dondafolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
-from dondafolio.adapters.monitor import (
+from donderfolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
+from donderfolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
     Logged,
@@ -36,15 +36,15 @@ from dondafolio.adapters.monitor import (
     PlayStarted,
     StatusChanged,
 )
-from dondafolio.adapters.pages import PageSettings
-from dondafolio.adapters.recorder import DATABASE
-from dondafolio.adapters.settings import STREAM_PORT, WatchSettings
-from dondafolio.adapters.songs import BUNDLED_SONGS
-from dondafolio.adapters.vision.feature_reader import BUNDLED_FEATURES
-from dondafolio.adapters.watch import open_windows_ocr
-from dondafolio.application import watching
-from dondafolio.domain.release import Version
-from dondafolio.infra import github
+from donderfolio.adapters.pages import PageSettings
+from donderfolio.adapters.recorder import DATABASE
+from donderfolio.adapters.settings import STREAM_PORT, WatchSettings
+from donderfolio.adapters.songs import BUNDLED_SONGS
+from donderfolio.adapters.vision.feature_reader import BUNDLED_FEATURES
+from donderfolio.adapters.watch import open_windows_ocr
+from donderfolio.application import watching
+from donderfolio.domain.release import Version
+from donderfolio.infra import github
 from tests.synthetic import playing_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_record import FULL, completed
@@ -601,7 +601,7 @@ def test_helping_is_explained_as_optional():
 
 def test_the_mark_is_drawn_by_code():
     pytest.importorskip("tkinter")
-    from dondafolio.adapters.gui.browser_mark import SHAPE, xbm
+    from donderfolio.adapters.gui.browser_mark import SHAPE, xbm
 
     assert len({len(row) for row in SHAPE}) == 1
     assert xbm(("#........#", ".#......#.")) == (
@@ -809,7 +809,7 @@ def test_an_interrupted_window_does_not_leave_the_monitor(tmp_path, preferences)
 
 
 def test_without_tkinter(monkeypatch, capsys):
-    monkeypatch.delitem(sys.modules, "dondafolio.adapters.gui.window", raising=False)
+    monkeypatch.delitem(sys.modules, "donderfolio.adapters.gui.window", raising=False)
     monkeypatch.setitem(sys.modules, "tkinter", None)
     assert main(["gui"], FakeDesktop()) == 2
     printed = capsys.readouterr()
@@ -828,7 +828,7 @@ def test_a_window_that_cannot_open_is_explained(monkeypatch, capsys):
 
 
 def test_tkinter_is_not_loaded_by_other_commands():
-    code = ("import sys\nfrom dondafolio.adapters.cli import main\n"
+    code = ("import sys\nfrom donderfolio.adapters.cli import main\n"
             "assert main(['check-images', 'none', 'none.tsv']) == 2\n"
             "sys.exit('tkinter' in sys.modules)")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")}
@@ -837,7 +837,7 @@ def test_tkinter_is_not_loaded_by_other_commands():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_window(tmp_path, preferences):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     songs, charts = tmp_path / "a.tsv", tmp_path / "b.tsv"
     songs.write_text("title\tsubtitle\n架空の曲\t\n", encoding="utf-8")
@@ -996,7 +996,7 @@ def texts(widget):
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_the_window_is_settled_before_a_dialog_can_open():
     """表示の知らせが残ったままダイアログを開くと、Tk がダイアログを隠したままにすることがある。"""
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     window = TkWindow()
     try:
@@ -1013,8 +1013,8 @@ def test_the_window_is_settled_before_a_dialog_can_open():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
-    from dondafolio.adapters.gui.hint_entry import HintEntry
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.hint_entry import HintEntry
+    from donderfolio.adapters.gui.window import TkWindow
 
     window = TkWindow()
     try:
@@ -1064,7 +1064,7 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_the_screenshot_key_and_sound_are_chosen_only_when_used(tmp_path, preferences):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     window = TkWindow()
     try:
@@ -1098,8 +1098,8 @@ def test_the_screenshot_key_and_sound_are_chosen_only_when_used(tmp_path, prefer
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 @pytest.mark.parametrize("version, shown",[("1.2.3", "バージョン 1.2.3"), (None, "バージョン 不明")])
 def test_the_version_is_shown_without_monitoring(monkeypatch, version, shown):
-    from dondafolio.adapters.gui import dialog
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui import dialog
+    from donderfolio.adapters.gui.window import TkWindow
 
     monkeypatch.setattr(dialog, "installed_version", lambda: version)
     window = TkWindow()

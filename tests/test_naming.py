@@ -14,21 +14,21 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from dondafolio.adapters.files import append_play, correct_plays
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import NAMING, NAMING_WITHOUT_PICTURE, NamingView, Presenter
-from dondafolio.adapters.monitor import TITLE_HINT, MonitorStatus, StatusChanged
-from dondafolio.adapters.naming import THREAD_NAME, Named, PlayToName, name_play, title_picture, to_play
-from dondafolio.adapters.recorder import _best_scores, database_payload, result_payload, save_shot
-from dondafolio.adapters.samples import read_image
-from dondafolio.adapters.settings import InputError
-from dondafolio.adapters.songs import load_songs
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.watch import watch
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.records import Best
-from dondafolio.domain.song_match import search_titles
+from donderfolio.adapters.files import append_play, correct_plays
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import NAMING, NAMING_WITHOUT_PICTURE, NamingView, Presenter
+from donderfolio.adapters.monitor import TITLE_HINT, MonitorStatus, StatusChanged
+from donderfolio.adapters.naming import THREAD_NAME, Named, PlayToName, name_play, title_picture, to_play
+from donderfolio.adapters.recorder import _best_scores, database_payload, result_payload, save_shot
+from donderfolio.adapters.samples import read_image
+from donderfolio.adapters.settings import InputError
+from donderfolio.adapters.songs import load_songs
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.title import extract_title
+from donderfolio.adapters.watch import watch
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.records import Best
+from donderfolio.domain.song_match import search_titles
 from tests.synthetic import draw_title, playing_screen, result_screen, song_list_screen
 from tests.test_gui import LIMIT, NOW, FakeInstaller, FakeMonitor, FakeUpdates, opened
 from tests.test_watch import TITLE, FakeDesktop, Source
@@ -54,7 +54,7 @@ class Folder:
     def __init__(self, path):
         self.path = path
         self.path.mkdir(parents=True, exist_ok=True)
-        self.database = path / "dondafolio.sqlite3"
+        self.database = path / "donderfolio.sqlite3"
         self.songs = path.parent / "songs.tsv"
         self.songs.write_text(SONGS, encoding="utf-8")
         self.count = 0
@@ -279,7 +279,7 @@ def test_nothing_changes_when_a_file_cannot_be_written(folder, monkeypatch):
     def fail(path, data):
         raise PermissionError(13, "わざと")
 
-    monkeypatch.setattr("dondafolio.adapters.files.write_bytes_atomic", fail)
+    monkeypatch.setattr("donderfolio.adapters.files.write_bytes_atomic", fail)
     with pytest.raises(InputError, match=r"plays\.tsv を変更できません.*わざと"):
         folder.name(play)
     assert (folder.judged(), folder.query("SELECT * FROM title_image")) == before
@@ -458,7 +458,7 @@ def test_closing_while_naming_finishes_the_writing(folder):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_naming_dialog(folder):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     folder.record(FULL, drawn="Drum gji")
     folder.record(FULL, FLUTE)

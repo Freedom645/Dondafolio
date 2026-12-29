@@ -9,9 +9,9 @@ import zipfile
 
 import pytest
 
-from dondafolio.adapters import update_apply
-from dondafolio.adapters.program import separate_environment
-from dondafolio.adapters.update_apply import (
+from donderfolio.adapters import update_apply
+from donderfolio.adapters.program import separate_environment
+from donderfolio.adapters.update_apply import (
     LOCK,
     MANIFEST,
     OLD,
@@ -28,7 +28,7 @@ from dondafolio.adapters.update_apply import (
     run_updater,
     take_result,
 )
-from dondafolio.adapters.update_install import (
+from donderfolio.adapters.update_install import (
     Downloading,
     InstallCancelled,
     InstallFailed,
@@ -36,7 +36,7 @@ from dondafolio.adapters.update_install import (
     ReadyToClose,
     UpdateInstaller,
 )
-from dondafolio.domain.release import Release, Version
+from donderfolio.domain.release import Release, Version
 
 LIMIT = 30  # 待つ上限（秒）
 USER = {"data/plays.tsv": "記録", "settings.json": "{}", "records/plays.tsv": "別の保存先", "メモ.txt": "利用者のメモ"}
@@ -55,7 +55,7 @@ def write(folder, files):
 
 
 def app_files(version, *extra):
-    files = {name: version for name in ("Dondafolio.exe", "_internal/a.dll", "_internal/sub/b.dll", "README.txt", *extra)}
+    files = {name: version for name in ("Donderfolio.exe", "_internal/a.dll", "_internal/sub/b.dll", "README.txt", *extra)}
     return {**files, MANIFEST: "\n".join([*files, MANIFEST]) + "\n"}
 
 
@@ -136,7 +136,7 @@ def test_nothing_changes_while_another_window_is_open(root, monkeypatch):
     fail_to_move(monkeypatch, (root.name, "_internal"))
     seen = []
     assert not apply_update(root, "2.0.0", lambda: seen.append(read(root)) or App(root))
-    assert seen == [{**OLD_APP, **USER}] and "ほかの Dondafolio を閉じてください" in take_result(root)
+    assert seen == [{**OLD_APP, **USER}] and "ほかの Donderfolio を閉じてください" in take_result(root)
 
 
 @pytest.mark.parametrize("name", [(None, "README.txt"), (READY, "README.txt"), (READY, "docs"), (READY, "_internal")])
@@ -274,7 +274,7 @@ class Installing:
             write_part(self.body[start:start + 500])
 
     def start_updater(self, root):
-        assert (root / WORK / UPDATER / "Dondafolio.exe").read_text(encoding="utf-8") == "2"
+        assert (root / WORK / UPDATER / "Donderfolio.exe").read_text(encoding="utf-8") == "2"
         self.updaters.append(subprocess.Popen(
             [sys.executable, "-c", ANSWER.format(self.answer, str(self.ordered))],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True))
@@ -315,7 +315,7 @@ def refuse(version, size_limit, write_part):
     ({"download": refuse}, "わざと"),
     ({"answer": "ready 1.0.0"}, "動作しませんでした"),
     ({"answer": ""}, "動作しませんでした"),
-    ({"files": {"Dondafolio.exe": "2"}}, "一覧がありません"),
+    ({"files": {"Donderfolio.exe": "2"}}, "一覧がありません"),
     ({"files": {**NEW_APP, "data/plays.tsv": "x"}}, "中身が正しくありません"),
 ])
 def test_a_wrong_package_changes_nothing(root, changes, reason):

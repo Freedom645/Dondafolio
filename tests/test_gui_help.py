@@ -6,9 +6,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.adapters.gui import helps
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import (
+from donderfolio.adapters.gui import helps
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import (
     CLOSING_REASON,
     INSTALLING_REASON,
     STOPPING_REASON,
@@ -22,10 +22,10 @@ from dondafolio.adapters.gui.presenter import (
     setting_help,
     setting_reasons,
 )
-from dondafolio.adapters.gui.records import Records
-from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
-from dondafolio.adapters.update_install import InstallCancelled
-from dondafolio.domain.release import Release, Version
+from donderfolio.adapters.gui.records import Records
+from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
+from donderfolio.adapters.update_install import InstallCancelled
+from donderfolio.domain.release import Release, Version
 from tests.test_gui import ALL_OFF, NOW, FakeInstaller, FakeMonitor, FakePages, FakeUpdates, FakeWindow
 
 PRESSABLE = {field.name for field in fields(Controls)} - {"rename", "reasons"}
@@ -175,7 +175,7 @@ def test_the_last_choice_is_shown_until_it_is_left():
 
 def test_text_that_does_not_fit_ends_with_dots():
     pytest.importorskip("tkinter")
-    from dondafolio.adapters.gui.table import shorten
+    from donderfolio.adapters.gui.table import shorten
 
     assert [shorten("あいうえお", room, len) for room in (5, 4, 2)] == ["あいうえお", "あいう…", "あ…"]
     assert shorten("", 0, len) == ""
@@ -206,8 +206,8 @@ def check_descriptions(help_line, widgets):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_the_real_help_line(monkeypatch):
-    from dondafolio.adapters.gui.window import TkWindow
-    from dondafolio.infra import menus as native
+    from donderfolio.adapters.gui.window import TkWindow
+    from donderfolio.infra import menus as native
 
     window = TkWindow()
     try:

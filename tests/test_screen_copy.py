@@ -6,8 +6,8 @@ from contextlib import contextmanager
 import numpy as np
 import pytest
 
-from dondafolio.infra.screen_copy import BLACK_LIMIT, ScreenApi, ScreenCopy
-from dondafolio.infra.windows import Rect, WindowsApi, overlaps
+from donderfolio.infra.screen_copy import BLACK_LIMIT, ScreenApi, ScreenCopy
+from donderfolio.infra.windows import Rect, WindowsApi, overlaps
 
 AREA = Rect(-30, 10, 10, 40)
 

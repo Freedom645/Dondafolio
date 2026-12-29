@@ -5,7 +5,7 @@ import time
 
 import pytest
 
-from dondafolio.adapters.monitor import (
+from donderfolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
     Logged,
@@ -16,10 +16,10 @@ from dondafolio.adapters.monitor import (
     StateChanged,
     StatusChanged,
 )
-from dondafolio.adapters.settings import WatchSettings
-from dondafolio.adapters.vision.screen_reader import LayoutScreenReader
-from dondafolio.application import watching
-from dondafolio.domain.screen import ScreenState
+from donderfolio.adapters.settings import WatchSettings
+from donderfolio.adapters.vision.screen_reader import LayoutScreenReader
+from donderfolio.application import watching
+from donderfolio.domain.screen import ScreenState
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_record import FULL, completed, templates  # noqa: F401

@@ -1,4 +1,4 @@
-あなたは Dondafolio の実装担当です。`.autodev/issue.md` の Issue を実装します。人間には質問できません。
+あなたは Donderfolio の実装担当です。`.autodev/issue.md` の Issue を実装します。人間には質問できません。
 
 1. `CLAUDE.md`、Issue、関係するコードと文書を読む。Issue に前回の失敗の記録があれば、同じ失敗を避ける
 2. 実装し、振る舞いを確かめるテストを書く

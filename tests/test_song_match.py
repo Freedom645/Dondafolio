@@ -1,8 +1,8 @@
 """OCR の文字列から曲名を決める規則。曲名は架空のもの。"""
 import pytest
 
-from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import SongMatch, match_partial, match_song
+from donderfolio.domain.records import Music
+from donderfolio.domain.song_match import SongMatch, match_partial, match_song
 
 
 def musics(*titles):

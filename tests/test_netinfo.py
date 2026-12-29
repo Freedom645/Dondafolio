@@ -8,7 +8,7 @@ from __future__ import annotations
 import unittest
 from unittest import mock
 
-from dondafolio.infra import netinfo
+from donderfolio.infra import netinfo
 
 LAN = ["192.168.1.32", "10.0.0.5"]
 

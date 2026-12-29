@@ -3,8 +3,8 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.title import extract_title, find_title_area, is_same_title
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.vision.title import extract_title, find_title_area, is_same_title
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import draw_title, result_screen
 
 VALUES = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=2)

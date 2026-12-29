@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.recorder import DATABASE
-from dondafolio.adapters.store import Store
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.recorder import DATABASE
+from donderfolio.adapters.store import Store
 from tests.synthetic import course_select_screen, draw_best, draw_select_song, playing_screen, result_screen
 from tests.test_best_panel import digits  # noqa: F401
 from tests.test_gui import FakeMonitor, opened
@@ -68,7 +68,7 @@ def test_a_failure_is_told_once_and_the_play_is_still_recorded(tmp_path, songs, 
 
 
 def test_the_window_shows_the_line_and_reads_the_records_again(tmp_path):
-    from dondafolio.adapters.monitor import BestImported
+    from donderfolio.adapters.monitor import BestImported
 
     monitor = FakeMonitor()
     window = opened(monitor, Form(str(tmp_path), TITLE))

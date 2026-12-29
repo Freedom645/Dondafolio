@@ -8,15 +8,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import Presenter
-from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
-from dondafolio.adapters.naming import ImportedChart, undo_import
-from dondafolio.adapters.settings import InputError
-from dondafolio.adapters.songs import load_songs
-from dondafolio.adapters.store import Store
-from dondafolio.domain.game_best import GameBest
-from dondafolio.domain.records import Best
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import Presenter
+from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
+from donderfolio.adapters.naming import ImportedChart, undo_import
+from donderfolio.adapters.settings import InputError
+from donderfolio.adapters.songs import load_songs
+from donderfolio.adapters.store import Store
+from donderfolio.domain.game_best import GameBest
+from donderfolio.domain.records import Best
 from tests.test_gui import FakeInstaller, FakeMonitor, FakeUpdates, opened
 from tests.test_naming import Folder
 from tests.test_watch import FakeDesktop
@@ -111,7 +111,7 @@ def test_nothing_changes_when_the_file_cannot_be_written(folder, monkeypatch):
     def fail(path, corrections):
         raise OSError("わざと")
 
-    monkeypatch.setattr("dondafolio.adapters.naming.correct_plays", fail)
+    monkeypatch.setattr("donderfolio.adapters.naming.correct_plays", fail)
     with pytest.raises(InputError, match=r"plays\.tsv を変更できません.*わざと"):
         undo_import(folder.path, chart)
     assert before == (
@@ -160,7 +160,7 @@ def test_a_failure_is_shown_and_can_be_tried_again(folder, monkeypatch):
     window.actions.select_best(0)
     window.actions.open_undo()
     with monkeypatch.context() as patch:
-        patch.setattr("dondafolio.adapters.naming.correct_plays", lambda path, rows: (_ for _ in ()).throw(OSError("わざと")))
+        patch.setattr("donderfolio.adapters.naming.correct_plays", lambda path, rows: (_ for _ in ()).throw(OSError("わざと")))
         window.actions.undo_import()
     assert window.undo and "わざと" in window.undo_message and "取り消せません" in window.log[-1]
     window.actions.undo_import()
@@ -181,7 +181,7 @@ def test_undoing_is_refused_while_monitoring(folder):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_undo_dialog(folder):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     folder.see()
     window = TkWindow()

@@ -1,22 +1,22 @@
 <div align="center">
 
-<img src="assets/icon.png" width="128" alt="Dondafolio のアイコン">
+<img src="assets/icon.png" width="128" alt="Donderfolio のアイコン">
 
-<h1 align="center">Dondafolio</h1>
+<h1 align="center">Donderfolio</h1>
 
 太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコア自動記録・配信支援ツール（非公式）
 
-[![最新のバージョン](https://img.shields.io/github/v/release/Freedom645/Dondafolio?include_prereleases)](https://github.com/Freedom645/Dondafolio/releases)
+[![最新のバージョン](https://img.shields.io/github/v/release/Freedom645/Donderfolio?include_prereleases)](https://github.com/Freedom645/Donderfolio/releases)
 [![対応 OS: Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6)](#動作環境)
 [![コードのライセンス: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 
-**[ダウンロード](https://github.com/Freedom645/Dondafolio/releases)** ｜ **[使い方のページ](https://freedom645.github.io/Dondafolio/)**
+**[ダウンロード](https://github.com/Freedom645/Donderfolio/releases)** ｜ **[使い方のページ](https://freedom645.github.io/Donderfolio/)**
 
 </div>
 
-![Dondafolio。太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール。選んでいる曲の自己ベストの表示例が出ている。](site/images/share.png)
+![Donderfolio。太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール。選んでいる曲の自己ベストの表示例が出ている。](site/images/share.png)
 
-Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam 版）のリザルト画面を画像認識で読み取り、
+Donderfolio は、太鼓の達人 ドンダフルフェスティバル（Steam 版）のリザルト画面を画像認識で読み取り、
 スコアや自己ベストを自動で記録する Windows 用のツールです。
 
 **非公式のツールです。** ゲームのプロセスやファイルには触れません。
@@ -25,15 +25,17 @@ Dondafolio は、太鼓の達人 ドンダフルフェスティバル（Steam �
 
 ## できること
 
-画像の曲名と数値はサンプルです。
+配信の例のほかは、画像の曲名と数値はサンプルです。
 
 ### 配信に出す
 
 選んでいる曲の自己ベスト、いまの曲、直近の結果、本日の成果、打鍵数、キーボードの入力を、配信の画面に並べられます。
 設定で表示ページをオンにし（初期設定はオフ）、使いたいページの URL を OBS の「ブラウザ」に貼るだけです。
-OBS が別の PC でも使えます。出し方は[使い方のページ](https://freedom645.github.io/Dondafolio/#obs)を見てください。
+OBS が別の PC でも使えます。出し方は[使い方のページ](https://freedom645.github.io/Donderfolio/#obs)を見てください。
 
-![配信画面の例。「ゲーム画面」と書いた枠の右に選んでいる曲と本日の成果、下にいまの曲とキー入力が並んでいる。](site/images/stream.png)
+![配信画面の例。難易度を選ぶゲーム画面の右に、いまの曲、選んでいる曲、直近のプレイ、打鍵数、下に、手元などを映す枠とキー入力が並んでいる。](site/images/stream.png)
+
+ゲーム画面: 『太鼓の達人 ドンダフルフェスティバル』（Steam 版、バンダイナムコエンターテインメント）。表示ページの使い方を説明するために引用しています。
 
 ![キー入力の表示。左に太鼓があり、叩いたドンとカッが赤と青の音符になって右へ流れている。](site/images/input.png)
 
@@ -54,7 +56,7 @@ OBS が別の PC でも使えます。出し方は[使い方のページ](https:
 
 曲名と数値はサンプルです。
 
-![監視中の Dondafolio。ログに、曲名、スコア、王冠、難易度、自己ベスト更新が出ている。](site/images/main.png)
+![監視中の Donderfolio。ログに、曲名、スコア、王冠、難易度、自己ベスト更新が出ている。](site/images/main.png)
 
 ![自己ベストのタブ。曲名、難易度、スコアの種類、スコア、王冠などが表になっている。](site/images/bests.png)
 
@@ -77,22 +79,22 @@ OBS が別の PC でも使えます。出し方は[使い方のページ](https:
 
 ## ダウンロード
 
-[ダウンロードページ](https://github.com/Freedom645/Dondafolio/releases)を開き、一番新しいバージョンの `Dondafolio.zip` を選んでください。
+[ダウンロードページ](https://github.com/Freedom645/Donderfolio/releases)を開き、一番新しいバージョンの `Donderfolio.zip` を選んでください。
 
 ## 始め方
 
-1. zip をすべて展開し、フォルダの中の `Dondafolio.exe` を開きます（「Program Files」の中には置かないでください）
+1. zip をすべて展開し、フォルダの中の `Donderfolio.exe` を開きます（「Program Files」の中には置かないでください）
 2. 「開始」を押します
 3. 通常どおり 1 曲プレイします。リザルト画面で、王冠と吹き出しの両方が表示されてから数秒待つと、結果が記録されます
 
 Windows の警告が出たとき、曲名が「不明」になるとき、OBS で表示するとき、アップデートするときなどは、
-[使い方のページ](https://freedom645.github.io/Dondafolio/)を見てください。
+[使い方のページ](https://freedom645.github.io/Donderfolio/)を見てください。
 
 ## INF-TIMESTAMPER と連携する
 
-1. [INF-TIMESTAMPER](https://github.com/Freedom645/inf-timestamper) の「太鼓の達人」のタブで、**Dondafolio のフォルダの中の `data`** を指定します。
-   Dondafolio のフォルダそのものではありません。Dondafolio の設定で保存先フォルダを変えているときは、そのフォルダを指定してください
-2. Dondafolio で「開始」を押してから遊びます
+1. [INF-TIMESTAMPER](https://github.com/Freedom645/inf-timestamper) の「太鼓の達人」のタブで、**Donderfolio のフォルダの中の `data`** を指定します。
+   Donderfolio のフォルダそのものではありません。Donderfolio の設定で保存先フォルダを変えているときは、そのフォルダを指定してください
+2. Donderfolio で「開始」を押してから遊びます
 
 連携に使うファイルは `state.txt`、`playing.json`、`result.json` です。形は[出力ファイルの形](docs/file-output.md)にまとめています。
 
@@ -110,11 +112,11 @@ Windows の警告が出たとき、曲名が「不明」になるとき、OBS �
 - OBS・スマホ用の表示ページは、オンにしたときだけ、この PC の中で開けます。「同一ネットワークからのアクセスを許可」もオンにすると、
   **アプリを開いている間は、監視していなくても、** 同じネットワークの誰でもプレイ履歴とログを見られます
 
-詳しくは、使い方のページの[データと通信](https://freedom645.github.io/Dondafolio/#data)を見てください。
+詳しくは、使い方のページの[データと通信](https://freedom645.github.io/Donderfolio/#data)を見てください。
 
 ## 免責
 
-Dondafolio は個人が作っている非公式のツールで、ゲームの権利者とは関係ありません。
+Donderfolio は個人が作っている非公式のツールで、ゲームの権利者とは関係ありません。
 このツールに関する問い合わせを、ゲームの権利者へ送らないでください。
 
 現状のまま提供します。動作や記録の正しさは保証しません。
@@ -134,7 +136,7 @@ Dondafolio は個人が作っている非公式のツールで、ゲームの権
 - 画像は付けられません
 - 返事が必要なときは、連絡先を書いてください
 
-GitHub のアカウントがある人は、[GitHub の Issues](https://github.com/Freedom645/Dondafolio/issues/new/choose) にも書けます。
+GitHub のアカウントがある人は、[GitHub の Issues](https://github.com/Freedom645/Donderfolio/issues/new/choose) にも書けます。
 要望は、GitHub の Issues に書いてください（GitHub のアカウントが必要です）。
 
 Issues は誰でも見られます。ログには曲名やウィンドウタイトルが、リザルトの画像にはプレイヤー名が入っています。

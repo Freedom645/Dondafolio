@@ -1,8 +1,8 @@
 """キー入力の表示（/input/）: キーの割り当てと 1 打の取り出し、メッセージ。"""
 import unittest
 
-from dondafolio.adapters import protocol
-from dondafolio.domain.keys import DON_LEFT, DON_RIGHT, KA_LEFT, KA_RIGHT, KeyMap, parse_keys
+from donderfolio.adapters import protocol
+from donderfolio.domain.keys import DON_LEFT, DON_RIGHT, KA_LEFT, KA_RIGHT, KeyMap, parse_keys
 
 D, F, J, K, A = (ord(c) for c in "DFJKA")
 
@@ -41,7 +41,7 @@ class KeysTest(unittest.TestCase):
         self.assertEqual(m["payload"], {"side": "kr"})
 
     def test_the_receiver_can_be_imported_anywhere(self):
-        from dondafolio.infra import keyinput
+        from donderfolio.infra import keyinput
         self.assertEqual(keyinput.RawKeyboard({F}, print).vkeys, {F})
 
 

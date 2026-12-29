@@ -6,9 +6,9 @@ from urllib.parse import quote
 import numpy as np
 import pytest
 
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.naming import UnreadIntro, name_intro, name_play, to_play
-from dondafolio.adapters.sharing import (
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.naming import UnreadIntro, name_intro, name_play, to_play
+from donderfolio.adapters.sharing import (
     QUOTED_MAX,
     TaughtTitle,
     mark_opened,
@@ -16,10 +16,10 @@ from dondafolio.adapters.sharing import (
     pick_titles,
     sharing_text,
 )
-from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.title_features import TitleFeatures, encode_cells, title_cells
-from dondafolio.infra.shell import SHARING_FORM_URL
+from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.title_features import TitleFeatures, encode_cells, title_cells
+from donderfolio.infra.shell import SHARING_FORM_URL
 from tests.test_gui import STAMP, FakeMonitor, opened
 from tests.test_naming import Folder
 from tests.test_title_features import shape
@@ -31,8 +31,8 @@ from tests.test_watch_songs import DRUM, FLUTE
 @pytest.fixture
 def folder(tmp_path, monkeypatch):
     made = Folder(tmp_path / "live")
-    monkeypatch.setattr("dondafolio.adapters.sharing.BUNDLED_SONGS", made.songs)
-    monkeypatch.setattr("dondafolio.adapters.sharing.load_title_features", lambda: TitleFeatures({}))
+    monkeypatch.setattr("donderfolio.adapters.sharing.BUNDLED_SONGS", made.songs)
+    monkeypatch.setattr("donderfolio.adapters.sharing.load_title_features", lambda: TitleFeatures({}))
     return made
 
 
@@ -84,7 +84,7 @@ def test_titles_that_only_the_user_has_are_not_shared(folder):
 def test_titles_in_the_bundled_data_are_not_shared(folder, monkeypatch):
     teach(folder, DRUM, 1)
     features = TitleFeatures({DRUM: title_cells(shape(1), DRUM)})
-    monkeypatch.setattr("dondafolio.adapters.sharing.load_title_features", lambda: features)
+    monkeypatch.setattr("donderfolio.adapters.sharing.load_title_features", lambda: features)
     assert picked(folder) == []
 
 
@@ -102,7 +102,7 @@ def test_an_old_database_gets_the_column(folder):
 def test_the_text():
     text = sharing_text([TaughtTitle("架空の歌", "0f" * 32, False)])
     first, second = text.splitlines()
-    assert first.startswith("Dondafolio 2 ")
+    assert first.startswith("Donderfolio 2 ")
     assert second == "0f" * 32 + " 架空の歌"
 
 

@@ -21,7 +21,7 @@ FOLDER = Path(__file__).resolve().parents[1] / "local" / "reports"  # git に入
 DONE = "done.json"  # 番号 -> 対応。FOLDER に置く
 
 # 質問の題の初め。フォームの中身は docs/maintainer/report-form.md
-QUESTIONS = ("Dondafolio のバージョン", "Windows のバージョン", "ゲームの解像度", "何をしたか", "何が起きたか", "ログ")
+QUESTIONS = ("Donderfolio のバージョン", "Windows のバージョン", "ゲームの解像度", "何をしたか", "何が起きたか", "ログ")
 CONTACT = "連絡先"
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")

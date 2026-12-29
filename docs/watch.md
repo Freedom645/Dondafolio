@@ -50,7 +50,7 @@ Windows 10 の Graphics Capture は、取り込んでいる印の枠をゲーム
 ゲームを起動してから、`--window` を付けずに動かす。
 
 ```
-python -m dondafolio watch live
+python -m donderfolio watch live
 ```
 
 表示中のウィンドウのタイトルの一覧が標準エラーに出て、終了コード 2 で終わる。「」の中がタイトル。
@@ -59,7 +59,7 @@ python -m dondafolio watch live
 ## 始める
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>"
+python -m donderfolio watch live --window "<ウィンドウ名>"
 ```
 
 - タイトルは、空白も含めて完全に一致させる。同じタイトルのウィンドウが 2 つ以上あると、1 つになるまで取り込まない
@@ -91,7 +91,7 @@ Ctrl+C を押す。`state.txt` は `待機` になり、終了コードは 0。
 ## リザルトを記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates
+python -m donderfolio watch live --window "<ウィンドウ名>" --record --templates
 ```
 
 `--templates` だけを付けると、[標準の認識用データ](check-images.md#標準の認識用データ)を使う。
@@ -106,7 +106,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 | `playing.json` | 遊び始めた曲。プレイが始まるたびに上書きする |
 | `result.json` | 最後の結果。毎回上書きする |
 | `plays.tsv` | 1 件につき 1 行足す |
-| `dondafolio.sqlite3` | プレイ履歴と自己ベスト |
+| `donderfolio.sqlite3` | プレイ履歴と自己ベスト |
 
 **`shots` はゲームの画像なので、公開したり、人に渡したり、リポジトリに入れたりしない。**
 保存先は、リポジトリの外か、git が無視する `live/` か `local/` にする。
@@ -137,7 +137,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 ### 曲名も記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates --songs
+python -m donderfolio watch live --window "<ウィンドウ名>" --record --templates --songs
 ```
 
 `--songs` だけを付けると、[標準の楽曲リスト](song-list.md#標準の楽曲リスト)を使う。曲名と副題は入るが、★は入らない。
@@ -145,7 +145,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 `--templates` が無くても使えるが、難易度が読めないので、リストに★があっても入らない。
 
 - `result.json` に曲名・副題と、分かれば★、`plays.tsv` に曲名が入る。標準出力の行にも曲名が出る
-- 始めるときに、リストの曲を保存先の `dondafolio.sqlite3` に登録する。リストを直したら、監視を始め直す
+- 始めるときに、リストの曲を保存先の `donderfolio.sqlite3` に登録する。リストを直したら、監視を始め直す
 - `title` が空で使わなかった行があれば、その数を標準エラーに 1 回出す
 - 曲名は Windows 標準の日本語の OCR で読む。画像を外へ送ることはない。
   楽曲リストと完全に同じ読みで決まった曲名は画像の形と一緒に覚え、次からは OCR を使わない
@@ -153,7 +153,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
   リザルトで曲名を読めなければ、こちらで読めた曲名を使う。そのとき、読めなかった理由は `logs` にだけ残る。両方が読めて食い違えば、どちらにも決めない
 - 演奏の前の画面で曲名が決まらず、同じプレイのリザルトで確かに決まったら、演奏の前の画面の字の形もその曲名で覚える。
   学習したことを標準エラーに出し、次からは演奏の前にも決まる
-- 演奏の前の画面で決まらなかった曲名は、字の形を `dondafolio.sqlite3` に残す。演奏を途中でやめても、
+- 演奏の前の画面で決まらなかった曲名は、字の形を `donderfolio.sqlite3` に残す。演奏を途中でやめても、
   [ウィンドウの「曲名の手動登録」のタブ](gui.md#演奏の前の画面の曲名を入力する)で教えられる
 - 曲名が決まらなくても、画像とほかの値は残る。理由と、[曲名の学習方法](#認識できなかった曲名を学習させる)を標準エラーに出す
 
@@ -181,7 +181,7 @@ OCR で決まらない曲のうち一部は、[標準の曲名データ](check-i
 `shots` の画像を見て、その `stamp`（ファイル名から `.png` を除いたもの）と曲名を渡す。
 
 ```
-python -m dondafolio teach-title live 20260102-030405 "<曲名>"
+python -m donderfolio teach-title live 20260102-030405 "<曲名>"
 ```
 
 - **楽曲リストは、監視で使うものと同じにする。** 監視で `--songs local/songs.tsv` のようにファイルを渡しているなら、
@@ -195,9 +195,9 @@ python -m dondafolio teach-title live 20260102-030405 "<曲名>"
   直すときは、ウィンドウの「曲名を入力」を使う
 - 監視中に実行してもよい。始め直さなくても、次のリザルトから教えた曲名で記録される。
   これは合成した画像のテストで確かめた。実機で確かめたのは、教えてから監視を始めたときだけ
-- 画像も曲名も、外へは送らない。学習した文字は保存先の `dondafolio.sqlite3` に入る
+- 画像も曲名も、外へは送らない。学習した文字は保存先の `donderfolio.sqlite3` に入る
 
-曲名が決まらないとき、画像や `dondafolio.sqlite3` が無いか壊れているとき、画像から曲名を検出できないときは、
+曲名が決まらないとき、画像や `donderfolio.sqlite3` が無いか壊れているとき、画像から曲名を検出できないときは、
 何も変えず、理由を標準エラーに出して終了コード 2。
 
 ### 自己ベストも記録する
@@ -254,7 +254,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
 1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）・サポート（`support`）・オート（`auto`）のほかは空のまま残る
 
    ```
-   python -m dondafolio watch live --window "<ウィンドウ名>" --record
+   python -m donderfolio watch live --window "<ウィンドウ名>" --record
    ```
 
 2. 監視を止め、`live/plays.tsv` を `local/answers.tsv` へコピーする（`local` フォルダは作っておく）。元のファイルは直さない
@@ -265,7 +265,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
    難易度は 1 種類につき 1 枚でよく、ジャンルやクリア・失敗ごとに集めなくてよい
 
    ```
-   python -m dondafolio learn-images live/shots local/answers.tsv local/templates.npz
+   python -m donderfolio learn-images live/shots local/answers.tsv local/templates.npz
    ```
 
 5. `--templates local/templates.npz` を付けて始める
@@ -334,7 +334,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
 ### 違う状態が出たとき
 
 画面の座標と色の実測は [`screen-layout.md`](screen-layout.md)。定数は、特に書かなければ
-`src/dondafolio/adapters/vision/screen_reader.py` にある。座標は同じフォルダの `layout.py` にある。
+`src/donderfolio/adapters/vision/screen_reader.py` にある。座標は同じフォルダの `layout.py` にある。
 
 | 起きたこと | 見直すもの |
 |---|---|

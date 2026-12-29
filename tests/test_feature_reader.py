@@ -5,9 +5,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.settings import InputError, make_reader, read_templates
-from dondafolio.adapters.vision.feature_reader import (
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.settings import InputError, make_reader, read_templates
+from donderfolio.adapters.vision.feature_reader import (
     BUNDLED_FEATURES,
     KINDS,
     FeatureFileError,
@@ -15,7 +15,7 @@ from dondafolio.adapters.vision.feature_reader import (
     load_features,
     make_features,
 )
-from dondafolio.domain.play import PlayResult
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import COURSE_TEXT_BOX, playing_screen, result_screen
 from tests.test_cli import KINDS as PLAYS
 

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import unittest
 
-from dondafolio.domain import summary
+from donderfolio.domain import summary
 
 
 def result(score=900000, crown=2, star=8, new_best=False, new_crown=False,

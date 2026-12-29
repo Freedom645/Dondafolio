@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <title>Dondafolio</title>
+  <title>Donderfolio</title>
   <!-- 文字の形は Gabato（Laitto Design）。利用条件は DATA-TERMS.md。ほかの画像は scripts/make_icon.py で作り直す -->
   <defs>
     <path id="d" transform="scale(0.014365 -0.014365)" fill-rule="evenodd" d="M8 1434H1121Q1128 1433 1128 1426V8Q1128 0 1121 0H8Q0 0 0 8V353Q1 360 8 360H51V1074H8Q0 1074 0 1081V1426Q1 1434 8 1434ZM420 1096V368H788V1096Z"/>

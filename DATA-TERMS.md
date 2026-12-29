@@ -1,22 +1,22 @@
 # データの利用条件
 
-Dondafolio のコードと文書は MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
+Donderfolio のコードと文書は MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
 **次のデータとアイコンは、MIT ライセンスの対象外です。**
 
 | データ | 中身 | 扱い |
 |---|---|---|
-| `src/dondafolio/data/songs.tsv` | 標準の楽曲リスト | 出どころを示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/features.json` | 標準の認識用データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/best_digits.json` | 標準の自己ベストの数字データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/titles.json` | 標準の曲名データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/adapters/gui/icon.ico`、`site/favicon.ico`、`assets/icon.svg`、`assets/icon.png` | アイコン | Dondafolio を示すために使う。再配布や改変の許可はしない |
+| `src/donderfolio/data/songs.tsv` | 標準の楽曲リスト | 出どころを示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/features.json` | 標準の認識用データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/best_digits.json` | 標準の自己ベストの数字データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/titles.json` | 標準の曲名データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/adapters/gui/icon.ico`、`site/favicon.ico`、`assets/icon.svg`、`assets/icon.png` | アイコン | Donderfolio を示すために使う。再配布や改変の許可はしない |
 
-- zip では、データは `_internal/dondafolio/data/` に、アイコンは `_internal/dondafolio/adapters/gui/` と 2 つの exe の中に入っています
+- zip では、データは `_internal/donderfolio/data/` に、アイコンは `_internal/donderfolio/adapters/gui/` と 2 つの exe の中に入っています
 - 楽曲リスト、認識用データ、自己ベストの数字データ、曲名データは、ほかの権利者の著作物を基にしたデータなので、作者が許可できるとは言えません。同梱は作者の判断によるもので、
   ほかの権利者から許可を得ているという意味ではありません
-- 使い方のページに載せているアプリと表示ページの画面、共有用の画像（`site/images/` の `stream.png`、`input.png`、`phone-scores.png`、`phone-stats.png`、`share.png`、
+- 使い方のページに載せているアプリと表示ページの画面、共有用の画像（`site/images/` の `input.png`、`phone-scores.png`、`phone-stats.png`、`share.png`、
   `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードと文書と同じ MIT ライセンスです。
-  同じ場所にある Windows の画面は、MIT ライセンスの対象外です
+  同じ場所にある Windows の画面は、MIT ライセンスの対象外です。ゲーム画面が写っている配信の例（`stream.png`）も対象外です
 - アプリを動かして使うことと、アプリで作った記録やアプリの画面を配信・動画・画像・記事で使うことは、これまでどおり、作者は制限しません。
   作者の権利についてだけの説明で、ゲームの映像や曲名など、ほかの権利者のものは含みません
 - コードを再配布するときは、これらのデータとアイコンを除くか、使ってよいかを自分で確認してください。
@@ -25,7 +25,7 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 
 ## MIT ライセンスに含まれないもの
 
-- **ゲーム**: Dondafolio は非公式のツールで、ゲームの権利者とは関係ありません。ゲームの名前と曲名の権利は、それぞれの権利者にあります。
+- **ゲーム**: Donderfolio は非公式のツールで、ゲームの権利者とは関係ありません。ゲームの名前と曲名の権利は、それぞれの権利者にあります。
   コードや文書の中に出てくるものも含めて、それらを使う許可を与えるものではありません
 - **同梱している部品**: 配布する zip に入っている Python、NumPy、OpenCV などには、それぞれのライセンスが適用されます。
   zip の `licenses` フォルダに文があります
@@ -114,6 +114,15 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
   文書やウェブサイトに画面を載せることを認め、拡大・縮小以外の加工、一部分だけの使用、アプリの画面の中での使用、ベータ版の画面の使用などを禁じ、
   「Used with permission from Microsoft.」の表示を求めている
 - **扱い**: 条件に合わせて、加工せずに使い方のページにだけ載せ、ページの下に上の文を表示する。zip には入れない。再配布や改変の許可はしない
+
+### 配信の例（`site/images/stream.png`）
+
+- **中身**: OBS で、ゲーム画面のまわりに、このアプリの表示ページを並べた 1 枚。難易度を選ぶ画面、キャラクター、実在の曲名、作者のプレイヤー名と記録が写っている
+- **出どころ**: 『太鼓の達人 ドンダフルフェスティバル』（Steam 版、バンダイナムコエンターテインメント）。作者の PC で 2026-12-29 に撮り、加工していない
+- **入れる理由**: ゲームで選んでいる曲に合わせて、表示ページに自己ベストなどが出ることを、並べ方とともに示すため。説明に要る 1 枚だけにし、
+  使い方のページと README で、画像の下に出どころを書く
+- **規約**: 上のファンメイドコンテンツポリシーは「ゲームソフトウェア及びゲーム実況」を対象から除いているので、これを根拠にはしていない
+- **扱い**: 引用として載せる（2026-12-29、作者の判断）。専門家や権利者に確かめたものではない。zip には入れない。再配布や改変の許可はしない
 
 ### アプリの画面（`main.png`・`bests.png`・`ocr.png`・`settings.png`）
 

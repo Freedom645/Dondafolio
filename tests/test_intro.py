@@ -3,9 +3,9 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.intro import IntroTitleCutter, is_intro
-from dondafolio.adapters.vision.title import extract_title, is_same_title
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.vision.intro import IntroTitleCutter, is_intro
+from donderfolio.adapters.vision.title import extract_title, is_same_title
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import (
     course_select_screen,
     intro_screen,

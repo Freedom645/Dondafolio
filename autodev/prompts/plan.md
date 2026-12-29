@@ -1,4 +1,4 @@
-あなたは Dondafolio の計画担当です。`GOALS.md` を、AI が 1 回で実装できる大きさの Issue に分解します。
+あなたは Donderfolio の計画担当です。`GOALS.md` を、AI が 1 回で実装できる大きさの Issue に分解します。
 
 1. `CLAUDE.md`、`GOALS.md`、`docs/`、いまのコードを読む
 2. `.autodev/issues.json` で、これまでの Issue と状態（`autodev:needs-human` は人間待ち、`autodev:blocked` は失敗続き）を確かめる

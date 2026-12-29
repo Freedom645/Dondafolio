@@ -4,11 +4,11 @@ import json
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.intro import IntroTitleCutter
-from dondafolio.application.ports import OcrInput
-from dondafolio.application.song_identifying import IdentifiedSong, SubtitleIdentifier
-from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import match_subtitle
+from donderfolio.adapters.vision.intro import IntroTitleCutter
+from donderfolio.application.ports import OcrInput
+from donderfolio.application.song_identifying import IdentifiedSong, SubtitleIdentifier
+from donderfolio.domain.records import Music
+from donderfolio.domain.song_match import match_subtitle
 from tests.synthetic import intro_screen, playing_screen, result_screen, song_list_screen
 from tests.test_watch_record import FULL
 from tests.test_watch_songs import DRUM, FakeOcr, SongRecording, out, templates  # noqa: F401

@@ -133,7 +133,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 - ファイル名に使えない `< > : " / \ | ? *` は、全角の `＜ ＞ ： ＂ ／ ＼ ｜ ？ ＊` に置き換える。曲名の終わりの空白とピリオドは除き、
   長い曲名は 60 字までで切る。使える字が残らなければ、日時だけにする
 
-## dondafolio.sqlite3
+## donderfolio.sqlite3
 
 プレイ履歴と自己ベストの SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
 

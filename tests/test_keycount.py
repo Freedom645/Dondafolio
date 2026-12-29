@@ -8,7 +8,7 @@ from __future__ import annotations
 import datetime
 import unittest
 
-from dondafolio.domain import keycount
+from donderfolio.domain import keycount
 
 
 def j(good=0, ok=0, bad=0, renda=0, **extra):

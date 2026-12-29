@@ -11,18 +11,18 @@
 
 ### 配布する zip
 
-- `Dondafolio.zip` 1 つ。Python は要らない。展開したフォルダが、そのままアプリのフォルダになる
+- `Donderfolio.zip` 1 つ。Python は要らない。展開したフォルダが、そのままアプリのフォルダになる
 - 更新した後にフォルダの名前が古くならないよう、zip の名前に版を入れない
 - GitHub Releases に置く
 - **ポータブル形式。** 不具合があったときに利用者がファイルを見つけやすいよう、記録も設定もアプリのフォルダに置く
 
 | 場所 | 中身 |
 |---|---|
-| `Dondafolio.exe` | アプリ |
-| `Dondafolio-cli.exe` | `teach-title` や `import-scores` などのコマンド。アプリのフォルダで `.\Dondafolio-cli.exe <コマンド>` と打つ |
+| `Donderfolio.exe` | アプリ |
+| `Donderfolio-cli.exe` | `teach-title` や `import-scores` などのコマンド。アプリのフォルダで `.\Donderfolio-cli.exe <コマンド>` と打つ |
 | `data/` | 記録。監視を始めたときに作る |
 | `settings.json` | 設定。保存したときに作る |
-| `_internal/` | アプリの部品。[配信](stream.md)に要る `websockets`・`segno` と、OBS 用のページ（`dondafolio/browser_source/`）、リリース日（`dondafolio/release-date.txt`）も入る |
+| `_internal/` | アプリの部品。[配信](stream.md)に要る `websockets`・`segno` と、OBS 用のページ（`donderfolio/browser_source/`）、リリース日（`donderfolio/release-date.txt`）も入る |
 | `README.txt` | 始め方 |
 | `LICENSE.txt`・`DATA-TERMS.txt`・`licenses/` | コードと文書のライセンス、データの利用条件、同梱している部品のライセンス |
 
@@ -44,7 +44,7 @@
 - 起動したときに、GitHub へ新しい版があるか尋ねる。**同意した利用者だけ。初期値はオフ。** 初めて開いたときに尋ね、設定で変えられる。
   答えずに閉じたら、次に開いたときにまた尋ねる
 - 送るのは版の問い合わせだけ。記録や画像、使っている版は送らない
-- 比べるのは、`v0.1.0` の形のタグが付き、`Dondafolio.zip` がある公開済みのもの。
+- 比べるのは、`v0.1.0` の形のタグが付き、`Donderfolio.zip` がある公開済みのもの。
   **正式版が 1 つでもあれば、試用版（Pre-release）は知らせない。** 正式版が出るまでは試用版を知らせる
 - 新しい版があると、変更点と次の 3 つのボタンを出す
 
@@ -66,15 +66,15 @@
 
 1. 配布した部品の一覧（`_internal/files.txt`。`release/build.py` が作る）を読む。部品のフォルダに一覧に無いファイルがあれば、
    利用者のファイルかもしれないので、更新せずに知らせる
-2. `Dondafolio.zip` をダウンロードし、確かめてから、`updater/` と `ready/` の 2 つに展開する。
+2. `Donderfolio.zip` をダウンロードし、確かめてから、`updater/` と `ready/` の 2 つに展開する。
    入れ替えるプログラムは、自分が使っている部品を動かせないため
-3. `updater/Dondafolio-cli.exe apply-update` を動かす。返事が来れば、新しい版がこの PC で動くと分かる
+3. `updater/Donderfolio-cli.exe apply-update` を動かす。返事が来れば、新しい版がこの PC で動くと分かる
 4. [表示ページ](stream.md)のサーバと SQLite を閉じ終えてから、アプリを閉じる。ここまでは、いつでも取りやめられる
 5. `updater/` が、前の部品を `old/` へ移し、`ready/` の部品をアプリのフォルダへ移して、開く
 6. ウィンドウが開いたら成功。開いたアプリが `_update/` を片付ける。
    途中で失敗したか、ウィンドウが開かなければ、`old/` を戻して前の版を開き、理由をログのタブに出す
 
-- 部品は `_internal/` から動かす。ほかの Dondafolio が開いていると動かせないので、何も変えないうちに失敗する
+- 部品は `_internal/` から動かす。ほかの Donderfolio が開いていると動かせないので、何も変えないうちに失敗する
 - 前の版と新しい版がやり取りするので、`_update/` の中の名前、`apply-update`、`files.txt` の形は、後の版でも変えない
 - 5 の途中で PC の電源が切れると、開けなくなることがある。記録と設定は残るので、
   別のフォルダに zip を展開し直してコピーする（使い方のページの「アップデート」）
@@ -86,11 +86,12 @@
 - メインウィンドウの「ヘルプ」メニューの「使い方」で開く。選んだときだけ開く
 - 外部のフォント・画像・解析は読み込まない
 - インストール、最初の 1 曲、設定、困ったとき、アップデート、アンインストール、記録するデータと通信の説明
-- 画像は、アプリの画面と、手順の説明に要る Windows の画面だけ。ゲームの画面は載せない
+- 画像は、アプリの画面と、手順の説明に要る Windows の画面だけ。ゲームの画面は、配信の例の `stream.png` 1 枚だけを引用として載せる。
+  理由と条件は [`DATA-TERMS.md`](../DATA-TERMS.md)。画像の下の出どころを消さない
   - アプリの画面は、`python scripts/make_screenshots.py` で、架空の値の画面を撮り直せる
   - 表示ページの画面と、リンクを共有したときに出る画像（`share.png`）は、`python scripts/make_stream_images.py` で撮り直せる。
-    ゲームの画面の場所には、「ゲーム画面」と書いた枠を置く。`share.png` を変えたら、GitHub の Social preview にも登録し直す
-  - Windows の画面は手で撮る。フォルダは `C:\Games\Dondafolio` のような、個人名の入らない場所にする。
+    `stream.png` は、OBS のスクリーンショットを加工せずに使う。`share.png` を変えたら、GitHub の Social preview にも登録し直す
+  - Windows の画面は手で撮る。フォルダは `C:\Games\Donderfolio` のような、個人名の入らない場所にする。
     ユーザー名、アカウント名、PC 名、ほかのファイル、通知などが写っていないことと、メタデータが無いことを、コミットする前に 1 枚ずつ確かめる
   - Windows の画面は、[Microsoft の条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)に合わせ、
     ウィンドウの全体を載せる。切り抜きや、拡大・縮小以外の加工はしない。ベータ版の画面も使わない。ページの下の許諾の文を消さない
@@ -121,7 +122,7 @@
 |---|---|---|
 | [出力ファイル](file-output.md) | ファイル名・キー名・列名・語や、その意味を変える、消す | 末尾にキーや列を足す |
 | `settings.json` | 保存してある設定が、読めなくなるか、違う意味になる | 項目を足す。変えていない項目の初期値を変える |
-| `data/` の記録 | 前の版の記録を、新しい版で使えなくなる | `dondafolio.sqlite3` の表の形を、記録を引き継いで変える |
+| `data/` の記録 | 前の版の記録を、新しい版で使えなくなる | `donderfolio.sqlite3` の表の形を、記録を引き継いで変える |
 | [配信](stream.md) | ページの URL やポートを変え、OBS の設定をやり直すことになる | ページを足す。見た目を変える |
 | コマンド | 名前や引数を変える、消す | 足す |
 | 動作環境 | 対応している Windows や解像度を減らす | 増やす |
@@ -130,7 +131,7 @@
 
 **更新の仕組みは、MAJOR を上げても変えない。** 公開済みのアプリが古い仕組みのまま探すので、変えると更新できなくなる。
 
-- zip の名前 `Dondafolio.zip`。**版を入れない**
+- zip の名前 `Donderfolio.zip`。**版を入れない**
 - タグの形
 - 前の版と新しい版がやり取りするもの（[入れ替えの順番](#入れ替えの順番)）
 
@@ -174,7 +175,7 @@
 - Windows の日本語 OCR
 
 ## 始め方
-使い方のページを見てください: https://freedom645.github.io/Dondafolio/
+使い方のページを見てください: https://freedom645.github.io/Donderfolio/
 ```
 
 本文は、アプリの更新のダイアログにも「変更点」として出る。次のことに合わせて書く。
@@ -231,6 +232,6 @@ python release/build.py
 python release/smoke.py
 ```
 
-`dist/Dondafolio.zip` ができる。`smoke.py` は、展開したアプリが動くこと、配信のページと WebSocket が答えること、入れ替えられること、開かない版から元に戻ることを確かめる。
+`dist/Donderfolio.zip` ができる。`smoke.py` は、展開したアプリが動くこと、配信のページと WebSocket が答えること、入れ替えられること、開かない版から元に戻ることを確かめる。
 `build.py` は、作る版の `CHANGELOG.md` の見出しから日付を読み、zip に入れる。見出しか日付が無ければ、日付なしで作る。
 `build.py` は、ゲームの画像、作った PC のフォルダの場所、利用者の記録が混ざるか、配信のページが足りないと止まる。

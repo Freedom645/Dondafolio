@@ -4,9 +4,9 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.vision.templates import load_templates, save_templates
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.vision.templates import load_templates, save_templates
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import result_screen
 from tests.test_cli import KINDS, NAMES, rows, write_answers, write_image
 

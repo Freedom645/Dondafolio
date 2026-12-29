@@ -11,7 +11,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウ
 def table():
     import tkinter
 
-    from dondafolio.adapters.gui.table import Column, Table
+    from donderfolio.adapters.gui.table import Column, Table
 
     root = tkinter.Tk()
     made = Table(root, [Column("曲名", 100, True), Column("値", 80, False)])

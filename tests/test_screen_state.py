@@ -1,5 +1,5 @@
 """1 枚ごとの判定から状態を確定する規則。"""
-from dondafolio.domain.screen import CONFIRM_COUNT, ScreenState, ScreenStateTracker
+from donderfolio.domain.screen import CONFIRM_COUNT, ScreenState, ScreenStateTracker
 
 SELECT, PLAYING, RESULT, IDLE = ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT, ScreenState.IDLE
 

@@ -7,7 +7,7 @@ import pytest
 
 from scripts.read_reports import DONE, main, read_reports
 
-HEADER = ["タイムスタンプ", "Dondafolioのバージョン（変更しないでください）", "Windows のバージョン", "ゲームの解像度",
+HEADER = ["タイムスタンプ", "Donderfolioのバージョン（変更しないでください）", "Windows のバージョン", "ゲームの解像度",
           "何をしたか", "何が起きたか", "ログ（任意）", "連絡先（任意）"]
 
 

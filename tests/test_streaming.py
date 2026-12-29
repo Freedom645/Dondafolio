@@ -6,14 +6,14 @@ from datetime import datetime
 
 import pytest
 
-from dondafolio.adapters import protocol
-from dondafolio.adapters.recorder import playing_payload, result_payload
-from dondafolio.adapters.store import STATUS_ABANDONED, Store
-from dondafolio.adapters.streaming import LOG_LINES, LiveEvents, RequestHandler
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.records import Best, Music
-from dondafolio.domain.screen import ScreenState
+from donderfolio.adapters import protocol
+from donderfolio.adapters.recorder import playing_payload, result_payload
+from donderfolio.adapters.store import STATUS_ABANDONED, Store
+from donderfolio.adapters.streaming import LOG_LINES, LiveEvents, RequestHandler
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.records import Best, Music
+from donderfolio.domain.screen import ScreenState
 
 NOON = datetime(2026, 12, 4, 12, 0, 0)
 RESULT = PlayResult(course=3, score=900000, good=500, ok=50, bad=5, combo=300, renda=40, crown=2)

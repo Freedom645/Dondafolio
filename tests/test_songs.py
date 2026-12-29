@@ -1,10 +1,10 @@
 """楽曲リストの読み込み（docs/song-list.md の約束）。曲名は架空のもの。"""
 import pytest
 
-from dondafolio.adapters.files import write_scores
-from dondafolio.adapters.songs import SongListError, load_songs
-from dondafolio.adapters.store import Store
-from dondafolio.domain.records import UID_UNASSIGNED, Best, Music
+from donderfolio.adapters.files import write_scores
+from donderfolio.adapters.songs import SongListError, load_songs
+from donderfolio.adapters.store import Store
+from donderfolio.domain.records import UID_UNASSIGNED, Best, Music
 
 
 def write(path, text):

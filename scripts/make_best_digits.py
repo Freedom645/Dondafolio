@@ -1,4 +1,4 @@
-"""選曲画面の自己ベストの数字のデータ（src/dondafolio/data/best_digits.json）を作る。使い方は docs/check-images.md。
+"""選曲画面の自己ベストの数字のデータ（src/donderfolio/data/best_digits.json）を作る。使い方は docs/check-images.md。
 
 python scripts/make_best_digits.py <保存先.json> <画像のフォルダ> <正解.tsv>
 """
@@ -6,10 +6,10 @@ import csv
 import sys
 from pathlib import Path
 
-from dondafolio.adapters.samples import read_image
-from dondafolio.adapters.vision.best_panel import make_best_digits
-from dondafolio.adapters.vision.frame import normalize
-from dondafolio.adapters.vision.layout import BEST_DIGIT_ROWS
+from donderfolio.adapters.samples import read_image
+from donderfolio.adapters.vision.best_panel import make_best_digits
+from donderfolio.adapters.vision.frame import normalize
+from donderfolio.adapters.vision.layout import BEST_DIGIT_ROWS
 
 
 def main(arguments: list[str]) -> int:

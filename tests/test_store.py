@@ -9,8 +9,8 @@ from contextlib import closing
 from dataclasses import replace
 from unittest import mock
 
-from dondafolio.adapters.store import OLD_BEST, STATUS_ABANDONED, Store
-from dondafolio.domain.records import UID_UNASSIGNED, Best, Music
+from donderfolio.adapters.store import OLD_BEST, STATUS_ABANDONED, Store
+from donderfolio.domain.records import UID_UNASSIGNED, Best, Music
 
 
 def payload(stamp="20261204-204604", time="2026-12-04 20:46:04", uid=28, course=3,
@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.path = os.path.join(d.name, "sub", "dondafolio.sqlite3")
+        self.path = os.path.join(d.name, "sub", "donderfolio.sqlite3")
         self.store = Store(self.path)
         self.addCleanup(self.store.close)
 

@@ -11,8 +11,8 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import program
-from dondafolio.infra.server import browser_source_root
+from donderfolio.adapters import program
+from donderfolio.infra.server import browser_source_root
 from release import smoke
 from release.build import (
     OWN_DATA,
@@ -25,7 +25,7 @@ from release.build import (
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src" / "dondafolio"
+SOURCE = ROOT / "src" / "donderfolio"
 
 
 def test_the_tag_in_the_steps_is_the_current_version():
@@ -49,8 +49,8 @@ def test_only_the_draft_job_can_write():
 
 @pytest.fixture
 def packed(tmp_path):
-    """正しい構成の、同梱した `dondafolio` フォルダ。"""
-    folder = tmp_path / "dondafolio"
+    """正しい構成の、同梱した `donderfolio` フォルダ。"""
+    folder = tmp_path / "donderfolio"
     shutil.copytree(SOURCE / "browser_source", folder / "browser_source")
     for name in ("data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +124,7 @@ def test_the_data_is_kept_out_of_the_code_license():
     code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
     assert code.startswith("MIT License\n") and "データ" not in code
     terms = data.split("\n\n## ")[0]
-    assert all(f"| `src/dondafolio/{name}`" in terms for name in OWN_DATA)
+    assert all(f"| `src/donderfolio/{name}`" in terms for name in OWN_DATA)
     assert all(f"`{name}`" in terms for name in ("site/favicon.ico", "assets/icon.svg", "assets/icon.png"))
     assert "| `site/images/*.png` |" not in data and "`settings.png`）は、コードと文書と同じ MIT ライセンスです" in data
     assert "Windows の画面は、MIT ライセンスの対象外です" in data
@@ -150,7 +150,7 @@ def test_the_streaming_parts_have_license_files(name):
 
 
 def test_the_streaming_parts_are_not_excluded():
-    spec = (ROOT / "release/dondafolio.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "release/donderfolio.spec").read_text(encoding="utf-8")
     [excludes] = re.findall(r"excludes=(\[.*?\])", spec, re.DOTALL)
     assert not {"websockets", "segno"} & set(ast.literal_eval(excludes))
     assert 'collect_submodules("websockets")' in spec and '"browser_source/**/*"' in spec
@@ -165,7 +165,7 @@ def test_the_packed_pages_are_used(packed, monkeypatch):
 
 WATCH = """
 import sys
-from dondafolio.adapters.cli import main
+from donderfolio.adapters.cli import main
 
 class Desktop:
     def finder(self, title):

@@ -5,9 +5,9 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, default_preferences
-from dondafolio.adapters.songs import BUNDLED_SONGS
-from dondafolio.adapters.teaching import teaching_hint
+from donderfolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, default_preferences
+from donderfolio.adapters.songs import BUNDLED_SONGS
+from donderfolio.adapters.teaching import teaching_hint
 
 
 @pytest.fixture
@@ -127,8 +127,8 @@ def test_input_is_normalized(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows のフォルダを調べる")
 def test_places_on_windows():
     preferences = default_preferences()
-    assert Path(preferences.default.folder).name == "Dondafolio" and Path(preferences.default.folder).is_absolute()
-    assert preferences._path.parts[-2:] == ("Dondafolio", "settings.json") and preferences._path.is_absolute()
+    assert Path(preferences.default.folder).name == "Donderfolio" and Path(preferences.default.folder).is_absolute()
+    assert preferences._path.parts[-2:] == ("Donderfolio", "settings.json") and preferences._path.is_absolute()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外で断ることを確かめる")
@@ -139,7 +139,7 @@ def test_places_need_windows():
 
 def test_everything_is_in_the_folder_of_the_distributed_app(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
-    monkeypatch.setattr(sys, "executable", str(tmp_path / "Dondafolio.exe"))
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "Donderfolio.exe"))
     preferences = default_preferences()
     assert preferences.default == Form(str(tmp_path / "data"))
     preferences.save(Form(str(tmp_path / "data"), save_images=False))
@@ -147,12 +147,12 @@ def test_everything_is_in_the_folder_of_the_distributed_app(tmp_path, monkeypatc
     moved = tmp_path / "moved"  # フォルダごと移しても、記録の場所が付いてくる
     moved.mkdir()
     (tmp_path / "settings.json").rename(moved / "settings.json")
-    monkeypatch.setattr(sys, "executable", str(moved / "Dondafolio.exe"))
+    monkeypatch.setattr(sys, "executable", str(moved / "Donderfolio.exe"))
     assert default_preferences().load() == Form(str(moved / "data"), save_images=False)
 
 
 def test_hints_use_the_distributed_command(tmp_path, monkeypatch):
-    assert "python -m dondafolio teach-title" in teaching_hint(tmp_path, BUNDLED_SONGS)
+    assert "python -m donderfolio teach-title" in teaching_hint(tmp_path, BUNDLED_SONGS)
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     hint = teaching_hint(tmp_path, BUNDLED_SONGS)
-    assert "アプリのフォルダで .\\Dondafolio-cli.exe teach-title" in hint and "python" not in hint
+    assert "アプリのフォルダで .\\Donderfolio-cli.exe teach-title" in hint and "python" not in hint

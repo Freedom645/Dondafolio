@@ -2,7 +2,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from dondafolio.domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
+from donderfolio.domain.play import COURSE_NAMES, CROWN_NAMES, PlayResult
 
 
 def test_unread_values_are_none_and_result_is_immutable():

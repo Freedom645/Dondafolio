@@ -8,13 +8,13 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from dondafolio.adapters import recorder
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.samples import load_answers, read_image
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.result_reader import TemplateResultReader
-from dondafolio.adapters.vision.templates import load_templates, save_templates
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters import recorder
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.samples import load_answers, read_image
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.result_reader import TemplateResultReader
+from donderfolio.adapters.vision.templates import load_templates, save_templates
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_cli import KINDS
 from tests.test_watch import CLOSED, TITLE, FakeDesktop, Source
@@ -84,7 +84,7 @@ class Recording:
         return sorted(path.stem for path in (self.folder / "shots").iterdir())
 
     def query(self, sql):
-        db = sqlite3.connect(self.folder / "dondafolio.sqlite3")
+        db = sqlite3.connect(self.folder / "donderfolio.sqlite3")
         try:
             return db.execute(sql).fetchall()
         finally:
@@ -238,7 +238,7 @@ def test_watching_goes_on_when_nothing_can_be_saved(out, screens, templates, mon
     assert run.states == ["待機", *["プレイ中"] * 2, *["プレイ終了"] * 4, "プレイ終了", "選曲画面"]
     assert run.state() == "待機"
     err = capsys.readouterr().err
-    for name in (".png", "result.json", "plays.tsv", "dondafolio.sqlite3"):
+    for name in (".png", "result.json", "plays.tsv", "donderfolio.sqlite3"):
         assert f"{name} の書き込みに失敗" in err
 
 
@@ -269,7 +269,7 @@ def test_unusable_templates_are_refused(tmp_path, out, capsys):
 @pytest.mark.parametrize("broken", ["フォルダ", "壊れたファイル"])
 def test_unusable_database_is_refused(out, capsys, broken):
     out.mkdir()
-    database = out / "dondafolio.sqlite3"
+    database = out / "donderfolio.sqlite3"
     if broken == "フォルダ":
         database.mkdir()
     else:

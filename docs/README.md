@@ -1,6 +1,6 @@
 # 開発者向けの文書
 
-アプリの使い方は、[使い方のページ](https://freedom645.github.io/Dondafolio/)を見てください。
+アプリの使い方は、[使い方のページ](https://freedom645.github.io/Donderfolio/)を見てください。
 ここにあるのは、コマンドでの使い方、作り、出力の形、運用の説明です。
 
 ## 開発を始める

@@ -1,7 +1,7 @@
 # 変更履歴
 
 利用者に関係する変更を、新しいバージョンから順に書く。書き方と時期は [`docs/release.md`](docs/release.md#変更履歴)。
-zip と、バージョンごとの分かっている問題は [Releases](https://github.com/Freedom645/Dondafolio/releases) にある。日付は公開した日（日本時間）。
+zip と、バージョンごとの分かっている問題は [Releases](https://github.com/Freedom645/Donderfolio/releases) にある。日付は公開した日（日本時間）。
 
 ## 未公開
 

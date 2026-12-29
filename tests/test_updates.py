@@ -7,13 +7,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from dondafolio.adapters.updates import CheckFailed, NoUpdate, UpdateChecker, UpdateFound, read_releases
-from dondafolio.domain.release import Release, Version, find_update
-from dondafolio.infra import github
+from donderfolio.adapters.updates import CheckFailed, NoUpdate, UpdateChecker, UpdateFound, read_releases
+from donderfolio.domain.release import Release, Version, find_update
+from donderfolio.infra import github
 
 LIMIT = 30  # 待つ上限（秒）
 CURRENT = Version(0, 1, 0)
-PACKAGE = {"name": "Dondafolio.zip", "state": "uploaded", "size": 58, "digest": f"sha256:{'0a' * 32}"}
+PACKAGE = {"name": "Donderfolio.zip", "state": "uploaded", "size": 58, "digest": f"sha256:{'0a' * 32}"}
 
 
 def release(text, trial=False):
@@ -48,7 +48,7 @@ def test_only_usable_releases_are_read():
     body = json.dumps([
         entry("v0.2.0", prerelease=True), entry("v0.3.0", body=None), entry("v0.4.0", draft=True),
         entry("v0.5.0", assets=[]), entry("v0.6.0", assets=[{**PACKAGE, "state": "starter"}]),
-        entry("nightly"), entry("v0.7.0", assets=[{**PACKAGE, "name": "Dondafolio.zip.sha256"}, {**PACKAGE, "digest": None}]),
+        entry("nightly"), entry("v0.7.0", assets=[{**PACKAGE, "name": "Donderfolio.zip.sha256"}, {**PACKAGE, "digest": None}]),
     ]).encode()
     assert read_releases(body) == [
         Release(Version(0, 2, 0), True, "変更点", 58, "0a" * 32), Release(Version(0, 3, 0), False, "", 58, "0a" * 32),
@@ -149,11 +149,11 @@ def test_only_the_question_is_sent(server):
     [(path, headers)] = server.requests
     assert path == "/releases?per_page=30"
     assert {name.lower(): value for name, value in headers.items() if name.lower() not in ("host", "connection")} == {
-        "accept": "application/vnd.github+json", "user-agent": "Dondafolio"}
+        "accept": "application/vnd.github+json", "user-agent": "Donderfolio"}
 
 
 def test_the_real_address_is_encrypted_and_public():
-    assert github.RELEASES_API.startswith("https://api.github.com/repos/Freedom645/Dondafolio/releases?")
+    assert github.RELEASES_API.startswith("https://api.github.com/repos/Freedom645/Donderfolio/releases?")
 
 
 @windows_only
@@ -200,11 +200,11 @@ def test_only_works_on_windows(monkeypatch):
 
 @windows_only
 def test_a_package_is_received_in_parts(server, monkeypatch):
-    monkeypatch.setattr(github, "PACKAGE_URL", f"http://127.0.0.1:{server.server_port}/v{{version}}/Dondafolio.zip")
+    monkeypatch.setattr(github, "PACKAGE_URL", f"http://127.0.0.1:{server.server_port}/v{{version}}/Donderfolio.zip")
     server.answers, parts = [(200, body := bytes(range(256)) * 1000)], []
     github.download_package("0.2.0", len(body), parts.append)
     assert b"".join(parts) == body and len(parts) > 1
-    assert server.requests[0][0] == "/v0.2.0/Dondafolio.zip"
+    assert server.requests[0][0] == "/v0.2.0/Donderfolio.zip"
     server.answers = [(200, body)]
     with pytest.raises(OSError, match="GitHub: 応答が大きすぎます"):
         github.download_package("0.2.0", len(body) - 1, parts.append)
@@ -212,4 +212,4 @@ def test_a_package_is_received_in_parts(server, monkeypatch):
 
 def test_the_package_comes_from_the_public_releases():
     assert github.PACKAGE_URL.format(version="0.2.0") == (
-        "https://github.com/Freedom645/Dondafolio/releases/download/v0.2.0/Dondafolio.zip")
+        "https://github.com/Freedom645/Donderfolio/releases/download/v0.2.0/Donderfolio.zip")

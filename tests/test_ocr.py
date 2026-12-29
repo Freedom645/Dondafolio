@@ -5,8 +5,8 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from dondafolio.infra import winrt_calls
-from dondafolio.infra.ocr import OCR_TIMEOUT, JapaneseOcr, OcrApi
+from donderfolio.infra import winrt_calls
+from donderfolio.infra.ocr import OCR_TIMEOUT, JapaneseOcr, OcrApi
 
 RUNNING, DONE = "実行中", "完了"
 IMAGE = np.full((20, 40, 3), 255, np.uint8)

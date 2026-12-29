@@ -4,10 +4,10 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.screen_reader import LayoutScreenReader
-from dondafolio.application.ports import ScreenReader
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.screen import ScreenState
+from donderfolio.adapters.vision.screen_reader import LayoutScreenReader
+from donderfolio.application.ports import ScreenReader
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.screen import ScreenState
 from tests.synthetic import (
     COURSE_FRAME_BOXES,
     FADED_YELLOW,

@@ -4,8 +4,8 @@ from __future__ import annotations
 import datetime
 import unittest
 
-from dondafolio.adapters import protocol as p
-from dondafolio.domain.records import Best
+from donderfolio.adapters import protocol as p
+from donderfolio.domain.records import Best
 
 RESULT = {
     "stamp": "20261204-204604", "time": "2026-12-04 20:46:04", "uid": 28,

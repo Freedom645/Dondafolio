@@ -1,12 +1,12 @@
-"""標準の認識用データ（src/dondafolio/data/features.json）を作る。使い方は docs/check-images.md。
+"""標準の認識用データ（src/donderfolio/data/features.json）を作る。使い方は docs/check-images.md。
 
 python scripts/make_features.py <保存先.json> <画像のフォルダ> <plays.tsv> [<画像のフォルダ> <plays.tsv> ...]
 """
 import sys
 from pathlib import Path
 
-from dondafolio.adapters.samples import load_answers, match_images, read_image
-from dondafolio.adapters.vision.feature_reader import make_features
+from donderfolio.adapters.samples import load_answers, match_images, read_image
+from donderfolio.adapters.vision.feature_reader import make_features
 
 
 def main(arguments: list[str]) -> int:

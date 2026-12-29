@@ -5,7 +5,7 @@
 import cv2
 import numpy as np
 
-from dondafolio.domain.play import PlayResult
+from donderfolio.domain.play import PlayResult
 
 # 項目: (右端 x, 上端 y, 高さ, 桁の間隔, 字の幅, 「1」の幅)
 PLACES = {

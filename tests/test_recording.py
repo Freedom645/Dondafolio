@@ -5,11 +5,11 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from dondafolio.application.recording import PlayRecorder
-from dondafolio.application.watching import ScreenWatcher
-from dondafolio.domain.confirm import MAX_RESULTS
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.screen import ScreenState
+from donderfolio.application.recording import PlayRecorder
+from donderfolio.application.watching import ScreenWatcher
+from donderfolio.domain.confirm import MAX_RESULTS
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.screen import ScreenState
 
 SELECT, PLAYING, RESULT, IDLE = ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT, ScreenState.IDLE
 FULL = PlayResult(score=876540, good=300, ok=20, bad=0, combo=320, renda=45, crown=3, course=4, score_type="真打",

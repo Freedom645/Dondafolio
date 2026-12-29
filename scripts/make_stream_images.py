@@ -20,14 +20,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from dondafolio.adapters.livestream import StreamPages, WatchFeed, open_stream_server
-from dondafolio.adapters.store import Store
-from dondafolio.application.selecting import Selection
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.keycount import business_date
-from dondafolio.domain.records import COURSES, Music, course_name
-from dondafolio.domain.screen import ScreenState
-from dondafolio.domain.timefmt import now_iso
+from donderfolio.adapters.livestream import StreamPages, WatchFeed, open_stream_server
+from donderfolio.adapters.store import Store
+from donderfolio.application.selecting import Selection
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.keycount import business_date
+from donderfolio.domain.records import COURSES, Music, course_name
+from donderfolio.domain.screen import ScreenState
+from donderfolio.domain.timefmt import now_iso
 
 IMAGES = Path(__file__).resolve().parents[1] / "site" / "images"
 NOW = datetime(2026, 1, 2, 21, 30)
@@ -192,17 +192,6 @@ STYLE = """
 body { margin: 0; overflow: hidden; color: #fff; background: #1f2747; font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; }
 iframe { display: block; border: 0; width: 400px; }
 """
-# 1920×1080 の配信。ゲームの画面は載せず、場所だけを示す
-STREAM = f"""<style>{STYLE}
-.side {{ position: absolute; left: 1496px; top: 24px; }}
-.game {{ position: absolute; left: 24px; top: 24px; width: 1448px; height: 815px; display: grid; place-items: center;
-        border: 4px dashed #8fa0d8; background: #2c3a78; font-size: 56px; font-weight: 700; }}
-.under {{ position: absolute; left: 24px; top: 863px; display: flex; gap: 24px; }}
-</style>
-<div class="game">ゲーム画面</div>
-<div class="side"><iframe src="/song-history/" style="height: 392px"></iframe><iframe src="/today/?rows=9" style="height: 640px"></iframe></div>
-<div class="under"><iframe src="/now-playing/" style="height: 190px"></iframe>
-<iframe src="/input/?w=1000&h=160&speed=620" style="width: 1000px; height: 190px"></iframe></div>"""
 # リンクを共有したときに出る画像
 SHARE = f"""<style>{STYLE}
 .words {{ position: absolute; left: 64px; top: 72px; width: 640px; }}
@@ -217,7 +206,7 @@ p {{ margin: 20px 0 0; font-size: 31px; line-height: 1.6; }}
 .panel {{ position: absolute; left: 720px; right: 0; top: 0; bottom: 0; background: #141a33; }}
 </style>
 <div class="lane"><i></i><i></i><i class="ka"></i><i></i><i class="ka"></i></div><div class="panel"></div>
-<div class="words"><h1>Dondafolio</h1><p>太鼓の達人 ドンダフルフェスティバルの<br>スコア自動記録・配信支援ツール</p>
+<div class="words"><h1>Donderfolio</h1><p>太鼓の達人 ドンダフルフェスティバルの<br>スコア自動記録・配信支援ツール</p>
 <p class="small">Steam 版・Windows 用・無料。非公式のツールです</p></div>
 <div class="side"><iframe src="/song-history/" style="height: 400px"></iframe></div>"""
 
@@ -265,13 +254,8 @@ def shoot_all(browser: Browser, pages: StreamPages, feed: WatchFeed, songs: list
     settle(browser, "document.querySelectorAll('[data-df=\"bar-row\"]').length > 6")
     browser.shoot("phone-stats.png")
 
-    compose(browser, url, STREAM, 1920, 1080)
-    settle(browser, history.format('iframe[src^="/song-history"]'))
     feed.state_changed(ScreenState.PLAYING)
     feed.play_started({"time": NOW.strftime("%Y-%m-%d %H:%M:%S"), "course": None, "music": {"title": song.title}})
-    drum(browser, pages)
-    browser.shoot("stream.png")
-
     browser.open(f"{url}input/?w=640&h=140&speed=380&bg=1&status=0", 640, 140)
     browser.wait_for(CONNECTED)
     drum(browser, pages)
