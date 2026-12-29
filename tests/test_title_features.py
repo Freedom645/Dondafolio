@@ -38,6 +38,13 @@ def test_only_the_same_shape_is_near(path):
     assert features.near_titles(shape(3)) == []
 
 
+def test_the_same_shape_counts_once_in_the_average():
+    """画像の多い画面にだけ寄ると、写り方の違う画面で決まらなくなる。"""
+    often, once = shape(1), shape(2)
+    assert make_title_features([("架空の歌", often)] * 9 + [("架空の歌", once)]) == make_title_features(
+        [("架空の歌", often), ("架空の歌", once)])
+
+
 def test_one_image_is_not_enough():
     with pytest.raises(ValueError, match="架空の笛"):
         make_title_features([("架空の歌", shape(1)), ("架空の歌", shape(1)), ("架空の笛", shape(2))])
