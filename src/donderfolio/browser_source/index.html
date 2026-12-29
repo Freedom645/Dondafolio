@@ -15,6 +15,7 @@
       line-height: 1.6;
     }
     h1 { font-size: 20px; margin-bottom: 4px; }
+    h2 { font-size: 16px; margin: 24px 0 4px; }
     p.subtitle { color: #aaa; margin-top: 0; }
     ul { padding-left: 1.2em; }
     li { margin: 12px 0; }
@@ -45,6 +46,7 @@
 </head>
 <body>
   <h1>Donderfolio 配信支援ブラウザソース</h1>
+  <h2>OBS 用</h2>
   <p class="subtitle">
     OBS の「ブラウザソース」に以下のいずれかの URL を設定してください。
     それぞれ独立したソースとしてシーンに追加できます。
@@ -81,15 +83,24 @@
         <code>?days=14</code> / 選曲画面だけに出すなら
         <code>?auto=select</code>）</span>
     </li>
+  </ul>
+  <h2>スマホ用</h2>
+  <p class="subtitle">スマホや別の PC のブラウザで開くページです。</p>
+  <ul>
+    <li>
+      <a href="./tweet/">/tweet/</a>
+      <span class="desc"><strong>成果をツイート。</strong>
+        日付の範囲を選んで文を作り、X の投稿画面を開く</span>
+    </li>
     <li>
       <a href="./scores/">/scores/</a>
-      <span class="desc"><strong>スマホ用の自己ベスト一覧。</strong>
-        OBS ではなくスマホのブラウザで開くページ（全譜面が並ぶ）</span>
+      <span class="desc"><strong>自己ベスト一覧。</strong>
+        検索・絞り込み・並べ替えができる（全譜面が並ぶ）</span>
     </li>
     <li>
       <a href="./log/">/log/</a>
       <span class="desc"><strong>ツールのログと今の状態。</strong>
-        スマホや別 PC から様子を見るためのページ</span>
+        記録できているかを確かめる</span>
     </li>
   </ul>
   <section class="share" id="share" hidden>
@@ -114,7 +125,8 @@
     いまの曲、選んでいる曲、キー入力は、監視中だけ動きます。<br>
     打鍵数は、結果が出たときに増えます。途中でやめたプレイは数えません。<br>
     このページも含めて、Donderfolio は<strong>インターネットに出ません</strong>
-    （この PC か、公開したときの LAN の中だけ）。<br>
+    （この PC か、公開したときの LAN の中だけ）。
+    <code>/tweet/</code> で「X の投稿画面を開く」を押したときだけ、文が X に渡ります。<br>
     見た目を差し替えるときは <code>?theme=&lt;CSS の URL&gt;</code> を付けてください。
   </p>
 

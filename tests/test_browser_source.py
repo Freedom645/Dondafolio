@@ -18,7 +18,7 @@ from donderfolio.infra.server import browser_source_root
 ROOT = browser_source_root()
 
 SOURCES = ("keycount", "now-playing", "song-history", "recent", "today", "today-stats",
-           "input", "scores", "log")
+           "input", "scores", "log", "tweet")
 CROWN_SHORT = {0: "failed", 2: "clear", 3: "fc", 4: "dfc"}
 COURSE_SHORT = {0: "easy", 1: "normal", 2: "hard", 3: "oni", 4: "ura"}
 
@@ -57,6 +57,12 @@ class Files(unittest.TestCase):
         html = read("index.html")
         for s in SOURCES:
             self.assertIn(f'href="./{s}/"', html)
+
+    def test_the_link_index_separates_pages_for_obs_and_phones(self):
+        obs, phone = read("index.html").split("<h2>スマホ用</h2>")
+        self.assertIn("<h2>OBS 用</h2>", obs)
+        self.assertEqual(re.findall(r'href="\./([^/]+)/"', phone), ["tweet", "scores", "log"])
+        self.assertEqual(len(re.findall(r'href="\./([^/]+)/"', obs)), len(SOURCES) - 3)
 
     def test_every_page_fits_the_width_of_a_phone(self):
         for parts in (("index.html",), *((s, "index.html") for s in SOURCES)):
