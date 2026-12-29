@@ -21,12 +21,14 @@ from .presenter import (
     AboutView,
     Actions,
     Controls,
+    MenuItem,
     NamingView,
     SettingsTab,
     SharingView,
     UndoView,
     main_help,
     menus,
+    row_menu_help,
 )
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
@@ -188,6 +190,9 @@ class TkWindow:
             bar.add_cascade(label=name, menu=menu)
             self._menus.append(menu)
         self._root.configure(menu=bar)
+        self._row_menu = tkinter.Menu(self._root, tearoff=False)
+        self._row_items: Sequence[MenuItem] = ()  # 出している、行のメニューの項目
+        self._on_menu_select(self._row_menu, self._explain_row_item)
 
     def _on_menu_select(self, menu: tkinter.Menu, act: Callable[[str], None]) -> None:
         """メニューバーに出るのは Tk が作る写しで、選んでいる項目は、知らせの届いた写し（%W）だけが知っている。"""
@@ -206,6 +211,30 @@ class TkWindow:
         from ...infra.menus import highlighted_item
 
         return highlighted_item(int(self._root.wm_frame(), 16), place)
+
+    def _show_row_menu(self, items: Sequence[MenuItem], x: int, y: int) -> None:
+        """画面の (x, y) に、右クリックした行のメニューを出す。"""
+        menu = self._row_menu
+        menu.delete(0, "end")
+        for item in items:
+            menu.add_command(label=item.text, command=item.act, state="normal" if item.enabled else "disabled")
+        self._row_items = items
+        self._explain_row_item("none")
+        try:
+            menu.tk_popup(x, y)  # Windows では、閉じるまで戻らない
+        finally:
+            menu.grab_release()
+            self._row_items = ()
+            self.help.hide("menu", "row")
+
+    def _explain_row_item(self, active: str) -> None:
+        items = self._row_items
+        if not items:  # 閉じた後に届いた
+            self.help.hide("menu", "row")
+        elif active.isdigit():
+            self.help.show("menu", "row", lambda: items[int(active)].help)
+        else:
+            self.help.show("menu", "row", lambda: row_menu_help(items))
 
     def _show_menus(self, controls: Controls) -> None:
         for menu, (_, items) in zip(self._menus, menus(controls, self._actions), strict=True):
@@ -227,6 +256,13 @@ class TkWindow:
         self._plays.table.on_select = actions.select_play
         self._name_intro.configure(command=actions.open_intro_naming)
         self._intros.table.on_select = actions.select_intro
+        for shown, items in (
+            (self._bests, actions.best_menu), (self._plays, actions.play_menu), (self._intros, actions.intro_menu),
+        ):
+            shown.table.ask_on_right_click(lambda x, y, items=items: self._show_row_menu(items(), x, y))
+        # ダブルクリックで開くのをやめるなら、この 2 行を消す
+        self._bests.table.open_on_double_click(actions.open_best_image)
+        self._plays.table.open_on_double_click(actions.open_play_image)
         self._root.protocol("WM_DELETE_WINDOW", actions.close)
 
     def _open_dialog(self) -> SettingsDialog | None:

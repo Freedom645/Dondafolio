@@ -797,6 +797,14 @@ class Store:
             out.append(d)
         return out
 
+    def best_shots(self, uid, course, score_type, score):
+        """自己ベストの対象になる履歴のうち、スコアが `score` のものの画像の場所。古い順。"""
+        if score is None:
+            return []
+        with self.lock:
+            return [row["shot"] for row in self._eligible_rows(uid, course, score_type)
+                    if row["score"] == score and row["shot"]]
+
     def counts(self):
         with self.lock:
             m = self.db.execute("SELECT COUNT(*) FROM music").fetchone()[0]

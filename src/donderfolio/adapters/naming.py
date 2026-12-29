@@ -2,6 +2,7 @@
 
 使い方は docs/gui.md。
 """
+import os
 import queue
 import sqlite3
 import threading
@@ -211,6 +212,15 @@ def _shot(folder: Path, play: PlayToName) -> Path | None:
     if not play.has_shot or not STAMP.fullmatch(play.stamp):
         return None
     return folder / SHOTS / f"{play.stamp}.png"
+
+
+def find_shot(folder: Path, shot: str | None) -> Path | None:
+    """play 表の shot が指すリザルト画像。画像が無いか、`shots/` の中の決まった名前の .png でなければ None。"""
+    place, _, name = str(shot).partition("/")
+    if place != SHOTS or not name.endswith(".png") or not STAMP.fullmatch(name.removesuffix(".png")):
+        return None
+    path = folder / SHOTS / name
+    return path if os.path.isfile(path) else None
 
 
 def _find_mask(folder: Path, play: PlayToName) -> np.ndarray | None:

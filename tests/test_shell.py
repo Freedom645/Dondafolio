@@ -11,6 +11,7 @@ from donderfolio.infra.server import DEFAULT_HOST, DEFAULT_PORT
 from donderfolio.infra.shell import (
     STREAM_URL,
     open_folder,
+    open_image,
     open_language_settings,
     open_manual,
     open_release,
@@ -29,7 +30,8 @@ OPENERS = [
     (lambda: open_report_form(None), REPORT_FORM),
     (open_language_settings, "ms-settings:regionlanguage"),
     (lambda: open_folder(Path("live")), os.path.join(os.path.abspath("live"), "")),
-    (open_manual, "https://freedom645.github.io/Donderfolio/"),
+    (lambda: open_image(Path("live/1.png")), os.path.abspath("live/1.png")),
+    (open_manual,"https://freedom645.github.io/Donderfolio/"),
     (open_stream, "http://127.0.0.1:14516/"),
     (lambda: open_tweet("★8 +1\n#Donderfolio & a"), "https://x.com/intent/tweet?text=%E2%98%858%20%2B1%0A%23Donderfolio%20%26%20a"),
     (lambda: open_release("0.2.0"), "https://github.com/Freedom645/Donderfolio/releases/tag/v0.2.0"),

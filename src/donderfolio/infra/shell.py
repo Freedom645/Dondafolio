@@ -32,6 +32,11 @@ def open_folder(folder: Path) -> None:
     _open(os.path.join(folder.absolute(), ""))
 
 
+def open_image(path: Path) -> None:
+    """画像を、いつも使っているアプリで開く。開けなければ OSError。"""
+    _open(str(path.absolute()))
+
+
 def open_manual() -> None:
     """使い方のページを、いつものブラウザで開く。開けなければ OSError。"""
     _open(MANUAL_URL)
