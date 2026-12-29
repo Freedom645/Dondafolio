@@ -20,10 +20,17 @@ from dondafolio.adapters.store import _title_mask
 from dondafolio.adapters.tsv import read_rows
 from dondafolio.adapters.vision.select import SelectTitleCutter
 from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import IMAGES_MIN, make_title_features, write_titles
+from dondafolio.adapters.vision.title_features import (
+    APART_MIN,
+    IMAGES_MIN,
+    LEVELS,
+    make_title_features,
+    nearest_other,
+    write_titles,
+)
 from dondafolio.adapters.vision.title_ocr import ResultTitleCutter
 from dondafolio.adapters.watch import open_windows_ocr
-from dondafolio.application.song_identifying import SongIdentifier
+from dondafolio.application.song_identifying import SongIdentifier, _fits
 
 
 class NoMemory:
@@ -96,22 +103,41 @@ def main(arguments: list[str]) -> int:
         print("正解と OCR が違います。正解を確かめてください:", *wrong, sep="\n", file=sys.stderr)
         return 1
     count = sum(map(len, masks.values()))
-    for title, mask in (found for database in options.learned for found in read_learned(database)):
+    learned = [found for database in options.learned for found in read_learned(database)]
+    shapes = [(title, mask) for title, found in masks.items() for mask in found] + learned
+    for title, mask in learned:
         # 残っている画像から学習したものは、別の画像に数えない
         if title in unread and not any(np.array_equal(mask, known) for known in masks[title]):
             masks[title].append(mask)
     enough = sorted(title for title in unread if len(masks[title]) >= IMAGES_MIN)
     text = make_title_features((title, mask) for title in enough for mask in masks[title])
     made = json.loads(text)["titles"]
-    kept = {}
-    if output.exists():  # 利用者から届いたデータで足した曲は、手元の画像からは作れない
-        kept = {title: cells for title, cells in json.loads(output.read_text(encoding="utf-8"))["titles"].items()
-                if title not in made}
-        text = write_titles({**kept, **made})
+    near = {}
+    for title, cells in list(made.items()):
+        found = nearest_other(cells, ((other, mask) for other, mask in shapes if other != title and _fits(title, mask.shape[1])))
+        if found is not None and found[0] <= APART_MIN:
+            near[title] = found
+            del made[title]
+    before = json.loads(output.read_text(encoding="utf-8"))["titles"] if output.exists() else {}
+    kept = {title: cells for title, cells in before.items() if title not in made and title not in near}
+    values = {**kept, **{title: cells for title, cells in made.items() if title in before}}
+    for title, cells in sorted(made.items()):  # データにした形どうしが近ければ、前からある曲を残す
+        if title in values:
+            continue
+        apart, other = min(((float(np.abs(np.subtract(cells, known)).mean()) / (LEVELS - 1), name)
+                            for name, known in values.items()), default=(1.0, ""))
+        if apart <= APART_MIN:
+            near[title] = apart, other
+            del made[title]
+        else:
+            values[title] = cells
+    text = write_titles(values)
     output.write_text(text, encoding="utf-8", newline="\n")
-    print(f"{count} 枚を確かめ、{len(enough)} 曲を {sum(len(masks[t]) for t in enough)} 個の字の形から作成: {output}")
+    print(f"{count} 枚を確かめ、{len(made)} 曲を {sum(len(masks[t]) for t in made)} 個の字の形から作成: {output}")
     print(f"元のファイルから残した曲: {', '.join(sorted(kept)) or 'なし'}")
     print(f"画像が足りず入れなかった曲: {', '.join(sorted(unread.difference(enough))) or 'なし'}")
+    print("別の曲に近く入れなかった曲:", ", ".join(
+        f"{title}（{other} との差 {apart:.3f}）" for title, (apart, other) in sorted(near.items())) or "なし")
     return 0
 
 

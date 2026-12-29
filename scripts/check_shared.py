@@ -21,6 +21,7 @@ from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
 from dondafolio.adapters.tsv import read_rows
 from dondafolio.adapters.vision.title import extract_title
 from dondafolio.adapters.vision.title_features import (
+    APART_MIN,
     BUNDLED_TITLES,
     DIFFERENCE_MAX,
     FORMAT_VERSION,
@@ -33,7 +34,6 @@ from dondafolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER
 HEADER = re.compile(rf"Dondafolio {FORMAT_VERSION} \S{{1,20}}")
 LINE = re.compile(r"([0-9a-f]{36}) (.{1,200})")
 SAME_MAX = 0.03  # 同じ曲の数値とみなす差。実測は 0.023 まで
-APART_MIN = 0.06  # ほかの曲のデータとの差は、これより大きいこと。tests/test_title_features.py と同じ
 FONTS = ("meiryob.ttc", "YuGothB.ttc", "BIZ-UDGothicB.ttc")  # Windows に入っている太い字
 FONT_FOLDER = Path("C:/Windows/Fonts")
 

@@ -19,8 +19,9 @@ FORMAT_VERSION = 1
 SHAPE = (6, 6)
 LEVELS = 16
 IMAGES_MIN = 2  # 1 曲を作るのに要る画像の枚数
+APART_MIN = 0.06  # 別の曲との差が、これ以下の曲は入れない。DIFFERENCE_MAX に近いと、写り方の違いで取り違えるため
 # 升の濃さ（0〜1）の違いの平均が、これ以下なら近いとみなす。実測は、リザルト画面、選曲画面、学習した字の形を合わせて、
-# 同じ曲が 0.028 まで、別の曲が 0.066 から
+# 同じ曲が 0.032 まで、別の曲が 0.062 から
 DIFFERENCE_MAX = 0.04
 
 
@@ -68,6 +69,12 @@ def make_title_features(samples: Iterable[tuple[str, np.ndarray]]) -> str:
         raise ValueError(f"画像が {IMAGES_MIN} 枚に足りない曲があります: {', '.join(few)}")
     return write_titles({title: np.rint(np.mean(np.unique(cells, axis=0), axis=0) * (LEVELS - 1)).astype(int).ravel().tolist()
                          for title, cells in found.items()})
+
+
+def nearest_other(cells: list[int], others: Iterable[tuple[str, np.ndarray]]) -> tuple[float, str] | None:
+    """曲名データの 36 個の数値と、別の曲の字の形のうち、一番近いものとの差と曲名。others が空なら None。"""
+    known = _read_cells(cells)
+    return min(((float(np.abs(_cells(mask) - known).mean()), title) for title, mask in others), default=None)
 
 
 def write_titles(titles: Mapping[str, list[int]]) -> str:
