@@ -55,7 +55,7 @@ jobs:
         with: {name: Donderfolio}
       - run: sha256sum --check Donderfolio.zip.sha256
       - run: >-
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft
           --title "Donderfolio $GITHUB_REF_NAME" --generate-notes Donderfolio.zip Donderfolio.zip.sha256
         env:
           GH_TOKEN: ${{ github.token }}

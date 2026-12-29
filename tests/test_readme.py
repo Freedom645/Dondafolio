@@ -24,13 +24,13 @@ def test_links_inside_the_repository_lead_somewhere():
 
 
 def test_the_version_badge_includes_prereleases():
-    """今のリリースはすべて Pre-release なので、付けないと何も表示されない。"""
+    """正式版が無い間は、付けないと何も表示されない。"""
     [badge] = [link for link in LINKS if link.startswith("https://img.shields.io/github/v/release/")]
     assert badge == "https://img.shields.io/github/v/release/Freedom645/Donderfolio?include_prereleases"
 
 
 def test_nothing_links_to_the_latest_release():
-    """Pre-release だけの間は 404 になる。"""
+    """正式版が無い間は 404 になる。"""
     assert "/releases/latest" not in README
 
 
