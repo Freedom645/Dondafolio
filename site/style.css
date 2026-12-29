@@ -141,24 +141,8 @@ code { font-family: Consolas, "BIZ UDGothic", monospace; font-size: 0.95em; back
 pre { overflow-x: auto; margin: 1rem 0; padding: 1rem 1.25rem; background: var(--mist); line-height: 1.6; }
 pre code { padding: 0; background: none; white-space: pre-wrap; }
 
-/* 配信での置き方の図。1920×1080 に幅 400 のページを並べたときの、おおよその割合 */
-.layout {
-  display: grid;
-  grid-template: minmax(0, 4fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(5.5rem, 21%);
-  gap: 0.4rem;
-  max-width: 44em;
-  aspect-ratio: 16 / 9;
-  padding: 0.4rem;
-  background: var(--ink);
-  font-size: 0.85rem;
-  line-height: 1.4;
-  text-align: center;
-}
-.layout .side, .layout .under { display: grid; gap: 0.4rem; }
-.layout .side { grid-area: 1 / 2 / 3 / 3; }
-.layout .under { grid-template-columns: 1fr 1fr; }
-.layout .game, .layout .side > div, .layout .under > div { display: grid; place-items: center; min-width: 0; background: #fff; }
-.layout .game { background: var(--mist); font-size: 1.1rem; font-weight: 700; }
+/* スマホで撮った画像は、実物に近い大きさにする */
+.phones img { max-width: min(100%, 18rem); }
 
 /* 連携で指定するフォルダの図 */
 .tree { max-width: 26em; padding: 1rem; border: 1px solid #b9c1da; border-radius: 0.4rem; line-height: 1.6; overflow-wrap: anywhere; }

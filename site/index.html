@@ -13,7 +13,11 @@
 <meta property="og:url" content="https://freedom645.github.io/Dondafolio/">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:site_name" content="Dondafolio">
-<meta name="twitter:card" content="summary">
+<meta property="og:image" content="https://freedom645.github.io/Dondafolio/images/share.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Dondafolio。太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール。選んでいる曲の自己ベストの表示例が出ている。">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.ico">
 <link rel="stylesheet" href="style.css">
 <script type="application/ld+json">
@@ -134,19 +138,30 @@
     <li><strong>キー入力</strong> <code>input/</code><br>演奏中のドンとカッを、太鼓と流れる音符で。キーボードで遊ぶ手元の動きを見せたいときに。<a href="#settings">設定</a>で「入力表示を使用する」もオンにします</li>
     <li><strong>1 日の統計</strong> <code>today-stats/</code><br>★別のプレイ数、王冠と難易度の内訳、日別の打鍵数。休憩中や選曲中に、その日の傾向を見せるときに</li>
   </ul>
+  <figure>
+    <img src="images/input.png" width="640" height="140" alt="キー入力の表示。左に太鼓があり、叩いたドンとカッが赤と青の音符になって右へ流れている。">
+    <figcaption>キー入力の表示。背景は透明にも、この例のように暗くもできます。</figcaption>
+  </figure>
   <h3>スマホや別の PC で見るページ</h3>
   <ul>
     <li><strong>自己ベストの一覧</strong> <code>scores/</code><br>検索、絞り込み、並べ替えのできる一覧。次に遊ぶ曲を、手元で探すときに</li>
     <li><strong>ログ</strong> <code>log/</code><br>Dondafolio の今の状態と、起きたこと。ゲームの画面を切り替えずに、記録できているか確かめるときに</li>
   </ul>
+  <div class="pair phones">
+    <figure>
+      <img src="images/phone-scores.png" width="780" height="1560" alt="スマホで開いた自己ベストの一覧。検索と絞り込みの欄の下に、曲名、難易度、スコア、王冠が並んでいる。">
+      <figcaption>自己ベストの一覧</figcaption>
+    </figure>
+    <figure>
+      <img src="images/phone-stats.png" width="780" height="1560" alt="スマホで開いた 1 日の統計。プレイ数、王冠と難易度の内訳、日別の打鍵数が出ている。">
+      <figcaption>1 日の統計</figcaption>
+    </figure>
+  </div>
+  <p>曲名と数値はサンプルです。</p>
   <h3>配信での置き方の例</h3>
   <figure>
-    <div class="layout">
-      <div class="game">ゲーム画面</div>
-      <div class="side"><div>選んでいる曲</div><div>本日の成果</div></div>
-      <div class="under"><div>いまの曲</div><div>キー入力</div></div>
-    </div>
-    <figcaption>ゲーム画面を少し小さくし、空いた右と下に並べた例。大きさは目安です。</figcaption>
+    <img src="images/stream.png" width="1920" height="1080" alt="配信画面の例。「ゲーム画面」と書いた枠の右に選んでいる曲と本日の成果、下にいまの曲とキー入力が並んでいる。">
+    <figcaption>ゲーム画面を少し小さくし、空いた右と下に並べた例。曲名と数値はサンプルです。</figcaption>
   </figure>
   <p>ページは 1 つずつ別のソースになるので、好きな場所に置けます。足し方は「<a href="#obs">OBS に出す</a>」を見てください。</p>
   <h3>スマホでの開き方</h3>
