@@ -12,6 +12,7 @@ from dondafolio.adapters.vision.title_features import (
     SHAPE,
     load_title_features,
     make_title_features,
+    nearest_other,
 )
 from dondafolio.adapters.watch import _title_hints
 
@@ -36,6 +37,20 @@ def test_only_the_same_shape_is_near(path):
     assert features.near_titles(shape(1)) == ["架空の歌"]
     assert features.near_titles(shape(2)) == ["架空の笛"]
     assert features.near_titles(shape(3)) == []
+
+
+def test_the_same_shape_counts_once_in_the_average():
+    """画像の多い画面にだけ寄ると、写り方の違う画面で決まらなくなる。"""
+    often, once = shape(1), shape(2)
+    assert make_title_features([("架空の歌", often)] * 9 + [("架空の歌", once)]) == make_title_features(
+        [("架空の歌", often), ("架空の歌", once)])
+
+
+def test_the_nearest_other_title_is_found():
+    cells = json.loads(make_title_features([("架空の歌", shape(1))] * 2))["titles"]["架空の歌"]
+    apart, title = nearest_other(cells, [("架空の笛", shape(2)), ("架空の歌 2", shape(1))])
+    assert title == "架空の歌 2" and apart < 0.03 < nearest_other(cells, [("架空の笛", shape(2))])[0]
+    assert nearest_other(cells, []) is None
 
 
 def test_one_image_is_not_enough():

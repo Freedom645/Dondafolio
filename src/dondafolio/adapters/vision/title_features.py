@@ -19,8 +19,9 @@ FORMAT_VERSION = 1
 SHAPE = (6, 6)
 LEVELS = 16
 IMAGES_MIN = 2  # 1 曲を作るのに要る画像の枚数
-# 升の濃さ（0〜1）の違いの平均が、これ以下なら近いとみなす。実測は、リザルト画面で同じ曲が 0.023 まで、別の曲が 0.066 から。
-# 字の写り方が違う選曲画面とプレイ開始画面では、同じ曲が 0.048 まで、別の曲が 0.075 から
+APART_MIN = 0.06  # 別の曲との差が、これ以下の曲は入れない。DIFFERENCE_MAX に近いと、写り方の違いで取り違えるため
+# 升の濃さ（0〜1）の違いの平均が、これ以下なら近いとみなす。実測は、リザルト画面、選曲画面、学習した字の形を合わせて、
+# 同じ曲が 0.032 まで、別の曲が 0.062 から
 DIFFERENCE_MAX = 0.04
 
 
@@ -56,15 +57,24 @@ def _read_cells(values: list[int]) -> np.ndarray:
 
 
 def make_title_features(samples: Iterable[tuple[str, np.ndarray]]) -> str:
-    """曲名と字の形の組から、ファイルの中身を作る。画像が IMAGES_MIN 枚に足りない曲があれば ValueError。"""
+    """曲名と字の形の組から、ファイルの中身を作る。画像が IMAGES_MIN 枚に足りない曲があれば ValueError。
+
+    まったく同じ形は 1 つとして平均する。画像の多い画面にだけ寄ると、写り方の違うほかの画面で決まらなくなるため。
+    """
     found: dict[str, list[np.ndarray]] = {}
     for title, mask in samples:
         found.setdefault(title, []).append(_cells(mask))
     few = sorted(title for title, cells in found.items() if len(cells) < IMAGES_MIN)
     if few:
         raise ValueError(f"画像が {IMAGES_MIN} 枚に足りない曲があります: {', '.join(few)}")
-    return write_titles({title: np.rint(np.mean(cells, axis=0) * (LEVELS - 1)).astype(int).ravel().tolist()
+    return write_titles({title: np.rint(np.mean(np.unique(cells, axis=0), axis=0) * (LEVELS - 1)).astype(int).ravel().tolist()
                          for title, cells in found.items()})
+
+
+def nearest_other(cells: list[int], others: Iterable[tuple[str, np.ndarray]]) -> tuple[float, str] | None:
+    """曲名データの 36 個の数値と、別の曲の字の形のうち、一番近いものとの差と曲名。others が空なら None。"""
+    known = _read_cells(cells)
+    return min(((float(np.abs(_cells(mask) - known).mean()), title) for title, mask in others), default=None)
 
 
 def write_titles(titles: Mapping[str, list[int]]) -> str:
