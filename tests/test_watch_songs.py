@@ -6,14 +6,14 @@ import sys
 import numpy as np
 import pytest
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.samples import read_image
-from dondafolio.adapters.settings import WatchSettings
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.result_reader import TemplateResultReader
-from dondafolio.adapters.vision.templates import save_templates
-from dondafolio.adapters.watch import watch
-from dondafolio.infra.ocr import JapaneseOcr
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.samples import read_image
+from donderfolio.adapters.settings import WatchSettings
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.result_reader import TemplateResultReader
+from donderfolio.adapters.vision.templates import save_templates
+from donderfolio.adapters.watch import watch
+from donderfolio.infra.ocr import JapaneseOcr
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_cli import KINDS
 from tests.test_ocr import FakeApi
@@ -22,7 +22,7 @@ from tests.test_watch_record import FULL, Recording
 
 DRUM, FLUTE = "架空の太鼓", "架空の笛"
 SONGS = f"title\tsubtitle\tcourse\tstar\n{FLUTE}\t\t3\t7\n{DRUM}\t架空の副題\t2\t5\n{DRUM}\t架空の副題\t3\t8\n"
-OCR_MODULE = "dondafolio.infra.ocr"
+OCR_MODULE = "donderfolio.infra.ocr"
 MUSIC_KEYS = ("uid", "id", "title", "subtitle", "star")
 
 

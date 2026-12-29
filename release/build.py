@@ -13,19 +13,21 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from dondafolio.adapters.program import RELEASE_DATE
-from dondafolio.adapters.update_apply import MANIFEST
+from donderfolio.adapters.program import CLI_EXE, OLD_CLI_EXE, RELEASE_DATE
+from donderfolio.adapters.update_apply import MANIFEST
+from donderfolio.adapters.updates import OLD_PACKAGE, PACKAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
-APP = DIST / "Dondafolio"
-PACKED = APP / "_internal" / "dondafolio"
-ZIP = DIST / "Dondafolio.zip"
+APP = DIST / "Donderfolio"
+PACKED = APP / "_internal" / "donderfolio"
+ZIP = DIST / PACKAGE
+OLD_ZIP = DIST / OLD_PACKAGE  # 0.7.0 までのアプリが、更新のときに受け取る
 # zip での名前 -> リポジトリでの場所。データの条件の名前に LICENSE を入れると、GitHub が MIT と判定しなくなる
 TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
 USER_FILES = ("data", "settings.json")  # 利用者の記録と設定。配るものに入れない
-OWN_DATA = {"data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"}  # `dondafolio` からの相対パス。ほかに `browser_source/` の全部が入る
+OWN_DATA = {"data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"}  # `donderfolio` からの相対パス。ほかに `browser_source/` の全部が入る
 LICENSED = ("pyinstaller", "websockets", "segno")
 LICENSED_PREFIXES = ("numpy", "opencv", "winrt")
 
@@ -34,11 +36,11 @@ def main(arguments: list[str]) -> int:
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     if arguments and arguments[0] != f"v{version}":
         return fail(f"タグ {arguments[0]} と pyproject.toml の版 {version} が違います")
-    if importlib.metadata.version("dondafolio") != version:
+    if importlib.metadata.version("donderfolio") != version:
         return fail('版が古いままです。python -m pip install -e ".[dev,release]" をやり直してください')
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
-         "--workpath", str(ROOT / "build"), str(ROOT / "release" / "dondafolio.spec")],
+         "--workpath", str(ROOT / "build"), str(ROOT / "release" / "donderfolio.spec")],
         check=True, cwd=ROOT)
     for name, source in TEXTS.items():
         shutil.copy(ROOT / source, APP / name)
@@ -47,13 +49,9 @@ def main(arguments: list[str]) -> int:
     write_release_date(PACKED, released)
     check_contents(dated=released is not None)
     write_manifest()
-    ZIP.unlink(missing_ok=True)
-    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
-        for path in sorted(APP.rglob("*")):  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
-            if path.is_file():
-                archive.write(path, path.relative_to(APP))
+    write_zips(APP, ZIP, OLD_ZIP)
     digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
-    (DIST / "Dondafolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
+    (DIST / "Donderfolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
     print(f"{ZIP}（{version}、リリース日 {released or 'なし'}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
     return 0
 
@@ -68,7 +66,7 @@ def release_date(changelog: str, version: str) -> str | None:
 
 
 def write_release_date(packed: Path, released: str | None) -> None:
-    """アプリの「バージョン情報」に出す日付を、同梱した `dondafolio` フォルダに書く。無ければ、ファイルも作らない。"""
+    """アプリの「バージョン情報」に出す日付を、同梱した `donderfolio` フォルダに書く。無ければ、ファイルも作らない。"""
     if released:
         (packed / RELEASE_DATE).write_text(released + "\n", encoding="utf-8", newline="\n")
 
@@ -106,9 +104,9 @@ def license_files(distribution: importlib.metadata.Distribution) -> list[Path]:
 
 
 def check_data(packed: Path, source: Path, *, dated: bool = False) -> None:
-    """同梱した `dondafolio` フォルダ packed に、足りないか余計なファイルがあれば RuntimeError。
+    """同梱した `donderfolio` フォルダ packed に、足りないか余計なファイルがあれば RuntimeError。
 
-    source はリポジトリの `dondafolio` フォルダ。dated は、リリース日のファイルを書いたか。
+    source はリポジトリの `donderfolio` フォルダ。dated は、リリース日のファイルを書いたか。
     """
     expected = OWN_DATA | {f"browser_source/{name}" for name in files_in(source / "browser_source")}
     if dated:
@@ -125,7 +123,7 @@ def files_in(folder: Path) -> set[str]:
 
 def check_contents(*, dated: bool) -> None:
     """足りないものがあるか、入れてはいけないものが混ざっていれば RuntimeError。"""
-    check_data(PACKED, ROOT / "src" / "dondafolio", dated=dated)
+    check_data(PACKED, ROOT / "src" / "donderfolio", dated=dated)
     if mixed := [name for name in USER_FILES if (APP / name).exists()]:
         raise RuntimeError(f"利用者のデータが混ざっています: {mixed}")
     here = str(ROOT).encode()
@@ -141,6 +139,21 @@ def write_manifest() -> None:
     path.touch()
     files = sorted(file.relative_to(APP).as_posix() for file in APP.rglob("*") if file.is_file())
     path.write_text("\n".join(files) + "\n", encoding="utf-8", newline="\n")
+
+
+def write_zips(app: Path, package: Path, old_package: Path) -> None:
+    """app を zip にする。old_package は、package に、0.7.0 までのアプリが動かす名前のコマンドを足したもの。"""
+    files = {path.relative_to(app).as_posix(): path for path in sorted(app.rglob("*")) if path.is_file()}
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, path in files.items():  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
+            archive.write(path, name)
+    names = "".join(f"{name}\n" for name in sorted([*files, OLD_CLI_EXE]))
+    with zipfile.ZipFile(old_package, "w", zipfile.ZIP_DEFLATED) as archive:
+        for name, path in files.items():
+            if name != MANIFEST:
+                archive.write(path, name)
+        archive.write(files[CLI_EXE], OLD_CLI_EXE)
+        archive.writestr(MANIFEST, names, zipfile.ZIP_DEFLATED)
 
 
 def has_path(data: bytes, folder: bytes) -> bool:

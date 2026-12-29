@@ -26,7 +26,7 @@ def test_links_inside_the_repository_lead_somewhere():
 def test_the_version_badge_includes_prereleases():
     """今のリリースはすべて Pre-release なので、付けないと何も表示されない。"""
     [badge] = [link for link in LINKS if link.startswith("https://img.shields.io/github/v/release/")]
-    assert badge == "https://img.shields.io/github/v/release/Freedom645/Dondafolio?include_prereleases"
+    assert badge == "https://img.shields.io/github/v/release/Freedom645/Donderfolio?include_prereleases"
 
 
 def test_nothing_links_to_the_latest_release():
@@ -36,6 +36,6 @@ def test_nothing_links_to_the_latest_release():
 
 def test_badges_are_described_and_the_data_is_not_called_mit():
     badges = re.findall(r"\[!\[([^\]]*)\]\(https://img\.shields\.io/[^)]+\)\]\(([^)]+)\)", README)
-    assert [link for _, link in badges] == ["https://github.com/Freedom645/Dondafolio/releases", "#動作環境", "LICENSE"]
+    assert [link for _, link in badges] == ["https://github.com/Freedom645/Donderfolio/releases", "#動作環境", "LICENSE"]
     assert all(text for text, _ in badges) and README.count("img.shields.io") == len(badges)
     assert "/badge/code-MIT-" in README and "license-MIT" not in README

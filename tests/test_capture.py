@@ -6,15 +6,15 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from dondafolio.infra import capture as capture_module
-from dondafolio.infra.capture import (
+from donderfolio.infra import capture as capture_module
+from donderfolio.infra.capture import (
     D3D_DRIVER_TYPE_WARP,
     GraphicsApi,
     TitledWindowFinder,
     WindowCapture,
 )
-from dondafolio.infra.screen_copy import ScreenCopy
-from dondafolio.infra.windows import Rect, Window, bgr_from_bgra
+from donderfolio.infra.screen_copy import ScreenCopy
+from donderfolio.infra.windows import Rect, Window, bgr_from_bgra
 
 on_windows = pytest.mark.skipif(sys.platform != "win32", reason="winrt は Windows にしか無い")
 

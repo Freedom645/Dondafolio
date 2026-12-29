@@ -31,12 +31,12 @@
 
 ### コマンドで始める
 
-配信に要る部品は、[配布する zip](release.md) に入っている。アプリのフォルダで、下の 2 行目の `python -m dondafolio` を
-`.\Dondafolio-cli.exe` に、`live` を `data` に替えて打つ。リポジトリから動かすときは、1 行目で `websockets` などを入れる。
+配信に要る部品は、[配布する zip](release.md) に入っている。アプリのフォルダで、下の 2 行目の `python -m donderfolio` を
+`.\Donderfolio-cli.exe` に、`live` を `data` に替えて打つ。リポジトリから動かすときは、1 行目で `websockets` などを入れる。
 
 ```
 python -m pip install -e ".[stream]"
-python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates --songs --stream
+python -m donderfolio watch live --window "<ウィンドウ名>" --record --templates --songs --stream
 ```
 
 - `--stream` は `--record` と一緒に使う。`--record` が無ければ、監視を始めずに終了コード 2
@@ -59,7 +59,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 - **自分の家など、信頼できるネットワークでだけ使う。** 認証は無く、同じネットワークの誰でもプレイ履歴とログを見られる。
   **見られるのは、監視中だけでなく、アプリを開いている間ずっと。** 見せたくないときは、許可をオフにするか、アプリを閉じる
 - URL が 2 つ以上出たときは、OBS のある PC で開けるものを使う
-- 開けないときは、Windows の「ファイアウォールによるアプリケーションの許可」で Dondafolio の「プライベート」にチェックがあり、
+- 開けないときは、Windows の「ファイアウォールによるアプリケーションの許可」で Donderfolio の「プライベート」にチェックがあり、
   ネットワークの種類が「プライベート」になっているかを見る
 - ゲームの PC のアドレスが変わると、URL も変わる。ルーターでアドレスを固定すると変わらない
 

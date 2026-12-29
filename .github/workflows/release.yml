@@ -36,10 +36,11 @@ jobs:
       - run: python release/smoke.py
       - uses: actions/upload-artifact@v7
         with:
-          name: Dondafolio
+          name: Donderfolio
           path: |
+            dist/Donderfolio.zip
+            dist/Donderfolio.zip.sha256
             dist/Dondafolio.zip
-            dist/Dondafolio.zip.sha256
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
 
@@ -52,10 +53,11 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
-        with: {name: Dondafolio}
-      - run: sha256sum --check Dondafolio.zip.sha256
+        with: {name: Donderfolio}
+      - run: sha256sum --check Donderfolio.zip.sha256
       - run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease
-          --title "Dondafolio $GITHUB_REF_NAME" --generate-notes Dondafolio.zip Dondafolio.zip.sha256
+          --title "Donderfolio $GITHUB_REF_NAME" --generate-notes Donderfolio.zip Donderfolio.zip.sha256
+          Dondafolio.zip
         env:
           GH_TOKEN: ${{ github.token }}

@@ -6,7 +6,7 @@ from xml.etree import ElementTree
 
 import pytest
 
-from dondafolio.infra.shell import MANUAL_URL, REPORT_FORM_URL
+from donderfolio.infra.shell import MANUAL_URL, REPORT_FORM_URL
 
 SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
@@ -88,14 +88,14 @@ def test_problems_can_be_reported_without_an_account(name):
     text = (SITE.parent / name).read_text(encoding="utf-8")
     form = REPORT_FORM_URL.split("?")[0]
     assert form in text and f"{form}?" not in text  # アプリが入れるバージョンの欄は、付けない
-    assert text.index(form) < text.index("https://github.com/Freedom645/Dondafolio/issues/new/choose")
+    assert text.index(form) < text.index("https://github.com/Freedom645/Donderfolio/issues/new/choose")
     for words in ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
                   "Issues は誰でも見られます"):
         assert words in text
 
 
 def test_the_app_opens_this_page():
-    assert MANUAL_URL == "https://freedom645.github.io/Dondafolio/"
+    assert MANUAL_URL == "https://freedom645.github.io/Donderfolio/"
     assert MANUAL_URL in (SITE.parent / "release" / "README.txt").read_text(encoding="utf-8")
 
 
@@ -109,7 +109,7 @@ def test_search_engines_and_shared_links_get_the_address_of_this_page():
 def test_the_structured_data_describes_a_free_unofficial_windows_app():
     [text] = re.findall(r'<script type="application/ld\+json">(.*?)</script>', PAGE, re.DOTALL)
     data = json.loads(text)
-    assert (data["@type"], data["name"], data["url"]) == ("SoftwareApplication", "Dondafolio", MANUAL_URL)
+    assert (data["@type"], data["name"], data["url"]) == ("SoftwareApplication", "Donderfolio", MANUAL_URL)
     assert data["offers"]["price"] == "0" and "Windows" in data["operatingSystem"] and "非公式" in data["description"]
     assert not {"aggregateRating", "review"} & set(data)
 

@@ -15,20 +15,20 @@ from pathlib import Path
 import pytest
 from websockets.sync.client import connect
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.livestream import LiveStream, open_stream_server
-from dondafolio.adapters.monitor import Failed, Logged, StateChanged
-from dondafolio.adapters.recorder import DATABASE
-from dondafolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.streaming import RequestHandler
-from dondafolio.adapters.vision.intro import IntroTitleCutter
-from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import average_cells, load_title_features, write_titles
-from dondafolio.adapters.watch import watch
-from dondafolio.application import watching
-from dondafolio.domain.screen import ScreenState
-from dondafolio.infra.server import DEFAULT_PORT
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.livestream import LiveStream, open_stream_server
+from donderfolio.adapters.monitor import Failed, Logged, StateChanged
+from donderfolio.adapters.recorder import DATABASE
+from donderfolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.streaming import RequestHandler
+from donderfolio.adapters.vision.intro import IntroTitleCutter
+from donderfolio.adapters.vision.title import extract_title
+from donderfolio.adapters.vision.title_features import average_cells, load_title_features, write_titles
+from donderfolio.adapters.watch import watch
+from donderfolio.application import watching
+from donderfolio.domain.screen import ScreenState
+from donderfolio.infra.server import DEFAULT_PORT
 from tests.synthetic import (
     course_select_screen,
     draw_select_song,
@@ -159,7 +159,7 @@ def test_songs_that_ocr_cannot_read_are_decided_on_every_screen(out, tmp_path, s
     masks = [extract_title(screens["曲名"]), IntroTitleCutter().cut(intro_screen("Drum gji")).mask]
     made = write_titles({title: average_cells(title, masks)})
     (tmp_path / "titles.json").write_text(made, encoding="utf-8")
-    monkeypatch.setattr("dondafolio.adapters.watch.load_title_features", lambda: load_title_features(tmp_path / "titles.json"))
+    monkeypatch.setattr("donderfolio.adapters.watch.load_title_features", lambda: load_title_features(tmp_path / "titles.json"))
     source = Source()
     listed = draw_select_song(song_list_screen(), "Drum gji", stars=(3, 5, 7, 8))
     run = watched(FakeDesktop(source), clock=lambda: START, open_ocr=lambda: FakeOcr(""))
@@ -386,7 +386,7 @@ class FakeKeyboard:
 @pytest.fixture
 def keyboards(monkeypatch):
     monkeypatch.setattr(FakeKeyboard, "made", [])
-    monkeypatch.setattr("dondafolio.infra.keyinput.RawKeyboard", FakeKeyboard)
+    monkeypatch.setattr("donderfolio.infra.keyinput.RawKeyboard", FakeKeyboard)
     return FakeKeyboard.made
 
 
@@ -514,7 +514,7 @@ def test_logs_from_the_server_are_written_by_the_watching_thread(out, monkeypatc
     watch(WatchSettings(out, TITLE, record=True, stream_port=0), FakeDesktop(), wait, lambda: START, output,
           should_stop=stop.is_set)
     [failure] = [text for text in output.of("ログ") if "わざと" in text]
-    assert "dondafolio-stream" in failure  # 失敗したのはサーバのスレッド
+    assert "donderfolio-stream" in failure  # 失敗したのはサーバのスレッド
     assert set(threads) == {threading.current_thread()}
     assert sum("わざと" in line for line in log_lines(out)) == 1
 
@@ -536,7 +536,7 @@ def test_the_command_streams_only_while_it_runs(out, capsys):
 
 def test_the_port_can_be_omitted(out, monkeypatch):
     seen = []
-    monkeypatch.setattr("dondafolio.adapters.cli.watch", lambda settings, *rest: seen.append(settings.stream_port))
+    monkeypatch.setattr("donderfolio.adapters.cli.watch", lambda settings, *rest: seen.append(settings.stream_port))
     command = ["watch", str(out), "--window", TITLE, "--record"]
     for options in ([], ["--stream"], ["--stream", "65535"]):
         assert main([*command, *options], FakeDesktop()) == 0
@@ -572,7 +572,7 @@ def test_nothing_is_opened_or_loaded_without_the_option(out):
 import sys
 from datetime import datetime
 from pathlib import Path
-from dondafolio.adapters.cli import main
+from donderfolio.adapters.cli import main
 
 class Desktop:
     def finder(self, title):
@@ -584,7 +584,7 @@ def wait(seconds):
     raise KeyboardInterrupt
 
 assert main(["watch", sys.argv[1], "--window", "x", "--record"], Desktop(), wait) == 0
-sys.exit(any(name.startswith(("dondafolio.infra", "websockets")) for name in sys.modules))
+sys.exit(any(name.startswith(("donderfolio.infra", "websockets")) for name in sys.modules))
 """
     source = Path(__file__).resolve().parents[1] / "src"
     env = {**os.environ, "PYTHONPATH": str(source), "PYTHONIOENCODING": "utf-8"}

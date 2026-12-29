@@ -20,7 +20,7 @@
 ## 取り込む
 
 ```
-python -m dondafolio import-scores live local/scores.tsv --songs local/songs.tsv
+python -m donderfolio import-scores live local/scores.tsv --songs local/songs.tsv
 ```
 
 | 引数 | 意味 |

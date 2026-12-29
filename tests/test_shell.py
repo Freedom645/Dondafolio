@@ -7,8 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.infra.server import DEFAULT_HOST, DEFAULT_PORT
-from dondafolio.infra.shell import (
+from donderfolio.infra.server import DEFAULT_HOST, DEFAULT_PORT
+from donderfolio.infra.shell import (
     STREAM_URL,
     open_folder,
     open_language_settings,
@@ -29,10 +29,10 @@ OPENERS = [
     (lambda: open_report_form(None), REPORT_FORM),
     (open_language_settings, "ms-settings:regionlanguage"),
     (lambda: open_folder(Path("live")), os.path.join(os.path.abspath("live"), "")),
-    (open_manual, "https://freedom645.github.io/Dondafolio/"),
+    (open_manual, "https://freedom645.github.io/Donderfolio/"),
     (open_stream, "http://127.0.0.1:14516/"),
-    (lambda: open_tweet("★8 +1\n#Dondafolio & a"), "https://x.com/intent/tweet?text=%E2%98%858%20%2B1%0A%23Dondafolio%20%26%20a"),
-    (lambda: open_release("0.2.0"), "https://github.com/Freedom645/Dondafolio/releases/tag/v0.2.0"),
+    (lambda: open_tweet("★8 +1\n#Donderfolio & a"), "https://x.com/intent/tweet?text=%E2%98%858%20%2B1%0A%23Donderfolio%20%26%20a"),
+    (lambda: open_release("0.2.0"), "https://github.com/Freedom645/Donderfolio/releases/tag/v0.2.0"),
 ]
 
 
@@ -69,13 +69,13 @@ def test_the_sharing_form_gets_the_text(monkeypatch):
     opened = []
     monkeypatch.setattr(sys, "platform", "win32")
     monkeypatch.setattr(os, "startfile", opened.append, raising=False)
-    monkeypatch.setattr("dondafolio.infra.shell.SHARING_FORM_URL", "https://example.com/form?a=")
+    monkeypatch.setattr("donderfolio.infra.shell.SHARING_FORM_URL", "https://example.com/form?a=")
     open_sharing_form("1 2\n架空 & 曲")
     assert opened == ["https://example.com/form?a=1%202%0A%E6%9E%B6%E7%A9%BA%20%26%20%E6%9B%B2"]
 
 
 def test_nothing_is_opened_without_a_sharing_form(monkeypatch):
-    monkeypatch.setattr("dondafolio.infra.shell.SHARING_FORM_URL", "")
+    monkeypatch.setattr("donderfolio.infra.shell.SHARING_FORM_URL", "")
     with pytest.raises(OSError, match="フォームがありません"):
         open_sharing_form("架空")
 

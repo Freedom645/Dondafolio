@@ -2,19 +2,19 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.digit_reader import learn_digits, read_digits
-from dondafolio.adapters.vision.digits import split_digits
-from dondafolio.adapters.vision.frame import normalize
-from dondafolio.adapters.vision.layout import RESULT_DIGITS
-from dondafolio.adapters.vision.picture_reader import (
+from donderfolio.adapters.vision.digit_reader import learn_digits, read_digits
+from donderfolio.adapters.vision.digits import split_digits
+from donderfolio.adapters.vision.frame import normalize
+from donderfolio.adapters.vision.layout import RESULT_DIGITS
+from donderfolio.adapters.vision.picture_reader import (
     learn_course,
     learn_crown,
     missing_courses,
     read_course,
     read_crown,
 )
-from dondafolio.adapters.vision.templates import load_templates, save_templates
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.vision.templates import load_templates, save_templates
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import CLEAR, COURSE_ICON_BOX, COURSE_TEXT_BOX, CROWN_BOX, result_screen
 
 CROWNS = [0, 2, 3, 4]

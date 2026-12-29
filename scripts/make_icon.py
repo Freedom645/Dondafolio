@@ -19,7 +19,7 @@ PAGE_SIZES = (16, 32, 48)
 
 def main() -> None:
     large = draw()
-    save_icon(large, ROOT / "src" / "dondafolio" / "adapters" / "gui" / "icon.ico", APP_SIZES)
+    save_icon(large, ROOT / "src" / "donderfolio" / "adapters" / "gui" / "icon.ico", APP_SIZES)
     save_icon(large, ROOT / "site" / "favicon.ico", PAGE_SIZES)
     shrink(large, 256).save(ROOT / "assets" / "icon.png", optimize=True)
 

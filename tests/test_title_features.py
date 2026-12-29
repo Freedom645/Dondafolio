@@ -4,9 +4,9 @@ import json
 import numpy as np
 import pytest
 
-from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
-from dondafolio.adapters.vision.feature_reader import FeatureFileError
-from dondafolio.adapters.vision.title_features import (
+from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
+from donderfolio.adapters.vision.feature_reader import FeatureFileError
+from donderfolio.adapters.vision.title_features import (
     APART_MIN,
     BUNDLED_TITLES,
     DIFFERENCE_MAX,
@@ -21,7 +21,7 @@ from dondafolio.adapters.vision.title_features import (
     title_columns,
     write_titles,
 )
-from dondafolio.adapters.watch import _title_hints
+from donderfolio.adapters.watch import _title_hints
 
 
 def shape(seed, width=200):
@@ -122,6 +122,6 @@ def test_watching_goes_on_without_the_data(monkeypatch):
     def broken():
         raise FeatureFileError("壊れている")
 
-    monkeypatch.setattr("dondafolio.adapters.watch.load_title_features", broken)
+    monkeypatch.setattr("donderfolio.adapters.watch.load_title_features", broken)
     assert _title_hints(logs.append) is None
     assert logs == ["標準の曲名データを使えません: 壊れている"]

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.frame import normalize
+from donderfolio.adapters.vision.frame import normalize
 
 
 @pytest.mark.parametrize("size", [(720, 1280), (2160, 3840), (768, 1366)])

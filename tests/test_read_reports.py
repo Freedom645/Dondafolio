@@ -7,7 +7,7 @@ import pytest
 
 from scripts.read_reports import DONE, main, read_reports
 
-HEADER = ["タイムスタンプ", "Dondafolioのバージョン（変更しないでください）", "Windows のバージョン", "ゲームの解像度",
+HEADER = ["タイムスタンプ", "Donderfolioのバージョン（変更しないでください）", "Windows のバージョン", "ゲームの解像度",
           "何をしたか", "何が起きたか", "ログ（任意）", "連絡先（任意）"]
 
 
@@ -48,6 +48,12 @@ def test_numbers_stay_when_more_answers_arrive(put):
     before = read_reports(put(answer("一つ目")))
     after = read_reports(put(answer("一つ目"), answer("二つ目")))
     assert after[0] == before[0] and after[1].number != after[0].number
+
+
+@pytest.mark.parametrize("name", ["Dondafolio", "Donderfolio"])
+def test_the_form_may_have_either_name_of_the_app(put, name):
+    [report] = read_reports(put(answer(), header=[HEADER[0], f"{name} のバージョン", *HEADER[2:]]))
+    assert report.answers[0] == ("Donderfolio のバージョン", "0.6.0")
 
 
 def test_a_zip_from_the_form_is_read(tmp_path):

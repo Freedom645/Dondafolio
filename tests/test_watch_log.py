@@ -5,14 +5,14 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import logfile, recorder
-from dondafolio.adapters import watch as watch_module
-from dondafolio.adapters.logfile import DailyLog, path_hider
-from dondafolio.adapters.monitor import ResultRecorded, StateChanged
-from dondafolio.adapters.settings import InputError, WatchSettings
-from dondafolio.adapters.watch import result_line, watch
-from dondafolio.application import watching
-from dondafolio.domain.screen import ScreenState
+from donderfolio.adapters import logfile, recorder
+from donderfolio.adapters import watch as watch_module
+from donderfolio.adapters.logfile import DailyLog, path_hider
+from donderfolio.adapters.monitor import ResultRecorded, StateChanged
+from donderfolio.adapters.settings import InputError, WatchSettings
+from donderfolio.adapters.watch import result_line, watch
+from donderfolio.application import watching
+from donderfolio.domain.screen import ScreenState
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_monitor import watched  # noqa: F401
 from tests.test_watch import TITLE, FakeDesktop, Source
@@ -56,7 +56,7 @@ def test_everything_is_kept_in_order_with_the_given_clock(out, screens, template
     [reason] = run.output.of("ログ")
     assert "16:9" in reason
     assert texts(out) == [
-        "監視開始: dondafolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
+        "監視開始: donderfolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
         "状態: 待機", reason, "状態: プレイ中", "状態: プレイ終了",
         result_line(payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視終了",
     ]
@@ -76,7 +76,7 @@ def test_monitor_leaves_the_same_log(out, screens, templates, watched, monkeypat
     kept = texts(out)
     assert "16:9" in kept.pop(2)
     assert kept == [
-        "監視開始: dondafolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
+        "監視開始: donderfolio 1.2.3  記録: オン  認識用データ: あり  楽曲リスト: なし",
         "状態: 待機", "状態: プレイ中", "状態: プレイ終了",
         result_line(result.payload, with_title=False), "状態: 選曲画面", "状態: 待機", "監視終了",
     ]
@@ -106,7 +106,7 @@ def test_it_is_kept_without_recording_and_starting_again_appends(out):
     simple_watch(out)
     first = lines(out)
     assert [text for _, text in first] == [
-        "監視開始: dondafolio 1.2.3  記録: オフ  認識用データ: なし  楽曲リスト: なし",
+        "監視開始: donderfolio 1.2.3  記録: オフ  認識用データ: なし  楽曲リスト: なし",
         "状態: 待機", f"ゲームの起動待ち: ウィンドウ「{TITLE}」が見つかりません", "監視終了"]
     simple_watch(out)
     assert lines(out) == first * 2

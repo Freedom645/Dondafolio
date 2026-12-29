@@ -10,10 +10,10 @@ import os
 import re
 import unittest
 
-from dondafolio.domain import keycount
-from dondafolio.domain.play import CROWN_NAMES
-from dondafolio.domain.records import COURSES
-from dondafolio.infra.server import browser_source_root
+from donderfolio.domain import keycount
+from donderfolio.domain.play import CROWN_NAMES
+from donderfolio.domain.records import COURSES
+from donderfolio.infra.server import browser_source_root
 
 ROOT = browser_source_root()
 
@@ -142,7 +142,7 @@ class NarrowLists(unittest.TestCase):
         row = row[:row.index("return tr;")]
         self.assertEqual(re.findall(r'cell\(tr, "(\w+)"', row), ["crown", "score", "update", "course", "title"])
         for s in ("recent", "today"):
-            self.assertIn("Dondafolio.playRow(", read(s, "app.js"))
+            self.assertIn("Donderfolio.playRow(", read(s, "app.js"))
 
     def test_every_course_has_a_short_name(self):
         self.assertEqual(len(js_object(read("common.js"), "COURSE_SHORT")), len(COURSES))

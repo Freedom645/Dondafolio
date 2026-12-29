@@ -135,6 +135,8 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 
 ## dondafolio.sqlite3
 
+前の記録をそのまま使えるよう、ファイル名は前のアプリ名（Dondafolio）のままにしている。
+
 プレイ履歴と自己ベストの SQLite。表の形は変わることがあるので、外部ツールはほかのファイルを読む。
 
 曲を見分けるため、ゲームの画面から切り出した曲名の字の形も、白黒で入る。演奏の前の画面で曲名が決まらなかったときの字の形も含む。**このファイルは公開しない。**

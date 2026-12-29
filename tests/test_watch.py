@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from dondafolio.adapters import files
-from dondafolio.adapters.cli import main
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters import files
+from donderfolio.adapters.cli import main
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 
 TITLE = "架空のウィンドウ"
@@ -244,7 +244,7 @@ def test_other_systems_are_explained(tmp_path, capsys, option):
 
 
 def test_infra_is_not_loaded_by_other_commands():
-    code = ("import sys, dondafolio.adapters.cli\n"
-            "sys.exit(any(name.startswith('dondafolio.infra') for name in sys.modules))")
+    code = ("import sys, donderfolio.adapters.cli\n"
+            "sys.exit(any(name.startswith('donderfolio.infra') for name in sys.modules))")
     env = {**os.environ, "PYTHONPATH": str(Path(__file__).parents[1] / "src")}
     assert subprocess.run([sys.executable, "-c", code], env=env).returncode == 0

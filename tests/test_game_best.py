@@ -5,11 +5,11 @@ from dataclasses import replace
 
 import pytest
 
-from dondafolio.adapters.recorder import database_payload, result_payload
-from dondafolio.adapters.store import Store
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.game_best import GameBest, judge_game_best
-from dondafolio.domain.records import Best, Music
+from donderfolio.adapters.recorder import database_payload, result_payload
+from donderfolio.adapters.store import Store
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.game_best import GameBest, judge_game_best
+from donderfolio.domain.records import Best, Music
 from tests.test_watch_record import FULL, START
 
 KEYS = ("score", "good", "ok", "bad", "combo", "renda")

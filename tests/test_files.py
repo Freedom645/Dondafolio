@@ -4,10 +4,10 @@ import json
 
 import pytest
 
-from dondafolio.adapters import files
-from dondafolio.adapters.files import PLAYS_COLUMNS, SCORES_COLUMNS, FileOutputs, append_play, write_scores
-from dondafolio.adapters.store import Store
-from dondafolio.domain.records import Best, Music
+from donderfolio.adapters import files
+from donderfolio.adapters.files import PLAYS_COLUMNS, SCORES_COLUMNS, FileOutputs, append_play, write_scores
+from donderfolio.adapters.store import Store
+from donderfolio.domain.records import Best, Music
 
 
 def payload(**play):

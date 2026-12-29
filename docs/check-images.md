@@ -45,7 +45,7 @@ local/check/
 ## 使い方
 
 ```
-python -m dondafolio check-images local/check local/check/plays.tsv
+python -m donderfolio check-images local/check local/check/plays.tsv
 ```
 
 結果は標準出力に出すだけで、画像も認識用データもファイルに書き出さない。外部とも通信しない。
@@ -103,7 +103,7 @@ python -m dondafolio check-images local/check local/check/plays.tsv
 ### 作る
 
 ```
-python -m dondafolio learn-images local/check local/check/plays.tsv local/templates.npz
+python -m donderfolio learn-images local/check local/check/plays.tsv local/templates.npz
 ```
 
 組になったすべての画像から覚える。画像と `plays.tsv` の置き方は上と同じで、`stamp` は 1 個でもよい。
@@ -139,7 +139,7 @@ python -m dondafolio learn-images local/check local/check/plays.tsv local/templa
 正解の `plays.tsv` を付けて確かめる。
 
 ```
-python -m dondafolio check-images local/another-day local/another-day/plays.tsv --templates local/templates.npz
+python -m donderfolio check-images local/another-day local/another-day/plays.tsv --templates local/templates.npz
 ```
 
 `--templates` を付けると、組に分けず、そのファイルの認識用データだけで全画像を読む。新しく覚えず、認識用データのファイルも変えない。
@@ -149,10 +149,10 @@ python -m dondafolio check-images local/another-day local/another-day/plays.tsv 
 
 ## 標準の認識用データ
 
-`src/dondafolio/data/features.json`。`--templates` にファイルを続けずに付けると使う。`gui` では、設定で変えなければこれを使う。
+`src/donderfolio/data/features.json`。`--templates` にファイルを続けずに付けると使う。`gui` では、設定で変えなければこれを使う。
 
 ```
-python -m dondafolio check-images local/check local/check/plays.tsv --templates
+python -m donderfolio check-images local/check local/check/plays.tsv --templates
 ```
 
 **ゲームの画像も、切り抜きも入っていない。** 数字・王冠・難易度の文字の種類ごとに 1 つ、多くの画像の濃さを平均し、
@@ -181,14 +181,14 @@ MIT ライセンスの対象外。条件と確認の結果は [`DATA-TERMS.md`](
 作ったら、`check-images --templates` で確かめる。
 
 ```
-python scripts/make_features.py src/dondafolio/data/features.json local/check local/check/plays.tsv
+python scripts/make_features.py src/donderfolio/data/features.json local/check local/check/plays.tsv
 ```
 
-升目と基準は `src/dondafolio/adapters/vision/feature_reader.py` の `KINDS`。
+升目と基準は `src/donderfolio/adapters/vision/feature_reader.py` の `KINDS`。
 
 ## 標準の自己ベストの数字データ
 
-`src/dondafolio/data/best_digits.json`。[選曲画面の自己ベストを取り込む](watch.md#選曲画面から自己ベストを取り込む)ときに使う。
+`src/donderfolio/data/best_digits.json`。[選曲画面の自己ベストを取り込む](watch.md#選曲画面から自己ベストを取り込む)ときに使う。
 
 **ゲームの画像も、切り抜きも入っていない。** 0〜9 の数字ごとに、多くの画像の濃さを平均し、6×6 の 36 升と 8 段に丸めた数値だけが入っている。
 どの数字も 36 枚以上の画像から作った。元の画像や、字の細かい輪郭と書体には戻せない。
@@ -209,12 +209,12 @@ MIT ライセンスの対象外。条件と確認の結果は [`DATA-TERMS.md`](
 `image`（フォルダからのパス）`score` `good` `ok` `bad` `combo` `renda`。桁の数が合わない画像か、画像の無い数字があれば、作らずに止まる。
 
 ```
-python scripts/make_best_digits.py src/dondafolio/data/best_digits.json local/screens local/select_bests.tsv
+python scripts/make_best_digits.py src/donderfolio/data/best_digits.json local/screens local/select_bests.tsv
 ```
 
 ## 標準の曲名データ
 
-`src/dondafolio/data/titles.json`。リザルト画面、選曲画面、プレイ開始画面の曲名が、
+`src/donderfolio/data/titles.json`。リザルト画面、選曲画面、プレイ開始画面の曲名が、
 学習した字でも OCR でも決まらなかったときだけ使う。
 
 **ゲームの画像も、切り抜きも入っていない。** 曲ごとに、2 枚以上の画像の曲名の字を平均し、全角 1 字あたり 4×4 の 16 升（1 字の曲名は 4×6 の 24 升）と
@@ -293,7 +293,7 @@ v0.6 までは、字数によらず曲名全体で 36 升だった。長い曲�
 `stamp` と `title` のほか、`plays.tsv` に要る列は、認識用データのときと同じ。
 
 ```
-python scripts/make_titles.py src/dondafolio/data/titles.json local/check local/check/plays.tsv
+python scripts/make_titles.py src/donderfolio/data/titles.json local/check local/check/plays.tsv
 ```
 
 選曲画面で決まらない曲も調べるときは `--select` に画像のフォルダと正解を、アプリが学習した字の形も平均に入れるときは `--learned` に
@@ -301,7 +301,7 @@ python scripts/make_titles.py src/dondafolio/data/titles.json local/check local/
 学習した字の形は、画像で決まらないと分かった曲にだけ使う。誤って教えた曲名があれば、先に直しておく。
 
 ```
-python scripts/make_titles.py src/dondafolio/data/titles.json local/check local/check/plays.tsv --select local/screens local/select_titles.tsv --learned local/check/dondafolio.sqlite3
+python scripts/make_titles.py src/donderfolio/data/titles.json local/check local/check/plays.tsv --select local/screens local/select_titles.tsv --learned local/check/dondafolio.sqlite3
 ```
 
 利用者から届いたデータで曲を足すときは、[受け取る側の文書](maintainer/sharing-form.md#確かめて足す)を見る。

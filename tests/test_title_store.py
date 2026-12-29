@@ -5,7 +5,7 @@ from contextlib import closing
 import numpy as np
 import pytest
 
-from dondafolio.adapters.store import Store
+from donderfolio.adapters.store import Store
 from tests.synthetic import draw_title
 
 

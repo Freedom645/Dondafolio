@@ -5,12 +5,12 @@ from contextlib import closing
 import numpy as np
 import pytest
 
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.title_ocr import ResultTitleCutter, title_between
-from dondafolio.application.ports import OcrInput
-from dondafolio.application.song_identifying import IdentifiedSong, SongIdentifier
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.records import Music
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.title_ocr import ResultTitleCutter, title_between
+from donderfolio.application.ports import OcrInput
+from donderfolio.application.song_identifying import IdentifiedSong, SongIdentifier
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.records import Music
 from tests.synthetic import result_screen
 
 LONG = "そらとぶ架空のくじら"

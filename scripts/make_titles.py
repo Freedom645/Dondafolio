@@ -1,4 +1,4 @@
-"""標準の曲名データ（src/dondafolio/data/titles.json）を作る。使い方は docs/check-images.md。Windows の OCR を使う。
+"""標準の曲名データ（src/donderfolio/data/titles.json）を作る。使い方は docs/check-images.md。Windows の OCR を使う。
 
 python scripts/make_titles.py <保存先.json> <画像のフォルダ> <plays.tsv> [<画像のフォルダ> <plays.tsv> ...]
     [--select <画像のフォルダ> <正解.tsv>]... [--learned <dondafolio.sqlite3>]... [--also <曲名> ...]
@@ -13,13 +13,13 @@ from pathlib import Path
 
 import numpy as np
 
-from dondafolio.adapters.samples import AnswerFileError, load_answers, match_images, read_image
-from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
-from dondafolio.adapters.store import _title_mask
-from dondafolio.adapters.tsv import read_rows
-from dondafolio.adapters.vision.select import SelectTitleCutter
-from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import (
+from donderfolio.adapters.samples import AnswerFileError, load_answers, match_images, read_image
+from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
+from donderfolio.adapters.store import _title_mask
+from donderfolio.adapters.tsv import read_rows
+from donderfolio.adapters.vision.select import SelectTitleCutter
+from donderfolio.adapters.vision.title import extract_title
+from donderfolio.adapters.vision.title_features import (
     APART_MIN,
     IMAGES_MIN,
     average_cells,
@@ -29,9 +29,9 @@ from dondafolio.adapters.vision.title_features import (
     title_cells,
     write_titles,
 )
-from dondafolio.adapters.vision.title_ocr import ResultTitleCutter
-from dondafolio.adapters.watch import open_windows_ocr
-from dondafolio.application.song_identifying import SongIdentifier, _fits
+from donderfolio.adapters.vision.title_ocr import ResultTitleCutter
+from donderfolio.adapters.watch import open_windows_ocr
+from donderfolio.application.song_identifying import SongIdentifier, _fits
 
 
 class NoMemory:

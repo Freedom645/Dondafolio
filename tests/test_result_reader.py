@@ -4,10 +4,10 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision import result_reader
-from dondafolio.adapters.vision.result_reader import TemplateResultReader
-from dondafolio.application.ports import CompletedResultReader, ResultReader
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.vision import result_reader
+from donderfolio.adapters.vision.result_reader import TemplateResultReader
+from donderfolio.application.ports import CompletedResultReader, ResultReader
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import (
     BALLOON_BOX,
     CROWN_BOX,

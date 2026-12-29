@@ -5,12 +5,12 @@ from dataclasses import FrozenInstanceError, replace
 import numpy as np
 import pytest
 
-from dondafolio.adapters import files as files_module
-from dondafolio.adapters import recorder
-from dondafolio.adapters.files import append_play
-from dondafolio.adapters.settings import InputError, WatchSettings, load_inputs
-from dondafolio.adapters.watch import result_line, watch
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters import files as files_module
+from donderfolio.adapters import recorder
+from donderfolio.adapters.files import append_play
+from donderfolio.adapters.settings import InputError, WatchSettings, load_inputs
+from donderfolio.adapters.watch import result_line, watch
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop
 from tests.test_watch_record import FULL, Recording, checking, completed, templates  # noqa: F401

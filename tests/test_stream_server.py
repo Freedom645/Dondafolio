@@ -20,9 +20,9 @@ try:
 except ImportError:                                 # pragma: no cover
     websockets = None
 
-from dondafolio.adapters import protocol
-from dondafolio.infra import netinfo, server
-from dondafolio.infra.server import StreamServer, default_origins
+from donderfolio.adapters import protocol
+from donderfolio.infra import netinfo, server
+from donderfolio.infra.server import StreamServer, default_origins
 
 
 def run(coro, timeout=10):

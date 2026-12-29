@@ -2,7 +2,7 @@
 import ast
 from pathlib import Path
 
-PACKAGE = Path(__file__).resolve().parents[1] / "src" / "dondafolio"
+PACKAGE = Path(__file__).resolve().parents[1] / "src" / "donderfolio"
 ALLOWED = {
     "domain": {"domain"},
     "application": {"domain", "application"},
@@ -27,7 +27,7 @@ def imported_layers(path: Path, text: str):
             module = (node.module or "").split(".") if node.module else []
             if node.level:
                 full = [*parts[: len(parts) - node.level + 1], *module]
-            elif module[0] == "dondafolio":
+            elif module[0] == "donderfolio":
                 full = module[1:]
             else:
                 continue
@@ -35,7 +35,7 @@ def imported_layers(path: Path, text: str):
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 names = alias.name.split(".")
-                if names[0] == "dondafolio" and len(names) > 1:
+                if names[0] == "donderfolio" and len(names) > 1:
                     yield names[1]
 
 

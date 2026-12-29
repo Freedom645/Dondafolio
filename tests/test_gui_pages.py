@@ -10,13 +10,13 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import CLOSING, Presenter
-from dondafolio.adapters.livestream import open_stream_server
-from dondafolio.adapters.monitor import Monitor
-from dondafolio.adapters.pages import THREAD_NAME, PageKeeper
-from dondafolio.adapters.settings import STREAM_PORT
-from dondafolio.adapters.update_install import InstallCancelled, InstallFailed, ReadyToClose
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import CLOSING, Presenter
+from donderfolio.adapters.livestream import open_stream_server
+from donderfolio.adapters.monitor import Monitor
+from donderfolio.adapters.pages import THREAD_NAME, PageKeeper
+from donderfolio.adapters.settings import STREAM_PORT
+from donderfolio.adapters.update_install import InstallCancelled, InstallFailed, ReadyToClose
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_gui import LIMIT, FakeInstaller, FakeUpdates, FakeWindow, monitoring  # noqa: F401
 from tests.test_gui_updates import NEW
@@ -300,8 +300,8 @@ def test_nothing_is_loaded_when_the_pages_are_not_used(tmp_path):
 import sys, time
 from datetime import datetime
 from pathlib import Path
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.gui.preferences import Form, Preferences
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.gui.preferences import Form, Preferences
 
 class Desktop:
     def finder(self, title):
@@ -341,7 +341,7 @@ folder = Path(sys.argv[1])
 preferences = Preferences(folder / "settings.json", Form(str(folder / "out"), updates_asked=True))
 assert main(["gui"], Desktop(), open_ocr=refuse, open_window=Window, open_preferences=lambda: preferences,
             open_server=refuse) == 0
-sys.exit(any(name.startswith(("dondafolio.infra", "websockets")) for name in sys.modules))
+sys.exit(any(name.startswith(("donderfolio.infra", "websockets")) for name in sys.modules))
 """
     source = Path(__file__).resolve().parents[1] / "src"
     env = {**os.environ, "PYTHONPATH": str(source), "PYTHONIOENCODING": "utf-8"}

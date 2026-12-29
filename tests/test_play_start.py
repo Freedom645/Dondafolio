@@ -1,9 +1,9 @@
 """プレイ開始画面で曲を決めておく流れ。画像の代わりに文字列を渡す。"""
 import pytest
 
-from dondafolio.application.play_start import ATTEMPTS, StartingSong
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.records import Music
+from donderfolio.application.play_start import ATTEMPTS, StartingSong
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.records import Music
 
 DRUM = IdentifiedSong("架空の太鼓", Music(1, "", "架空の太鼓"))
 FLUTE = IdentifiedSong("架空の笛", Music(2, "", "架空の笛"))

@@ -1,7 +1,7 @@
 """変更点の Markdown の読み方。"""
 import pytest
 
-from dondafolio.adapters.gui.markdown import Line, Span, parse
+from donderfolio.adapters.gui.markdown import Line, Span, parse
 
 
 def test_headings_and_lists():

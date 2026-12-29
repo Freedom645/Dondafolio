@@ -1,17 +1,17 @@
 # データの利用条件
 
-Dondafolio のコードと文書は MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
+Donderfolio のコードと文書は MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
 **次のデータとアイコンは、MIT ライセンスの対象外です。**
 
 | データ | 中身 | 扱い |
 |---|---|---|
-| `src/dondafolio/data/songs.tsv` | 標準の楽曲リスト | 出どころを示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/features.json` | 標準の認識用データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/best_digits.json` | 標準の自己ベストの数字データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/data/titles.json` | 標準の曲名データ | 作り方を示して同梱する。再配布や改変の許可はしない |
-| `src/dondafolio/adapters/gui/icon.ico`、`site/favicon.ico`、`assets/icon.svg`、`assets/icon.png` | アイコン | Dondafolio を示すために使う。再配布や改変の許可はしない |
+| `src/donderfolio/data/songs.tsv` | 標準の楽曲リスト | 出どころを示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/features.json` | 標準の認識用データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/best_digits.json` | 標準の自己ベストの数字データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/data/titles.json` | 標準の曲名データ | 作り方を示して同梱する。再配布や改変の許可はしない |
+| `src/donderfolio/adapters/gui/icon.ico`、`site/favicon.ico`、`assets/icon.svg`、`assets/icon.png` | アイコン | Donderfolio を示すために使う。再配布や改変の許可はしない |
 
-- zip では、データは `_internal/dondafolio/data/` に、アイコンは `_internal/dondafolio/adapters/gui/` と 2 つの exe の中に入っています
+- zip では、データは `_internal/donderfolio/data/` に、アイコンは `_internal/donderfolio/adapters/gui/` と 2 つの exe の中に入っています
 - 楽曲リスト、認識用データ、自己ベストの数字データ、曲名データは、ほかの権利者の著作物を基にしたデータなので、作者が許可できるとは言えません。同梱は作者の判断によるもので、
   ほかの権利者から許可を得ているという意味ではありません
 - 使い方のページに載せているアプリと表示ページの画面、共有用の画像（`site/images/` の `stream.png`、`input.png`、`phone-scores.png`、`phone-stats.png`、`share.png`、
@@ -25,7 +25,7 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 
 ## MIT ライセンスに含まれないもの
 
-- **ゲーム**: Dondafolio は非公式のツールで、ゲームの権利者とは関係ありません。ゲームの名前と曲名の権利は、それぞれの権利者にあります。
+- **ゲーム**: Donderfolio は非公式のツールで、ゲームの権利者とは関係ありません。ゲームの名前と曲名の権利は、それぞれの権利者にあります。
   コードや文書の中に出てくるものも含めて、それらを使う許可を与えるものではありません
 - **同梱している部品**: 配布する zip に入っている Python、NumPy、OpenCV などには、それぞれのライセンスが適用されます。
   zip の `licenses` フォルダに文があります

@@ -9,15 +9,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from dondafolio.adapters import store as store_module
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import NAMING_INTRO, Presenter
-from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
-from dondafolio.adapters.naming import IntroNamed, UnreadIntro, name_intro
-from dondafolio.adapters.settings import InputError
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.intro import IntroTitleCutter
-from dondafolio.adapters.vision.title import extract_title
+from donderfolio.adapters import store as store_module
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import NAMING_INTRO, Presenter
+from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
+from donderfolio.adapters.naming import IntroNamed, UnreadIntro, name_intro
+from donderfolio.adapters.settings import InputError
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.intro import IntroTitleCutter
+from donderfolio.adapters.vision.title import extract_title
 from tests.synthetic import intro_screen, playing_screen, result_screen, song_list_screen
 from tests.test_gui import LIMIT, FakeInstaller, FakeMonitor, FakeUpdates
 from tests.test_naming import Folder, no_threads_left, screen, show  # noqa: F401
@@ -219,7 +219,7 @@ def test_a_database_without_the_table_is_still_shown(folder):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_the_real_tab(folder, mask):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     keep(folder, mask)
     window = TkWindow()

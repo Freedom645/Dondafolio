@@ -13,7 +13,7 @@ def check(path, status="M", added=(), lines=1, binary=()):
 
 
 def test_ordinary_change_passes():
-    v = check("src/dondafolio/domain/score.py", "A", ["x = 1"])
+    v = check("src/donderfolio/domain/score.py", "A", ["x = 1"])
     assert (v.reject, v.human) == ([], [])
 
 

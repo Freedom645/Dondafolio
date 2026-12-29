@@ -4,8 +4,8 @@ import csv
 import numpy as np
 import pytest
 
-from dondafolio.adapters.sharing import TaughtTitle, sharing_text
-from dondafolio.adapters.vision.title_features import (
+from donderfolio.adapters.sharing import TaughtTitle, sharing_text
+from donderfolio.adapters.vision.title_features import (
     BUNDLED_TITLES,
     encode_cells,
     load_cells,
@@ -49,7 +49,7 @@ def test_what_the_app_sends_is_read(respond):
 
 def test_broken_answers_are_dropped(respond):
     received = read_responses(respond(
-        "いたずら", "", text(SONG).replace("Dondafolio 2", "Dondafolio 9"), text("リストに無い", cells="0" * 64),
+        "いたずら", "", text(SONG).replace("Donderfolio 2", "Donderfolio 9"), text("リストに無い", cells="0" * 64),
         text(SONG, cells="g" * 64), text(SONG, cells="0" * 63), text(SONG, SONG)), set(TITLES))
     assert (received.responses, received.broken, received.unlisted) == (7, 5, 1)
     assert [len(cells) for cells in received.titles.values()] == [1]  # 1 件の回答に同じ曲が 2 回あっても 1 つ
@@ -61,6 +61,11 @@ def test_answers_in_the_old_form_are_counted_apart(respond):
     received = read_responses(respond(old, text(DRUM)), set(TITLES))
     assert (received.outdated, received.broken, received.unlisted) == (2, 0, 0)
     assert received.titles.keys() == {DRUM}
+
+
+def test_answers_from_an_app_with_the_old_name_are_read(respond):
+    received = read_responses(respond(text(SONG).replace("Donderfolio", "Dondafolio")), set(TITLES))
+    assert (received.broken, received.titles.keys()) == (0, {SONG})
 
 
 def test_only_what_matches_the_own_screen_is_good():

@@ -23,15 +23,16 @@ from websockets.sync.client import ClientConnection, connect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from dondafolio.adapters.program import RELEASE_DATE  # noqa: E402
-from dondafolio.adapters.update_apply import MANIFEST, WORK  # noqa: E402
-from dondafolio.adapters.update_install import (  # noqa: E402
+from donderfolio.adapters.program import CLI_EXE, GUI_EXE, OLD_CLI_EXE, OLD_GUI_EXE, RELEASE_DATE  # noqa: E402
+from donderfolio.adapters.update_apply import MANIFEST, WORK  # noqa: E402
+from donderfolio.adapters.update_install import (  # noqa: E402
     InstallFailed,
     ReadyToClose,
     UpdateInstaller,
     start_updater,
 )
-from dondafolio.domain.release import Release, Version  # noqa: E402
+from donderfolio.adapters.updates import OLD_PACKAGE, PACKAGE  # noqa: E402
+from donderfolio.domain.release import Release, Version  # noqa: E402
 from release.build import release_date  # noqa: E402
 from tests.synthetic import result_screen  # noqa: E402
 from tests.test_cli import KINDS  # noqa: E402
@@ -48,7 +49,7 @@ PAGES = ("/", "/now-playing/", "/recent/", "/today/", "/today-stats/", "/qr.svg?
 def main() -> int:
     with tempfile.TemporaryDirectory() as folder:
         app = Path(folder) / "架空の フォルダ"
-        with zipfile.ZipFile(ROOT / "dist" / "Dondafolio.zip") as archive:
+        with zipfile.ZipFile(ROOT / "dist" / "Donderfolio.zip") as archive:
             archive.extractall(app)
         check_release_date(app)
         before = files(app)
@@ -57,7 +58,7 @@ def main() -> int:
 
         def cli(*arguments: object) -> str:
             done = subprocess.run(
-                [app / "Dondafolio-cli.exe", *map(str, arguments)], cwd=app, env=clean, capture_output=True, timeout=120)
+                [app / "Donderfolio-cli.exe", *map(str, arguments)], cwd=app, env=clean, capture_output=True, timeout=120)
             text = (done.stdout + done.stderr).decode("mbcs", errors="replace")
             print(f"$ {arguments[0]} -> {done.returncode}\n{text}", flush=True)
             assert done.returncode == 0, arguments
@@ -72,15 +73,15 @@ def main() -> int:
         cli("--help")
         cli("check-images", shots, shots / "plays.tsv", "--templates")  # 画像の処理と、標準の認識用データ
         scores = Path(folder) / "scores.tsv"
-        title = (ROOT / "src/dondafolio/data/songs.tsv").read_text(encoding="utf-8-sig").splitlines()[1].split("\t")
+        title = (ROOT / "src/donderfolio/data/songs.tsv").read_text(encoding="utf-8-sig").splitlines()[1].split("\t")
         scores.write_text(
             "title\tsubtitle\tcourse\tscore\tgood\tok\tbad\tcombo\trenda\tcrown\tscore_type\n"
             f"{title[0]}\t{title[1]}\t3\t1000\t1\t1\t1\t1\t1\t2\t通常\n", encoding="utf-8")
         cli("import-scores", Path(folder) / "imported", scores)  # SQLite と、標準の楽曲リスト
-        check_stream([app / "Dondafolio-cli.exe"], Path(folder), clean)
+        check_stream([app / "Donderfolio-cli.exe"], Path(folder), clean)
         assert files(app) == before, "使っただけで、アプリのフォルダが変わった"
 
-        window = subprocess.Popen([app / "Dondafolio.exe"], cwd=folder)
+        window = subprocess.Popen([app / "Donderfolio.exe"], cwd=folder)
         try:
             deadline = time.monotonic() + OPEN_LIMIT
             while window.pid not in open_windows():
@@ -94,6 +95,10 @@ def main() -> int:
         assert files(app) == before, "開いただけで、アプリのフォルダが変わった"
         check_update(app, broken=True)
         check_update(app, broken=False)
+        old = Path(folder) / "前の名前の アプリ"
+        make_old_app(old)
+        check_update(old, broken=True, renamed=True)
+        check_update(old, broken=False, renamed=True)
     print("OK")
     return 0
 
@@ -101,7 +106,7 @@ def main() -> int:
 def check_release_date(app: Path) -> None:
     """展開した app に、CHANGELOG.md の、この版の日付が入っているか。見出しが無い版では、ファイルも無い。"""
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    file = app / "_internal" / "dondafolio" / RELEASE_DATE
+    file = app / "_internal" / "donderfolio" / RELEASE_DATE
     packed = file.read_text(encoding="utf-8").strip() if file.exists() else None
     assert packed == release_date((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version), packed
     print(f"リリース日 {packed or 'なし'}", flush=True)
@@ -153,25 +158,43 @@ def receive(client: ClientConnection, type_name: str) -> dict:
             return message["payload"]
 
 
-def check_update(app: Path, *, broken: bool) -> None:
-    """本物の exe で入れ替える。新しいバージョンの代わりは、部品を 1 つ足した zip。broken なら開かないので、元に戻るはず。"""
+def make_old_app(folder: Path) -> None:
+    """名前を変える前（0.7.0 まで）のアプリの代わり。exe の名前だけが違う。"""
+    names = {GUI_EXE: OLD_GUI_EXE, CLI_EXE: OLD_CLI_EXE}
+    with zipfile.ZipFile(ROOT / "dist" / PACKAGE) as archive:
+        archive.extractall(folder)
+    for new, old in names.items():
+        (folder / new).rename(folder / old)
+    files = (folder / MANIFEST).read_text(encoding="utf-8").splitlines()
+    (folder / MANIFEST).write_text("".join(f"{names.get(file, file)}\n" for file in files), encoding="utf-8")
+
+
+def check_update(app: Path, *, broken: bool, renamed: bool = False) -> None:
+    """本物の exe で入れ替える。新しいバージョンの代わりは、部品を 1 つ足した zip。broken なら開かないので、元に戻るはず。
+
+    renamed なら、前の名前のアプリと同じ zip とコマンドを使う。
+    """
     user = {app / "data" / "plays.tsv": "記録", app / "settings.json": "{}", app / "records" / "plays.tsv": "別の保存先"}
     for path, text in user.items():
         path.parent.mkdir(exist_ok=True)
         path.write_text(text, encoding="utf-8")
     before = files(app)
     package = app.parent / "new.zip"
-    with zipfile.ZipFile(ROOT / "dist" / "Dondafolio.zip") as source, zipfile.ZipFile(package, "w") as target:
+    with (
+        zipfile.ZipFile(ROOT / "dist" / (OLD_PACKAGE if renamed else PACKAGE)) as source,
+        zipfile.ZipFile(package, "w") as target,
+    ):
         for name in source.namelist():
             # 開かないアプリの代わりに、引数が無いとすぐに終わるコマンドのほうを入れる
-            data = source.read("Dondafolio-cli.exe" if broken and name == "Dondafolio.exe" else name)
+            data = source.read(CLI_EXE if broken and name == GUI_EXE else name)
             target.writestr(name, data + b"new.txt\n" if name == MANIFEST else data)
         target.writestr("new.txt", "new")
+        parts = {part for name in target.namelist() for part in (Path(name), *Path(name).parents)} - {Path(".")}
     body = package.read_bytes()
     updaters = []
 
     def start(root: Path) -> subprocess.Popen:
-        updaters.append(start_updater(root))
+        updaters.append(start_updater(root, OLD_CLI_EXE if renamed else CLI_EXE))
         return updaters[-1]
 
     installer = UpdateInstaller(app, lambda version, limit, write: write(body), start)
@@ -196,10 +219,12 @@ def check_update(app: Path, *, broken: bool) -> None:
         updaters[0].wait(UPDATE_LIMIT)
         updaters[0].stdout.close()
     wait_until(lambda: not windows_of(app), "アプリが終わらない")
-    assert files(app) == before | (set() if broken else {Path("new.txt")}), "入れ替えた後の部品が違う"
+    kept = {part for path in user for part in (path.relative_to(app), *path.relative_to(app).parents)} - {Path(".")}
+    assert files(app) == (before if broken else parts | kept), "入れ替えた後の部品が違う"
     assert updaters[0].returncode == (1 if broken else 0)
     assert {path: path.read_text(encoding="utf-8") for path in user} == user, "記録か設定が変わった"
-    print("開かないバージョンから元に戻った" if broken else "入れ替えて開いた", flush=True)
+    print(("前の名前のアプリ: " if renamed else "")
+          + ("開かないバージョンから元に戻った" if broken else "入れ替えて開いた"), flush=True)
 
 
 def wait_until(done: Callable[[], object], failure: str, limit: float = UPDATE_LIMIT) -> None:
@@ -210,7 +235,7 @@ def wait_until(done: Callable[[], object], failure: str, limit: float = UPDATE_L
 
 
 def windows_of(app: Path) -> list[int]:
-    """app の中の exe が開いているウィンドウの、プロセスの番号。ほかの場所の Dondafolio は数えない。"""
+    """app の中の exe が開いているウィンドウの、プロセスの番号。ほかの場所の Donderfolio は数えない。"""
     return [pid for pid in open_windows() if (path := program_of(pid)) and path.is_relative_to(app.resolve())]
 
 
@@ -227,11 +252,11 @@ def program_of(pid: int) -> Path | None:
 
 
 def open_windows() -> set[int]:
-    """tkinter の Dondafolio のウィンドウを開いているプロセス。エラーのメッセージは種類が違うので数えない。"""
+    """tkinter の Donderfolio のウィンドウを開いているプロセス。エラーのメッセージは種類が違うので数えない。"""
     find = ctypes.windll.user32.FindWindowExW
     find.argtypes, find.restype = [wintypes.HWND, wintypes.HWND, wintypes.LPCWSTR, wintypes.LPCWSTR], wintypes.HWND
     owner, found, owners = wintypes.DWORD(), None, set()
-    while found := find(None, found, "TkTopLevel", "Dondafolio"):
+    while found := find(None, found, "TkTopLevel", "Donderfolio"):
         ctypes.windll.user32.GetWindowThreadProcessId(wintypes.HWND(found), ctypes.byref(owner))
         owners.add(owner.value)
     return owners

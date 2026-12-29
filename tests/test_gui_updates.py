@@ -7,13 +7,13 @@ from datetime import datetime
 
 import pytest
 
-from dondafolio.adapters import program
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.gui import presenter
-from dondafolio.adapters.gui.preferences import Form, Preferences
-from dondafolio.adapters.gui.presenter import AboutView, Presenter
-from dondafolio.adapters.monitor import MonitorStatus, StatusChanged
-from dondafolio.adapters.update_install import (
+from donderfolio.adapters import program
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.gui import presenter
+from donderfolio.adapters.gui.preferences import Form, Preferences
+from donderfolio.adapters.gui.presenter import AboutView, Presenter
+from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
+from donderfolio.adapters.update_install import (
     Downloading,
     InstallCancelled,
     InstallFailed,
@@ -21,8 +21,8 @@ from dondafolio.adapters.update_install import (
     ReadyToClose,
     UpdateInstaller,
 )
-from dondafolio.adapters.updates import CheckFailed, NoUpdate, UpdateFound
-from dondafolio.domain.release import Release, Version
+from donderfolio.adapters.updates import CheckFailed, NoUpdate, UpdateFound
+from donderfolio.domain.release import Release, Version
 from tests.test_gui import ALL_OFF, FakeInstaller, FakeMonitor, FakeUpdates, FakeWindow
 from tests.test_watch import FakeDesktop
 
@@ -249,9 +249,9 @@ def test_pages_that_cannot_open_are_explained(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(("version", "released", "view"), [
-    ("0.1.0", "2026-01-02", AboutView(("Dondafolio", "バージョン 0.1.0", "リリース日 2026-01-02"), True)),
-    ("0.1.0", None, AboutView(("Dondafolio", "バージョン 0.1.0"), True)),
-    (None, None, AboutView(("Dondafolio", "バージョン 不明"), False))])
+    ("0.1.0", "2026-01-02", AboutView(("Donderfolio", "バージョン 0.1.0", "リリース日 2026-01-02"), True)),
+    ("0.1.0", None, AboutView(("Donderfolio", "バージョン 0.1.0"), True)),
+    (None, None, AboutView(("Donderfolio", "バージョン 不明"), False))])
 def test_the_version_and_its_date_are_shown(tmp_path, monkeypatch, version, released, view):
     monkeypatch.setattr(presenter, "installed_version", lambda: version)
     monkeypatch.setattr(presenter, "release_date", lambda: released)
@@ -368,7 +368,7 @@ def test_an_update_does_not_start_while_monitoring(tmp_path):
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_update_dialog():
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     window, done = TkWindow(), []
 
@@ -404,7 +404,7 @@ def test_real_update_dialog():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_check_and_about_dialogs():
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     window, done = TkWindow(), []
 
@@ -457,11 +457,11 @@ def test_only_the_distributed_app_can_replace_itself():
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_dialogs(tmp_path):
-    from dondafolio.adapters.gui.window import TkWindow
+    from donderfolio.adapters.gui.window import TkWindow
 
     preferences = Preferences(tmp_path / "settings.json", Form(str(tmp_path / "out")))
     body = json.dumps([{"tag_name": "v99.0.0", "draft": False, "prerelease": True, "body": NEW.notes,
-                        "assets": [{"name": "Dondafolio.zip", "state": "uploaded", "size": 1}]}]).encode()
+                        "assets": [{"name": "Donderfolio.zip", "state": "uploaded", "size": 1}]}]).encode()
     asked, seen, failures = [], [], []
 
     def fetch():

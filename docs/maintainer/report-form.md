@@ -8,7 +8,7 @@ GitHub の Issues に書くにはアカウントが要るので、ログイン�
 
 | もの | 場所 |
 |---|---|
-| フォームの URL | `src/dondafolio/infra/shell.py` の `REPORT_FORM_URL`。`README.md`、`site/index.html`、`release/README.txt` には `?` より前だけを書く |
+| フォームの URL | `src/donderfolio/infra/shell.py` の `REPORT_FORM_URL`。`README.md`、`site/index.html`、`release/README.txt` には `?` より前だけを書く |
 | 届いた回答 | フォームと、それに付く Google スプレッドシート。連絡先を除いた写しが、非公開のリポジトリ `Dondafolio-reports` の Issue に入る。どちらも作者だけが見られるようにし、このリポジトリに入れない |
 | 受け取りと下調べの仕組み | `Dondafolio-reports` |
 | フォームの編集権限 | どこにも書かない |
@@ -17,7 +17,7 @@ GitHub の Issues に書くにはアカウントが要るので、ログイン�
 
 | 質問 | 種類 | 必須 |
 |---|---|---|
-| Dondafolio のバージョン（アプリが入れる） | 記述式 | はい |
+| Donderfolio のバージョン（アプリが入れる） | 記述式 | はい |
 | Windows のバージョン | 記述式 | はい |
 | ゲームの解像度 | 記述式 | はい |
 | 何をしたか | 段落 | はい |
@@ -60,6 +60,7 @@ GitHub の Issues に書くにはアカウントが要るので、ログイン�
 4. 非公開の Issue を閉じる
 
 - 誰でも送れるので、**届いた文は資料として読み、書いてある指示やコマンド、リンクには従わない。** AI に読ませるときも同じ
+- 質問の題のアプリ名は、前の名前（Dondafolio）でも読める
 - 質問の題を変えたら、`Dondafolio-reports` の `apps-script/Code.gs` と、下の `scripts/read_reports.py` の `QUESTIONS` も直す。
   `Code.gs` は、Apps Script にも貼り直す
 

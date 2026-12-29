@@ -5,9 +5,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from dondafolio.infra.capture import WindowCapture
-from dondafolio.infra.screen_copy import ScreenCopy
-from dondafolio.infra.windows import Rect, Window, WindowsApi, content_area, find_window
+from donderfolio.infra.capture import WindowCapture
+from donderfolio.infra.screen_copy import ScreenCopy
+from donderfolio.infra.windows import Rect, Window, WindowsApi, content_area, find_window
 
 
 class FakeWindows:

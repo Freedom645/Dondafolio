@@ -4,12 +4,12 @@ from contextlib import closing
 
 import pytest
 
-from dondafolio.adapters.chart_table import read_chart_table
-from dondafolio.adapters.recorder import DATABASE
-from dondafolio.adapters.settings import InputError
-from dondafolio.adapters.store import Store
-from dondafolio.domain.chart_table import ChartStatus
-from dondafolio.domain.records import UID_UNASSIGNED, Best, Music
+from donderfolio.adapters.chart_table import read_chart_table
+from donderfolio.adapters.recorder import DATABASE
+from donderfolio.adapters.settings import InputError
+from donderfolio.adapters.store import Store
+from donderfolio.domain.chart_table import ChartStatus
+from donderfolio.domain.records import UID_UNASSIGNED, Best, Music
 from tests.test_store import eligible
 
 HEADER = "rank\ttitle\tsubtitle\tcourse"

@@ -7,12 +7,15 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import zipfile
 from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import program
-from dondafolio.infra.server import browser_source_root
+from donderfolio.adapters import program
+from donderfolio.adapters.update_apply import MANIFEST
+from donderfolio.adapters.updates import OLD_PACKAGE
+from donderfolio.infra.server import browser_source_root
 from release import smoke
 from release.build import (
     OWN_DATA,
@@ -22,10 +25,11 @@ from release.build import (
     needs_license,
     release_date,
     write_release_date,
+    write_zips,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = ROOT / "src" / "dondafolio"
+SOURCE = ROOT / "src" / "donderfolio"
 
 
 def test_the_tag_in_the_steps_is_the_current_version():
@@ -45,12 +49,35 @@ def test_only_the_draft_job_can_write():
     assert "write" not in before and "--draft" in draft and "if: github.ref_type == 'tag'" in draft
 
 
+def test_apps_with_the_old_name_can_still_update():
+    """0.7.0 までのアプリは、この名前の zip を探し、この名前のコマンドを動かす。変えると更新できなくなる。"""
+    assert (OLD_PACKAGE, program.OLD_CLI_EXE) == ("Dondafolio.zip", "Dondafolio-cli.exe")
+    build, draft = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8").split("\n  draft:\n")
+    assert f"dist/{OLD_PACKAGE}\n" in build and re.search(rf"--generate-notes .*\s{re.escape(OLD_PACKAGE)}\s", draft, re.S)
+
+
+def test_the_zip_for_the_old_name_has_one_more_command(tmp_path):
+    app = tmp_path / "app"
+    parts = ["Donderfolio-cli.exe", "Donderfolio.exe", "_internal/a.dll", MANIFEST]
+    for name in parts:
+        (app / name).parent.mkdir(parents=True, exist_ok=True)
+        (app / name).write_text("\n".join(parts) + "\n" if name == MANIFEST else name, encoding="utf-8", newline="\n")
+    write_zips(app, tmp_path / "new.zip", tmp_path / "old.zip")
+    with zipfile.ZipFile(tmp_path / "new.zip") as new, zipfile.ZipFile(tmp_path / "old.zip") as old:
+        assert sorted(new.namelist()) == sorted(parts)
+        assert sorted(old.namelist()) == sorted([*parts, "Dondafolio-cli.exe"])
+        assert old.read("Dondafolio-cli.exe") == new.read("Donderfolio-cli.exe")
+        for package in (new, old):
+            package.extractall(folder := tmp_path / Path(package.filename).stem)
+            assert set((folder / MANIFEST).read_text(encoding="utf-8").splitlines()) == set(package.namelist())
+
+
 # ---- zip に入れるもの ----
 
 @pytest.fixture
 def packed(tmp_path):
-    """正しい構成の、同梱した `dondafolio` フォルダ。"""
-    folder = tmp_path / "dondafolio"
+    """正しい構成の、同梱した `donderfolio` フォルダ。"""
+    folder = tmp_path / "donderfolio"
     shutil.copytree(SOURCE / "browser_source", folder / "browser_source")
     for name in ("data/songs.tsv", "data/features.json", "data/best_digits.json", "data/titles.json", "adapters/gui/icon.ico"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -124,7 +151,7 @@ def test_the_data_is_kept_out_of_the_code_license():
     code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
     assert code.startswith("MIT License\n") and "データ" not in code
     terms = data.split("\n\n## ")[0]
-    assert all(f"| `src/dondafolio/{name}`" in terms for name in OWN_DATA)
+    assert all(f"| `src/donderfolio/{name}`" in terms for name in OWN_DATA)
     assert all(f"`{name}`" in terms for name in ("site/favicon.ico", "assets/icon.svg", "assets/icon.png"))
     assert "| `site/images/*.png` |" not in data and "`settings.png`）は、コードと文書と同じ MIT ライセンスです" in data
     assert "Windows の画面は、MIT ライセンスの対象外です" in data
@@ -150,7 +177,7 @@ def test_the_streaming_parts_have_license_files(name):
 
 
 def test_the_streaming_parts_are_not_excluded():
-    spec = (ROOT / "release/dondafolio.spec").read_text(encoding="utf-8")
+    spec = (ROOT / "release/donderfolio.spec").read_text(encoding="utf-8")
     [excludes] = re.findall(r"excludes=(\[.*?\])", spec, re.DOTALL)
     assert not {"websockets", "segno"} & set(ast.literal_eval(excludes))
     assert 'collect_submodules("websockets")' in spec and '"browser_source/**/*"' in spec
@@ -165,7 +192,7 @@ def test_the_packed_pages_are_used(packed, monkeypatch):
 
 WATCH = """
 import sys
-from dondafolio.adapters.cli import main
+from donderfolio.adapters.cli import main
 
 class Desktop:
     def finder(self, title):

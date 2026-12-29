@@ -11,14 +11,14 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from dondafolio.adapters import files as files_module
-from dondafolio.adapters.files import FileOutputs, append_play
-from dondafolio.adapters.recorder import ResultOutput, result_payload
-from dondafolio.adapters.samples import load_answers, match_images, read_image
-from dondafolio.adapters.store import Store
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.records import Best, Music
+from donderfolio.adapters import files as files_module
+from donderfolio.adapters.files import FileOutputs, append_play
+from donderfolio.adapters.recorder import ResultOutput, result_payload
+from donderfolio.adapters.samples import load_answers, match_images, read_image
+from donderfolio.adapters.store import Store
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.records import Best, Music
 
 AT = datetime(2026, 1, 2, 3, 4, 5)
 STAMP = "20260102-030405"
@@ -294,10 +294,10 @@ def test_the_others_are_written_when_one_fails(output, monkeypatch, broken):
         raise (sqlite3.OperationalError if broken == "dondafolio.sqlite3" else OSError)("わざと")
 
     target, name = {
-        SHOT: ("dondafolio.adapters.recorder", "write_bytes_atomic"),
-        "result.json": ("dondafolio.adapters.files", "write_atomic"),
-        "plays.tsv": ("dondafolio.adapters.files", "append_play"),
-        "dondafolio.sqlite3": ("dondafolio.adapters.store.Store", "record"),
+        SHOT: ("donderfolio.adapters.recorder", "write_bytes_atomic"),
+        "result.json": ("donderfolio.adapters.files", "write_atomic"),
+        "plays.tsv": ("donderfolio.adapters.files", "append_play"),
+        "dondafolio.sqlite3": ("donderfolio.adapters.store.Store", "record"),
     }[broken]
     monkeypatch.setattr(f"{target}.{name}", fail)
     output.play()

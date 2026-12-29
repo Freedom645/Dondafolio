@@ -8,13 +8,13 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from dondafolio.adapters import recorder
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.samples import load_answers, read_image
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.result_reader import TemplateResultReader
-from dondafolio.adapters.vision.templates import load_templates, save_templates
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters import recorder
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.samples import load_answers, read_image
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.result_reader import TemplateResultReader
+from donderfolio.adapters.vision.templates import load_templates, save_templates
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_cli import KINDS
 from tests.test_watch import CLOSED, TITLE, FakeDesktop, Source

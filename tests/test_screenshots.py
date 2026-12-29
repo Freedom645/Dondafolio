@@ -6,15 +6,15 @@ from datetime import datetime, timedelta
 import numpy as np
 import pytest
 
-from dondafolio.adapters.keyboard import SharedKeyboard
-from dondafolio.adapters.samples import read_image
-from dondafolio.adapters.screenshots import Screenshots
-from dondafolio.adapters.settings import WatchSettings
-from dondafolio.adapters.watch import watch
-from dondafolio.application.watching import IMAGE_LIMIT, ScreenWatcher
-from dondafolio.domain.keys import DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, SingleKey
-from dondafolio.domain.screen import ScreenState
-from dondafolio.domain.screenshot_name import MAX_TITLE, screenshot_name
+from donderfolio.adapters.keyboard import SharedKeyboard
+from donderfolio.adapters.samples import read_image
+from donderfolio.adapters.screenshots import Screenshots
+from donderfolio.adapters.settings import WatchSettings
+from donderfolio.adapters.watch import watch
+from donderfolio.application.watching import IMAGE_LIMIT, ScreenWatcher
+from donderfolio.domain.keys import DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, SingleKey
+from donderfolio.domain.screen import ScreenState
+from donderfolio.domain.screenshot_name import MAX_TITLE, screenshot_name
 from tests.synthetic import (
     draw_select_song,
     intro_screen,
@@ -108,7 +108,7 @@ class Raw:
 @pytest.fixture
 def raws(monkeypatch):
     monkeypatch.setattr(Raw, "made", [])
-    monkeypatch.setattr("dondafolio.infra.keyinput.RawKeyboard", Raw)
+    monkeypatch.setattr("donderfolio.infra.keyinput.RawKeyboard", Raw)
     return Raw.made
 
 

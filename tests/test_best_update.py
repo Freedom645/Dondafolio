@@ -3,9 +3,9 @@ from dataclasses import replace
 
 import pytest
 
-from dondafolio.domain.best_update import update_best
-from dondafolio.domain.play import PlayResult
-from dondafolio.domain.records import UID_UNASSIGNED, Best
+from donderfolio.domain.best_update import update_best
+from donderfolio.domain.play import PlayResult
+from donderfolio.domain.records import UID_UNASSIGNED, Best
 
 BEFORE = Best(7, 3, 800000, 400, 30, 20, 250, 50, 2, 4, "通常")
 PLAY = PlayResult(900000, 440, 10, 0, 450, 60, 3, 3, "通常", False, False)

@@ -1,4 +1,4 @@
-Dondafolio
+Donderfolio
 
 太鼓の達人 ドンダフルフェスティバル（Steam 版）の画面を画像認識で読み、プレイ結果を記録するツールです。
 非公式のツールです。ゲームのプロセスやファイルには触れません。
@@ -10,7 +10,7 @@ Dondafolio
 「不具合を報告」を選ぶと、アプリのバージョンを入れた Google フォームをブラウザで開きます。
 開いたときに、バージョンが Google に渡ります。ほかの情報は入れません。
 
-詳しい使い方: https://freedom645.github.io/Dondafolio/
+詳しい使い方: https://freedom645.github.io/Donderfolio/
 （アプリの「ヘルプ」メニューの「使い方」でも開けます）
 
 ■ 必要なもの
@@ -21,7 +21,7 @@ Dondafolio
 ■ 始め方
 1. zip をすべて展開し、フォルダを好きな場所に置きます。
    「Program Files」の中は書き込みが制限されるので、避けてください。
-2. Dondafolio.exe を開きます。
+2. Donderfolio.exe を開きます。
    「WindowsによってPCが保護されました」と出たら、下の「Windows の警告が出たら」を読んでください。
 3. 「開始」を押して、ゲームを遊びます。
    リザルト画面で、王冠と吹き出しの両方が表示されてから数秒待つと、結果が記録されます。
@@ -30,7 +30,7 @@ Dondafolio
 コード署名を付けていないため、初めて開くときに Windows SmartScreen の警告が表示される場合があります。
 署名が無いので、警告の画面の発行元では、公式のファイルか判断できません。
 次の公式のページからダウンロードした zip か、確認してください。
-https://github.com/Freedom645/Dondafolio/releases
+https://github.com/Freedom645/Donderfolio/releases
 確認できた場合に限り、「詳細情報」を押し、実行するか判断してください。「実行」を押すと開きます。
 確認できないときは、実行せずに、上のページから入手し直してください。
 
@@ -56,7 +56,7 @@ https://github.com/Freedom645/Dondafolio/releases
 「更新」を押すと、ダウンロードして入れ替え、開き直します。記録と設定は変わりません。
 
 更新できないときは、次の手順でアップデートします。
-Dondafolio を閉じ、新しい zip を別のフォルダに展開して、data と settings.json を新しいフォルダへコピーします。
+Donderfolio を閉じ、新しい zip を別のフォルダに展開して、data と settings.json を新しいフォルダへコピーします。
 保存先フォルダを変えているときは、settings.json だけをコピーします。
 保存先フォルダを、前のフォルダの中の data 以外の場所に変えていたときは、
 前のフォルダを削除しないでください。記録も消えます。
@@ -73,7 +73,7 @@ https://docs.google.com/forms/d/e/1FAIpQLSdEogpJgBfJMTsmFj_RALmdxat9ce7DA-g1d3rH
 ・画像は付けられません
 ・返事が必要なときは、連絡先を書いてください
 GitHub のアカウントがある人は、GitHub の Issues にも書けます。Issues は誰でも見られます。
-https://github.com/Freedom645/Dondafolio/issues/new/choose
+https://github.com/Freedom645/Donderfolio/issues/new/choose
 
 data\logs のファイルが役に立ちます。曲名などが入っているので、内容を確認し、見せたくない部分は消してから渡してください。
 

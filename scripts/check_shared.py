@@ -15,11 +15,11 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from dondafolio.adapters.samples import AnswerFileError, load_answers, match_images, read_image
-from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
-from dondafolio.adapters.tsv import read_rows
-from dondafolio.adapters.vision.title import extract_title
-from dondafolio.adapters.vision.title_features import (
+from donderfolio.adapters.samples import AnswerFileError, load_answers, match_images, read_image
+from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
+from donderfolio.adapters.tsv import read_rows
+from donderfolio.adapters.vision.title import extract_title
+from donderfolio.adapters.vision.title_features import (
     APART_MIN,
     BUNDLED_TITLES,
     FORMAT_VERSION,
@@ -30,9 +30,10 @@ from dondafolio.adapters.vision.title_features import (
     stretch,
     write_titles,
 )
-from dondafolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER_WIDTH, letter_count
+from donderfolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER_WIDTH, letter_count
 
-HEADER = re.compile(r"Dondafolio (\d{1,4}) \S{1,20}", re.ASCII)
+# 0.7.0 までのアプリは、前の名前で送ってくる
+HEADER = re.compile(r"Dond(?:er|a)folio (\d{1,4}) \S{1,20}", re.ASCII)
 LINE = re.compile(r"([0-9a-f]{16,}) (.{1,200})")
 FONTS = ("meiryob.ttc", "YuGothB.ttc", "BIZ-UDGothicB.ttc")  # Windows に入っている太い字
 FONT_FOLDER = Path("C:/Windows/Fonts")

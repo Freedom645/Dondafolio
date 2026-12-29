@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import cli, settings
-from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
-from dondafolio.adapters.store import Store
+from donderfolio.adapters import cli, settings
+from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
+from donderfolio.adapters.store import Store
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_watch import FakeDesktop
 from tests.test_watch_record import FULL, Recording
@@ -39,8 +39,8 @@ def test_bundled_list_can_be_registered_twice(tmp_path):
 def test_bundled_list_is_packaged():
     root = Path(__file__).resolve().parents[1]
     with open(root / "pyproject.toml", "rb") as file:
-        patterns = tomllib.load(file)["tool"]["setuptools"]["package-data"]["dondafolio"]
-    package = root / "src" / "dondafolio"
+        patterns = tomllib.load(file)["tool"]["setuptools"]["package-data"]["donderfolio"]
+    package = root / "src" / "donderfolio"
     assert BUNDLED_SONGS in {path for pattern in patterns for path in package.glob(pattern)}
 
 

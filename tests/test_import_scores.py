@@ -4,14 +4,14 @@ from contextlib import closing
 
 import pytest
 
-from dondafolio.adapters import cli
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.files import write_scores
-from dondafolio.adapters.protocol import record_object
-from dondafolio.adapters.recorder import DATABASE
-from dondafolio.adapters.songs import load_songs
-from dondafolio.adapters.store import Store
-from dondafolio.domain.records import Best
+from donderfolio.adapters import cli
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.files import write_scores
+from donderfolio.adapters.protocol import record_object
+from donderfolio.adapters.recorder import DATABASE
+from donderfolio.adapters.songs import load_songs
+from donderfolio.adapters.store import Store
+from donderfolio.domain.records import Best
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_store import eligible
 from tests.test_watch_record import FULL

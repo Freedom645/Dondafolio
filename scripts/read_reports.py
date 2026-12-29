@@ -21,8 +21,9 @@ FOLDER = Path(__file__).resolve().parents[1] / "local" / "reports"  # git に入
 DONE = "done.json"  # 番号 -> 対応。FOLDER に置く
 
 # 質問の題の初め。フォームの中身は docs/maintainer/report-form.md
-QUESTIONS = ("Dondafolio のバージョン", "Windows のバージョン", "ゲームの解像度", "何をしたか", "何が起きたか", "ログ")
+QUESTIONS = ("Donderfolio のバージョン", "Windows のバージョン", "ゲームの解像度", "何をしたか", "何が起きたか", "ログ")
 CONTACT = "連絡先"
+NAMES = ("Dondafolio", "Donderfolio")  # 前のアプリ名と今の名前。フォームの題が、どちらでも読む
 
 EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 USER_FOLDER = re.compile(r"(?i)([a-z]:[\\/]+users[\\/]+)[^\\/\r\n]+")
@@ -87,10 +88,14 @@ def _text(path: Path) -> str:
 def _column(header: Sequence[str], question: str) -> int:
     # 空白の有無は、フォームを直すうちに変わりやすいので見ない
     found = [index for index, title in enumerate(header)
-             if index and "".join(title.split()).startswith("".join(question.split()))]
+             if index and _same_name(title).startswith(_same_name(question))]
     if len(found) != 1:
         raise ReportError(f"質問「{question}」の列が 1 つに決まりません。フォームの質問を変えたら QUESTIONS も直してください")
     return found[0]
+
+
+def _same_name(text: str) -> str:
+    return "".join(text.split()).replace(*NAMES)
 
 
 def hide(text: str) -> str:

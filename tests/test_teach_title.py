@@ -6,12 +6,12 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.cli import main
-from dondafolio.adapters.recorder import save_shot
-from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.title import extract_title
-from dondafolio.domain.records import Music
-from dondafolio.domain.song_match import same_titles
+from donderfolio.adapters.cli import main
+from donderfolio.adapters.recorder import save_shot
+from donderfolio.adapters.store import Store
+from donderfolio.adapters.vision.title import extract_title
+from donderfolio.domain.records import Music
+from donderfolio.domain.song_match import same_titles
 from tests.synthetic import draw_title, playing_screen, result_screen, song_list_screen
 from tests.test_watch_record import FULL
 from tests.test_watch_songs import DRUM, FLUTE, SONGS, FakeOcr, SongRecording, spoken, templates  # noqa: F401

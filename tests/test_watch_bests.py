@@ -5,9 +5,9 @@ from dataclasses import replace
 
 import pytest
 
-from dondafolio.adapters import files as files_module
-from dondafolio.adapters.files import append_play
-from dondafolio.adapters.store import Store
+from donderfolio.adapters import files as files_module
+from donderfolio.adapters.files import append_play
+from donderfolio.adapters.store import Store
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_watch_record import FULL
 from tests.test_watch_songs import DRUM, SONGS, FakeOcr, SongRecording, spoken, templates  # noqa: F401

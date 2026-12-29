@@ -3,8 +3,8 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.files import append_play
-from dondafolio.adapters.samples import (
+from donderfolio.adapters.files import append_play
+from donderfolio.adapters.samples import (
     AnswerFileError,
     ImageFileError,
     Sample,
@@ -12,7 +12,7 @@ from dondafolio.adapters.samples import (
     match_images,
     read_image,
 )
-from dondafolio.domain.play import PlayResult
+from donderfolio.domain.play import PlayResult
 
 FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, crown=2, course=3)
 HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=1, renda=None, crown=0, course=0)

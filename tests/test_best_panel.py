@@ -6,16 +6,16 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision import best_panel
-from dondafolio.adapters.vision.best_panel import (
+from donderfolio.adapters.vision import best_panel
+from donderfolio.adapters.vision.best_panel import (
     BUNDLED_DIGITS,
     load_best_digits,
     make_best_digits,
     split_best,
 )
-from dondafolio.adapters.vision.feature_reader import FeatureFileError
-from dondafolio.adapters.vision.select import read_select
-from dondafolio.domain.game_best import GameBest
+from donderfolio.adapters.vision.feature_reader import FeatureFileError
+from donderfolio.adapters.vision.select import read_select
+from donderfolio.domain.game_best import GameBest
 from tests.synthetic import BEST_ROWS, course_select_screen, draw_best, draw_select_song, song_list_screen
 
 FC = (987650, 300, 45, 0, 345, 1267)

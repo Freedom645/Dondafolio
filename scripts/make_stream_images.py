@@ -20,14 +20,14 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from dondafolio.adapters.livestream import StreamPages, WatchFeed, open_stream_server
-from dondafolio.adapters.store import Store
-from dondafolio.application.selecting import Selection
-from dondafolio.application.song_identifying import IdentifiedSong
-from dondafolio.domain.keycount import business_date
-from dondafolio.domain.records import COURSES, Music, course_name
-from dondafolio.domain.screen import ScreenState
-from dondafolio.domain.timefmt import now_iso
+from donderfolio.adapters.livestream import StreamPages, WatchFeed, open_stream_server
+from donderfolio.adapters.store import Store
+from donderfolio.application.selecting import Selection
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.keycount import business_date
+from donderfolio.domain.records import COURSES, Music, course_name
+from donderfolio.domain.screen import ScreenState
+from donderfolio.domain.timefmt import now_iso
 
 IMAGES = Path(__file__).resolve().parents[1] / "site" / "images"
 NOW = datetime(2026, 1, 2, 21, 30)
@@ -217,7 +217,7 @@ p {{ margin: 20px 0 0; font-size: 31px; line-height: 1.6; }}
 .panel {{ position: absolute; left: 720px; right: 0; top: 0; bottom: 0; background: #141a33; }}
 </style>
 <div class="lane"><i></i><i></i><i class="ka"></i><i></i><i class="ka"></i></div><div class="panel"></div>
-<div class="words"><h1>Dondafolio</h1><p>太鼓の達人 ドンダフルフェスティバルの<br>スコア自動記録・配信支援ツール</p>
+<div class="words"><h1>Donderfolio</h1><p>太鼓の達人 ドンダフルフェスティバルの<br>スコア自動記録・配信支援ツール</p>
 <p class="small">Steam 版・Windows 用・無料。非公式のツールです</p></div>
 <div class="side"><iframe src="/song-history/" style="height: 400px"></iframe></div>"""
 

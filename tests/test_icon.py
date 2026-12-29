@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from dondafolio.adapters import cli
-from dondafolio.infra import shell
+from donderfolio.adapters import cli
+from donderfolio.infra import shell
 
 ROOT = Path(__file__).resolve().parents[1]
-PACKAGE = ROOT / "src" / "dondafolio"
+PACKAGE = ROOT / "src" / "donderfolio"
 
 
 def sizes(path):
@@ -26,9 +26,9 @@ def test_the_icons_have_every_size():
 
 
 def test_the_icon_is_packaged():
-    patterns = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["dondafolio"]
+    patterns = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["setuptools"]["package-data"]["donderfolio"]
     assert PACKAGE / "adapters" / "gui" / "icon.ico" in {path for pattern in patterns for path in PACKAGE.glob(pattern)}
-    assert (ROOT / "release/dondafolio.spec").read_text(encoding="utf-8").count("icon=str(ICON)") == 1
+    assert (ROOT / "release/donderfolio.spec").read_text(encoding="utf-8").count("icon=str(ICON)") == 1
 
 
 def test_the_readme_shows_the_icon():
@@ -38,7 +38,7 @@ def test_the_readme_shows_the_icon():
 
 @pytest.mark.parametrize(("root", "expected"), [(None, ["separate"]), (Path("app"), [])])
 def test_only_python_needs_its_own_place_on_the_taskbar(monkeypatch, root, expected):
-    window = pytest.importorskip("dondafolio.adapters.gui.window")
+    window = pytest.importorskip("donderfolio.adapters.gui.window")
     calls = []
     monkeypatch.setattr(cli, "app_root", lambda: root)
     monkeypatch.setattr(shell, "separate_from_python", lambda: calls.append("separate"))
@@ -58,7 +58,7 @@ def test_nothing_happens_outside_windows(monkeypatch):
 def test_the_window_opens_with_the_icon(monkeypatch, tmp_path, missing):
     import tkinter
 
-    from dondafolio.adapters.gui import window as module
+    from donderfolio.adapters.gui import window as module
 
     if missing:
         monkeypatch.setattr(module, "ICON", tmp_path / "none.ico")

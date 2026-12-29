@@ -3,8 +3,8 @@ from __future__ import annotations
 
 import unittest
 
-from dondafolio.domain import bests
-from dondafolio.domain.records import CROWN_CLEAR, CROWN_FAILED, CROWN_FULL_COMBO, Best, Music
+from donderfolio.domain import bests
+from donderfolio.domain.records import CROWN_CLEAR, CROWN_FAILED, CROWN_FULL_COMBO, Best, Music
 
 HARD, ONI, URA = 2, 3, 4
 

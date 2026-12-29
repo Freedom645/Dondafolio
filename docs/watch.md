@@ -50,7 +50,7 @@ Windows 10 の Graphics Capture は、取り込んでいる印の枠をゲーム
 ゲームを起動してから、`--window` を付けずに動かす。
 
 ```
-python -m dondafolio watch live
+python -m donderfolio watch live
 ```
 
 表示中のウィンドウのタイトルの一覧が標準エラーに出て、終了コード 2 で終わる。「」の中がタイトル。
@@ -59,7 +59,7 @@ python -m dondafolio watch live
 ## 始める
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>"
+python -m donderfolio watch live --window "<ウィンドウ名>"
 ```
 
 - タイトルは、空白も含めて完全に一致させる。同じタイトルのウィンドウが 2 つ以上あると、1 つになるまで取り込まない
@@ -91,7 +91,7 @@ Ctrl+C を押す。`state.txt` は `待機` になり、終了コードは 0。
 ## リザルトを記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates
+python -m donderfolio watch live --window "<ウィンドウ名>" --record --templates
 ```
 
 `--templates` だけを付けると、[標準の認識用データ](check-images.md#標準の認識用データ)を使う。
@@ -137,7 +137,7 @@ python -m dondafolio watch live --window "<ウィンドウ名>" --record --templ
 ### 曲名も記録する
 
 ```
-python -m dondafolio watch live --window "<ウィンドウ名>" --record --templates --songs
+python -m donderfolio watch live --window "<ウィンドウ名>" --record --templates --songs
 ```
 
 `--songs` だけを付けると、[標準の楽曲リスト](song-list.md#標準の楽曲リスト)を使う。曲名と副題は入るが、★は入らない。
@@ -181,7 +181,7 @@ OCR で決まらない曲のうち一部は、[標準の曲名データ](check-i
 `shots` の画像を見て、その `stamp`（ファイル名から `.png` を除いたもの）と曲名を渡す。
 
 ```
-python -m dondafolio teach-title live 20260102-030405 "<曲名>"
+python -m donderfolio teach-title live 20260102-030405 "<曲名>"
 ```
 
 - **楽曲リストは、監視で使うものと同じにする。** 監視で `--songs local/songs.tsv` のようにファイルを渡しているなら、
@@ -254,7 +254,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
 1. `--templates` を付けずに記録を始め、いろいろな結果で遊ぶ。画像が撮れ、値はスコアの種類（`score_type`）・サポート（`support`）・オート（`auto`）のほかは空のまま残る
 
    ```
-   python -m dondafolio watch live --window "<ウィンドウ名>" --record
+   python -m donderfolio watch live --window "<ウィンドウ名>" --record
    ```
 
 2. 監視を止め、`live/plays.tsv` を `local/answers.tsv` へコピーする（`local` フォルダは作っておく）。元のファイルは直さない
@@ -265,7 +265,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
    難易度は 1 種類につき 1 枚でよく、ジャンルやクリア・失敗ごとに集めなくてよい
 
    ```
-   python -m dondafolio learn-images live/shots local/answers.tsv local/templates.npz
+   python -m donderfolio learn-images live/shots local/answers.tsv local/templates.npz
    ```
 
 5. `--templates local/templates.npz` を付けて始める
@@ -334,7 +334,7 @@ SQLite に書けなかった結果は、`plays.tsv` に残っても自己ベス�
 ### 違う状態が出たとき
 
 画面の座標と色の実測は [`screen-layout.md`](screen-layout.md)。定数は、特に書かなければ
-`src/dondafolio/adapters/vision/screen_reader.py` にある。座標は同じフォルダの `layout.py` にある。
+`src/donderfolio/adapters/vision/screen_reader.py` にある。座標は同じフォルダの `layout.py` にある。
 
 | 起きたこと | 見直すもの |
 |---|---|

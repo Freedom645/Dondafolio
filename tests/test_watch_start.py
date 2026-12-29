@@ -3,8 +3,8 @@ import json
 
 import pytest
 
-from dondafolio.adapters import files, watch
-from dondafolio.adapters.cli import main
+from donderfolio.adapters import files, watch
+from donderfolio.adapters.cli import main
 from tests.synthetic import intro_screen, playing_screen, result_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop
 from tests.test_watch_record import FULL

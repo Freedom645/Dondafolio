@@ -1,0 +1,145 @@
+"""GUI の設定の値と、その保存。"""
+import json
+from collections.abc import Callable
+from dataclasses import asdict, dataclass, fields, replace
+from pathlib import Path
+
+from ...domain.keys import DEFAULT_KEYS, DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, parse_keys
+from ..files import write_bytes_atomic
+from ..program import app_root
+from ..settings import STREAM_PORT, WatchSettings
+from ..songs import BUNDLED_SONGS
+from ..vision.feature_reader import BUNDLED_FEATURES
+
+GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウ名
+APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前。前の記録と設定を使えるよう、前のアプリ名のままにする
+SETTINGS = "settings.json"
+DATA = "data"  # 配布したアプリでの、記録の保存先
+
+
+@dataclass(frozen=True)
+class Form:
+    """設定の値。"""
+
+    folder: str
+    title: str = GAME_TITLE
+    save_images: bool = True
+    templates: str = ""  # 空なら標準の認識用データ
+    songs: str = ""  # 空なら標準の楽曲リスト
+    check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
+    stream: bool = False  # OBS・スマホ用の表示ページを使う
+    stream_lan: bool = False  # 表示ページを、同じネットワークのほかの機器からも開けるようにする
+    stream_keys: bool = False  # 表示ページに、演奏中に叩いたキーも送る
+    key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
+    import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
+    chart_table: str = ""  # 難易度表のファイル。空なら使わない
+    # 次の 2 つは、設定のダイアログには出さない
+    updates_asked: bool = False  # 起動時に確認してよいかを、もう尋ねたか
+    skipped_version: str = ""  # このバージョンまでは、起動時に見つけても知らせない
+    screenshot: bool = False  # ゲームが前面のときにキーを押すと、スクリーンショットを残す
+    screenshot_key: str = DEFAULT_SCREENSHOT_KEY
+    screenshot_sound: bool = True  # スクリーンショットを残したときに音を鳴らす
+
+    def normalized(self) -> "Form":
+        """入力された値を、保存できる形にする。folder は空にしない。
+
+        次に別の場所から起動しても同じファイルを指すよう、パスは絶対パスにする。
+        """
+        return replace(
+            self,
+            folder=_absolute(self.folder),
+            title=self.title if self.title.strip() else GAME_TITLE,
+            templates=_absolute(self.templates),
+            songs=_absolute(self.songs),
+            chart_table=_absolute(self.chart_table),
+            stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
+            stream_keys=self.stream and self.stream_keys,
+            key_layout="".join(self.key_layout.split()).upper() or DEFAULT_KEYS,
+        )
+
+    def check(self) -> None:
+        """normalized の後に呼ぶ。監視に使えない値なら ValueError。"""
+        if self.stream_keys:
+            parse_keys(self.key_layout)
+        if self.screenshot_key not in SCREENSHOT_KEYS:  # ダイアログでは一覧から選ぶので、設定ファイルを書き換えたときだけ
+            raise ValueError(f"スクリーンショットのキーは F1〜F11 から選んでください: {self.screenshot_key}")
+
+    def settings(self) -> WatchSettings:
+        return WatchSettings(
+            Path(self.folder),
+            self.title,
+            record=True,
+            templates=Path(self.templates) if self.templates else BUNDLED_FEATURES,
+            songs=Path(self.songs) if self.songs else BUNDLED_SONGS,
+            save_images=self.save_images,
+            import_bests=self.import_bests,
+            ocr_required=False,
+            stream_port=STREAM_PORT if self.stream else None,
+            stream_lan=self.stream and self.stream_lan,
+            stream_keys=self.key_layout if self.stream and self.stream_keys else None,
+            screenshot_key=self.screenshot_key if self.screenshot else None,
+            screenshot_sound=self.screenshot_sound,
+        )
+
+
+class Preferences:
+    """設定ファイル。初期値と違う値だけを書くので、変えていない項目は新しい版の初期値に従う。"""
+
+    def __init__(self, path: Path, default: Form) -> None:
+        self._path = path
+        self.default = default
+
+    def load(self) -> Form:
+        """まだ保存していなければ初期値。読めなければ OSError、中身が正しくなければ ValueError。"""
+        try:
+            values = json.loads(self._path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return self.default
+        if not isinstance(values, dict):
+            raise ValueError("設定ファイルの形式が正しくありません")
+        known = {}
+        for field in fields(Form):
+            if field.name not in values:
+                continue
+            value = values[field.name]
+            if type(value) is not type(getattr(self.default, field.name)):
+                raise ValueError(f"設定ファイルの値が正しくありません: {field.name}")
+            known[field.name] = value
+        if not known.get("folder", "x").strip():
+            raise ValueError("設定ファイルの値が正しくありません: folder")
+        form = replace(self.default, **known).normalized()
+        form.check()
+        return form
+
+    def save(self, form: Form) -> None:
+        """書けなければ OSError。"""
+        default = asdict(self.default)
+        values = {name: value for name, value in asdict(form).items() if value != default[name]}
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        write_bytes_atomic(self._path, json.dumps(values, ensure_ascii=False, indent=2).encode("utf-8"))
+
+    def amend(self, **values: str | bool) -> None:
+        """保存してある設定のうち、values の項目だけを変える。コマンドの引数で渡された値などは残さない。
+
+        今の設定ファイルを読めなければ、上書きせずに ValueError。読み書きできなければ OSError。
+        """
+        self.save(replace(self.load(), **values))
+
+
+def default_preferences() -> Preferences:
+    """配布したアプリでは、設定も記録もアプリのフォルダに置く。
+
+    Python から動かすときは、利用者ごとの設定ファイルと「ドキュメント」の中の保存先。場所が分からなければ OSError。
+    """
+    if root := app_root():
+        return Preferences(root / SETTINGS, Form(str(root / DATA)))
+    from ...infra.folders import documents, local_app_data
+
+    return Preferences(local_app_data() / APP_FOLDER / SETTINGS, Form(str(documents() / APP_FOLDER)))
+
+
+OpenPreferences = Callable[[], Preferences]
+
+
+def _absolute(path: str) -> str:
+    return str(Path(path.strip()).absolute()) if path.strip() else ""

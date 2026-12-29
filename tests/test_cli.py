@@ -11,9 +11,9 @@ import cv2
 import numpy as np
 import pytest
 
-from dondafolio.adapters.cli import _rate, main
-from dondafolio.application.accuracy import FieldCount
-from dondafolio.domain.play import PlayResult
+from donderfolio.adapters.cli import _rate, main
+from donderfolio.application.accuracy import FieldCount
+from donderfolio.domain.play import PlayResult
 from tests.synthetic import result_screen
 
 NAMES = [f.name for f in fields(PlayResult) if f.name not in ("score_type", "support", "auto")]  # 必ず要る列
@@ -156,7 +156,7 @@ def test_errors_are_explained_on_stderr(small, tmp_path, capsys):
 
 def test_runs_as_a_module(tmp_path):
     source = Path(__file__).resolve().parents[1] / "src"
-    command = [sys.executable, "-m", "dondafolio", "check-images", "missing", "missing.tsv"]
+    command = [sys.executable, "-m", "donderfolio", "check-images", "missing", "missing.tsv"]
     env = {**os.environ, "PYTHONPATH": str(source)}
     result = subprocess.run(command, cwd=tmp_path, env=env, capture_output=True)
     assert result.returncode == 2

@@ -3,12 +3,12 @@ from dataclasses import replace
 
 import pytest
 
-from dondafolio.adapters.gui.preferences import Form
-from dondafolio.adapters.gui.presenter import NO_CHART_TABLE
-from dondafolio.adapters.gui.records import CHART_COLUMNS
-from dondafolio.adapters.monitor import MonitorStatus, ResultRecorded, StatusChanged
-from dondafolio.adapters.recorder import DATABASE, result_payload
-from dondafolio.domain.records import UID_UNASSIGNED, Music
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.gui.presenter import NO_CHART_TABLE
+from donderfolio.adapters.gui.records import CHART_COLUMNS
+from donderfolio.adapters.monitor import MonitorStatus, ResultRecorded, StatusChanged
+from donderfolio.adapters.recorder import DATABASE, result_payload
+from donderfolio.domain.records import UID_UNASSIGNED, Music
 from tests.test_gui import NOW, STAMP, FakeMonitor, opened
 from tests.test_gui_records import record
 from tests.test_watch import TITLE

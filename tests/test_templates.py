@@ -4,7 +4,7 @@ import zipfile
 import numpy as np
 import pytest
 
-from dondafolio.adapters.vision.templates import TemplateFileError, load_templates, save_templates
+from donderfolio.adapters.vision.templates import TemplateFileError, load_templates, save_templates
 
 
 @pytest.fixture

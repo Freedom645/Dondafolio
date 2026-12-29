@@ -2,8 +2,8 @@
 import numpy as np
 import pytest
 
-from dondafolio.application.watching import CAPTURE_INTERVAL, SEARCH_INTERVAL, ScreenWatcher
-from dondafolio.domain.screen import ScreenState
+from donderfolio.application.watching import CAPTURE_INTERVAL, SEARCH_INTERVAL, ScreenWatcher
+from donderfolio.domain.screen import ScreenState
 
 SELECT, PLAYING, RESULT, IDLE = ScreenState.SELECT, ScreenState.PLAYING, ScreenState.RESULT, ScreenState.IDLE
 NO_IMAGE = "新しい画像なし"
