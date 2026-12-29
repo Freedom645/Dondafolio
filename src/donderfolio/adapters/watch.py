@@ -22,6 +22,7 @@ from ..domain.game_best import GameBest
 from ..domain.play import PlayResult
 from ..domain.records import Music, course_name, crown_name
 from ..domain.screen import ScreenState
+from ..domain.shot_rule import ShotRule
 from .files import FileOutputs
 from .keyboard import SharedKeyboard
 from .livestream import LiveStream, OpenServer, StreamPages, WatchFeed, open_stream_server
@@ -373,8 +374,10 @@ class NotifyingResultOutput(ResultOutput):
 
     def __init__(self, folder: Path, files: FileOutputs, output: WatchOutput,
                  identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
-                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None) -> None:
-        super().__init__(folder, files, output.log, identify, save_images=save_images, recorded=recorded)
+                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None,
+                 shot_rule: ShotRule | None = None, detail: Callable[[str], object] = lambda text: None) -> None:
+        super().__init__(folder, files, output.log, identify, save_images=save_images, recorded=recorded,
+                         shot_rule=shot_rule, detail=detail)
         self._output = output
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
@@ -520,7 +523,8 @@ def watch(
 
             results = NotifyingResultOutput(
                 folder, files, output, identify_result if song else None, save_images=settings.save_images,
-                recorded=song.recorded if song else lambda play_id: None)
+                recorded=song.recorded if song else lambda play_id: None,
+                shot_rule=settings.shot_rule, detail=logged.detail)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))

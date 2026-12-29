@@ -9,6 +9,11 @@ from .help_line import HelpLine
 from .hint_entry import HintEntry
 from .preferences import Form
 from .presenter import (
+    SAVE_ALWAYS_TEXT,
+    SAVE_BEST_TEXT,
+    SAVE_CROWN_TEXT,
+    SAVE_IMAGES_TEXT,
+    SAVE_UPDATED_TEXT,
     SCREENSHOT_KEY_CHOICES,
     SCREENSHOT_SOUND_TEXT,
     SCREENSHOT_TEXT,
@@ -84,6 +89,9 @@ class SettingsDialog(Dialog):
         self._form = form
         self._folder = tkinter.StringVar(window, form.folder)
         self._save_images = tkinter.BooleanVar(window, form.save_images)
+        self._save_images_updated = tkinter.BooleanVar(window, form.save_images_updated)
+        self._save_images_best = tkinter.BooleanVar(window, form.save_images_best)
+        self._save_images_crown = tkinter.BooleanVar(window, form.save_images_crown)
         self._import_bests = tkinter.BooleanVar(window, form.import_bests)
         self._title = tkinter.StringVar(window, form.title)
         self._songs = tkinter.StringVar(window, form.songs)
@@ -140,17 +148,32 @@ class SettingsDialog(Dialog):
         self._place(
             page, 0, "folder", "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
             ttk.Button(page, text="参照…", command=self._choose_folder))
-        save_images = ttk.Checkbutton(page, text="リザルトを画像保存", variable=self._save_images)
+        self.save_images = ttk.Checkbutton(
+            page, text=SAVE_IMAGES_TEXT, variable=self._save_images, command=self._show_choices)
         import_bests = ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests)
         self.screenshot = ttk.Checkbutton(
             page, text=SCREENSHOT_TEXT, variable=self._screenshot, command=self._show_choices)
-        for row, (box, name) in enumerate((
-            (save_images, "save_images"), (import_bests, "import_bests"), (self.screenshot, "screenshot"),
-        ), 1):
+        for row, box, name in (
+            (1, self.save_images, "save_images"), (3, import_bests, "import_bests"), (4, self.screenshot, "screenshot"),
+        ):
             box.grid(row=row, column=1, columnspan=2, sticky="w", padx=PAD, pady=PAD)
             self._explain(box, name)
+        images = ttk.Frame(page)
+        images.grid(row=2, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.save_always, self.save_updated = (
+            ttk.Radiobutton(
+                images, text=text, variable=self._save_images_updated, value=updated, command=self._show_choices)
+            for text, updated in ((SAVE_ALWAYS_TEXT, False), (SAVE_UPDATED_TEXT, True)))
+        self.save_best = ttk.Checkbutton(images, text=SAVE_BEST_TEXT, variable=self._save_images_best)
+        self.save_crown = ttk.Checkbutton(images, text=SAVE_CROWN_TEXT, variable=self._save_images_crown)
+        for part, name in (
+            (self.save_always, "save_images_always"), (self.save_updated, "save_images_updated"),
+            (self.save_best, "save_images_best"), (self.save_crown, "save_images_crown"),
+        ):
+            part.pack(side="left", padx=(0, PAD * 3))
+            self._explain(part, name)
         choices = ttk.Frame(page)
-        choices.grid(row=4, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        choices.grid(row=5, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
         key = ttk.Label(choices, text="キー")
         key.pack(side="left")
         self.screenshot_key = ttk.Combobox(
@@ -163,7 +186,7 @@ class SettingsDialog(Dialog):
         ):
             self._explain(part, name)
         self._place(
-            page, 5, "chart_table", "難易度表", HintEntry(page, self._chart_table, "使わない"),
+            page, 6, "chart_table", "難易度表", HintEntry(page, self._chart_table, "使わない"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
 
     def _build_stream(self, page: ttk.Frame) -> None:
@@ -214,11 +237,15 @@ class SettingsDialog(Dialog):
             stream=self._stream.get(), stream_lan=self._stream_lan.get(),
             stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get(),
             screenshot=self._screenshot.get(), screenshot_key=self._screenshot_key.get(),
-            screenshot_sound=self._screenshot_sound.get())
+            screenshot_sound=self._screenshot_sound.get(),
+            save_images_updated=self._save_images_updated.get(), save_images_best=self._save_images_best.get(),
+            save_images_crown=self._save_images_crown.get())
 
     def _show_choices(self) -> None:
         """ほかの項目によって選べるかが変わる項目に、今の値を反映する。"""
         choices = {
+            "save_images_always": self.save_always, "save_images_updated": self.save_updated,
+            "save_images_best": self.save_best, "save_images_crown": self.save_crown,
             "screenshot_key": self.screenshot_key, "screenshot_sound": self.screenshot_sound,
             "stream_lan": self.lan, "stream_keys": self.keys, "key_layout": self.layout,
         }

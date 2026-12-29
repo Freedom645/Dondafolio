@@ -8,6 +8,7 @@ import pytest
 from donderfolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, default_preferences
 from donderfolio.adapters.songs import BUNDLED_SONGS
 from donderfolio.adapters.teaching import teaching_hint
+from donderfolio.domain.shot_rule import ShotRule
 
 
 @pytest.fixture
@@ -104,6 +105,26 @@ def test_screenshots_are_off_until_they_are_chosen(tmp_path, preferences):
     preferences.save(Form(str(tmp_path), screenshot=True, screenshot_key="F11", screenshot_sound=False))
     settings = preferences.load().settings()
     assert (settings.screenshot_key, settings.screenshot_sound) == ("F11", False)
+
+
+def test_images_are_kept_every_time_until_it_is_changed(tmp_path, preferences):
+    write(preferences, '{"title": "架空"}')  # この項目が無かったころの設定
+    form = preferences.load()
+    assert (form.save_images, form.save_images_updated, form.save_images_best, form.save_images_crown) == (
+        True, False, True, True)
+    assert form.settings().save_images and form.settings().shot_rule is None
+    preferences.save(Form(str(tmp_path), save_images_updated=True, save_images_crown=False))
+    assert preferences.load().settings().shot_rule == ShotRule(best=True, crown=False)
+
+
+def test_a_condition_without_any_choice_is_refused_only_when_used(preferences):
+    nothing = {"save_images_updated": True, "save_images_best": False, "save_images_crown": False}
+    write(preferences, json.dumps(nothing))
+    with pytest.raises(ValueError, match="「ベストスコア」か「王冠」"):
+        preferences.load()
+    for unused in ({"save_images": False}, {"save_images_updated": False}):
+        write(preferences, json.dumps({**nothing, **unused}))
+        preferences.load()
 
 
 @pytest.mark.parametrize("key", ["F12", "f8", "A", ""])

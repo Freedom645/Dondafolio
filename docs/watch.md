@@ -102,7 +102,7 @@ python -m donderfolio watch live --window "<ウィンドウ名>" --record --temp
 
 | ファイル | 中身 |
 |---|---|
-| `shots/<stamp>.png` | 完成したリザルト画面 |
+| `shots/<stamp>.png` | 完成したリザルト画面。このコマンドでは毎回残す（[アプリ](gui.md#画像を残す条件)では、更新したときだけにもできる） |
 | `playing.json` | 遊び始めた曲。プレイが始まるたびに上書きする |
 | `result.json` | 最後の結果。毎回上書きする |
 | `plays.tsv` | 1 件につき 1 行足す |

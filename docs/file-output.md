@@ -109,6 +109,7 @@ best_after new_best new_crown fast slow timing_ms score_type support auto`（タ
 ## shots/
 
 `<stamp>.png`。完成したリザルト画面を、取り込んだままの大きさで残す。ゲームの画像なので公開しない。
+アプリの設定で、残さないか、[更新したときだけ残す](gui.md#画像を残す条件)ようにできる。そのときも、ほかのファイルへの記録は変わらない。
 
 後から[曲名を入力する](gui.md#曲名を入力する)か[修正する](gui.md#曲名を修正する)と、その行の `title` と、同じ譜面の行の
 `best_before`・`best_after`・`new_best`・`new_crown` が書き換わる。行の数と順番は変わらない。

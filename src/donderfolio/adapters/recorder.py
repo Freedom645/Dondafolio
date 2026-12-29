@@ -14,6 +14,7 @@ from ..domain.best_update import BestUpdate
 from ..domain.keycount import business_date
 from ..domain.play import PlayResult
 from ..domain.records import Music, course_name, crown_name
+from ..domain.shot_rule import ShotRule
 from ..domain.timefmt import now_iso
 from .files import FileOutputs, write_bytes_atomic
 from .store import STATUS_ABANDONED, STATUS_DONE, Recorded, Store
@@ -111,12 +112,14 @@ class ResultOutput:
 
     def __init__(self, folder: Path, files: FileOutputs, log: Callable[[str], object],
                  identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
-                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None) -> None:
+                 *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None,
+                 shot_rule: ShotRule | None = None, detail: Callable[[str], object] = lambda text: None) -> None:
         """files は folder に書くもの。作ると `state.txt` が `待機` に戻るので、監視と同じものを受け取る。
 
         identify は、取り込んだままのリザルト画像から曲を決める。省けば曲は空のまま残す。
         save_images が False なら、`shots/` に画像を残さない。
         recorded には、結果を SQLite に残した後、その履歴の番号を渡す。
+        shot_rule があれば、それに合う結果の画像だけを残し、残さなかったことを detail に渡す。省けば毎回残す。
         """
         self._folder = folder
         self._files = files
@@ -124,6 +127,8 @@ class ResultOutput:
         self._identify = identify
         self._save_images = save_images
         self._recorded = recorded
+        self._shot_rule = shot_rule
+        self._detail = detail
         self._unwritten: list[dict] = []  # plays.tsv に書けていない行。そのプレイの時点の判定を持つ。古い順
         self._session: int | None = None
         self._store: Store | None = None
@@ -160,18 +165,35 @@ class ResultOutput:
         """判定が決まると、payload の `new_best` と `new_crown` も埋める。"""
         row = dict(payload)
         self._unwritten.append(row)  # 保存の途中で止められても、close で書けるようにする
-        shot = f"{SHOTS}/{payload['stamp']}.png"
-        saved = self._save_images and self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True)
+        shot = self._save_shot(payload, image) if self._save_images and self._shot_rule is None else None
         recorded = self._record(database_payload(payload, song))
         if recorded and recorded.update:  # この後で止められても行に残るよう、すぐに入れる
             judged = {"new_best": recorded.update.new_best, "new_crown": recorded.update.new_crown}
             row.update(judged, **_best_scores(recorded.update))
             payload.update(judged)
-        self._finish_recording(recorded, payload["play"], at, shot if saved else None)
+        self._finish_recording(recorded, payload["play"], at, shot)
         if recorded:
             self._attempt(DATABASE, lambda: self._recorded(recorded.play_id))
         self._attempt("result.json", lambda: self._files.write_result_json(payload))
         self._write_plays()
+        if self._save_images and self._shot_rule:  # 画像の途中で止められても、ほかの記録は残っているよう、最後にする
+            self._save_chosen_shot(self._shot_rule, payload, recorded, image)
+
+    def _save_shot(self, payload: dict, image: np.ndarray) -> str | None:
+        """残せたら、保存先フォルダからのパスを返す。"""
+        shot = f"{SHOTS}/{payload['stamp']}.png"
+        return shot if self._attempt(shot, lambda: save_shot(self._folder / shot, image) or True) else None
+
+    def _save_chosen_shot(self, rule: ShotRule, payload: dict, recorded: Recorded | None, image: np.ndarray) -> None:
+        """rule に合う結果だけ、画像を残して履歴に結び付ける。"""
+        if not rule.keeps(
+                titled=payload["music"]["title"] is not None, support=payload["support"], auto=payload["auto"],
+                new_best=payload["new_best"], new_crown=payload["new_crown"]):
+            self._detail(f"更新していないか、自己ベストの対象ではないため、リザルトの画像を保存せず: {payload['stamp']}")
+            return
+        shot = self._save_shot(payload, image)
+        if recorded and shot:
+            self._link_shot(recorded, shot)
 
     def play_ended_without_result(self, at: datetime) -> None:
         self._write_plays()
@@ -202,11 +224,16 @@ class ResultOutput:
     def _finish_recording(self, recorded: Recorded | None, judge: dict, at: datetime, shot: str | None) -> None:
         """記録した履歴に画像とセッションを結び付け、セッションを閉じる。履歴に書けなくても閉じる。"""
         store = self._store
-        if store and recorded and shot:
-            self._attempt(DATABASE, lambda: store.set_shot(recorded.play_id, shot))
+        if recorded and shot:
+            self._link_shot(recorded, shot)
         if store and recorded and self._session:
             self._attempt(DATABASE, lambda: store.link_session(recorded.play_id, self._session))
         self._finish_session(STATUS_DONE, at, judge)
+
+    def _link_shot(self, recorded: Recorded, shot: str) -> None:
+        store = self._store
+        if store:
+            self._attempt(DATABASE, lambda: store.set_shot(recorded.play_id, shot))
 
     def _finish_session(self, status: str, at: datetime, judge: dict | None = None) -> None:
         session, self._session = self._session, None
