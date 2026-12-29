@@ -10,6 +10,11 @@ html, body {
   font-family: "Yu Gothic UI", "Meiryo", sans-serif;
 }
 
+/* スマホなどのブラウザで開いたとき。白い背景に白い字が重ならないようにする。common.js が付ける */
+html.df-touch {
+  background: #1a1a1a;
+}
+
 .df-panel {
   background: rgba(0, 0, 0, 0.55);
   border-radius: 8px;
