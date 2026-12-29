@@ -16,8 +16,9 @@ from dondafolio.adapters.sharing import (
     pick_titles,
     sharing_text,
 )
+from dondafolio.adapters.songs import BUNDLED_SONGS, load_songs
 from dondafolio.adapters.store import Store
-from dondafolio.adapters.vision.title_features import TitleFeatures, _cells, encode_cells
+from dondafolio.adapters.vision.title_features import TitleFeatures, encode_cells, title_cells
 from dondafolio.infra.shell import SHARING_FORM_URL
 from tests.test_gui import STAMP, FakeMonitor, opened
 from tests.test_naming import Folder
@@ -45,10 +46,11 @@ def teach(folder, title, seed, from_result=True):
         store.teach_title(title, shape(seed), overwrite=True, from_result=from_result)
 
 
-def test_the_cells_are_only_36_coarse_numbers():
-    cells = encode_cells(shape(1))
-    assert len(cells) == 36 and set(cells) <= set("0123456789abcdef")
-    assert np.abs(np.array([int(cell, 16) for cell in cells]).reshape(6, 6) / 15 - _cells(shape(1))).max() <= 0.5 / 15 + 1e-6
+def test_the_cells_are_only_16_coarse_numbers_for_a_letter():
+    cells = encode_cells(shape(1), "架空の歌")
+    assert len(cells) == 4 * 16 and set(cells) <= set("0123456789abcdef")
+    known = title_cells(shape(1), "架空の歌")
+    assert np.abs(np.array([int(cell, 16) for cell in cells]).reshape(4, -1) / 15 - known).max() <= 0.5 / 15 + 1e-6
 
 
 def test_a_title_entered_for_a_result_can_be_shared(folder):
@@ -81,7 +83,7 @@ def test_titles_that_only_the_user_has_are_not_shared(folder):
 
 def test_titles_in_the_bundled_data_are_not_shared(folder, monkeypatch):
     teach(folder, DRUM, 1)
-    features = TitleFeatures({DRUM: _cells(shape(1))})
+    features = TitleFeatures({DRUM: title_cells(shape(1), DRUM)})
     monkeypatch.setattr("dondafolio.adapters.sharing.load_title_features", lambda: features)
     assert picked(folder) == []
 
@@ -98,22 +100,22 @@ def test_an_old_database_gets_the_column(folder):
 
 
 def test_the_text():
-    text = sharing_text([TaughtTitle("架空の歌", "0f" * 18, False)])
+    text = sharing_text([TaughtTitle("架空の歌", "0f" * 32, False)])
     first, second = text.splitlines()
-    assert first.startswith("Dondafolio 1 ")
-    assert second == "0f" * 18 + " 架空の歌"
+    assert first.startswith("Dondafolio 2 ")
+    assert second == "0f" * 32 + " 架空の歌"
 
 
 def test_one_form_holds_only_what_a_url_can():
-    titles = [TaughtTitle(f"とても長い架空の曲名{number}", "0" * 36, False) for number in range(30)]
+    titles = [TaughtTitle(f"とても長い架空の曲名{number}", "0" * 176, False) for number in range(30)]
     batch = next_batch(titles)
-    assert 5 < len(batch) < 30 and batch == titles[:len(batch)]
+    assert 3 < len(batch) < 30 and batch == titles[:len(batch)]
     assert len(quote(sharing_text(batch), safe="")) <= QUOTED_MAX
     assert len(SHARING_FORM_URL) + QUOTED_MAX < 2083  # Windows が開ける長さ
 
 
 def test_opened_titles_come_back_only_when_nothing_else_is_left():
-    old, new = TaughtTitle("架空の歌", "0" * 36, True), TaughtTitle("架空の笛", "1" * 36, False)
+    old, new = TaughtTitle("架空の歌", "0" * 64, True), TaughtTitle("架空の笛", "1" * 64, False)
     assert next_batch([old, new]) == [new]
     assert next_batch([old]) == [old]
 
@@ -123,6 +125,22 @@ def test_only_the_opened_titles_are_marked(folder):
     teach(folder, FLUTE, 2)
     mark_opened(folder.path, [taught for taught in picked(folder) if taught.title == DRUM])
     assert {taught.title: taught.opened for taught in picked(folder)} == {DRUM: True, FLUTE: False}
+
+
+def test_titles_sent_in_the_old_form_can_be_sent_again(folder):
+    """前の形式の数値は今のデータに使えない。"""
+    teach(folder, DRUM, 1)
+    with closing(Store(folder.database)) as store:
+        store.mark_shared([DRUM], 1)
+    assert [taught.opened for taught in picked(folder)] == [False]
+    mark_opened(folder.path, picked(folder))
+    assert [taught.opened for taught in picked(folder)] == [True]
+
+
+def test_the_longest_title_fits_in_a_url():
+    titles = {music.title for music in load_songs(BUNDLED_SONGS).songs}
+    longest = max(len(quote(sharing_text([TaughtTitle(title, encode_cells(shape(1), title), False)]), safe="")) for title in titles)
+    assert longest <= QUOTED_MAX
 
 
 def window_of(folder, desktop, **options):

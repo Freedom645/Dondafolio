@@ -119,7 +119,7 @@ CREATE TABLE IF NOT EXISTS title_image (
     width  INTEGER NOT NULL,
     height INTEGER NOT NULL,
     bits   BLOB    NOT NULL,   -- 左上から横へ 1 画素 1 ビット。行の境目でも詰める
-    -- 利用者がリザルト画面の字に曲名を付けた形だけ 0。数値にして送るフォームを開いたら 1。ほかは NULL
+    -- 利用者がリザルト画面の字に曲名を付けた形だけ 0。数値にして送るフォームを開いたら、その形式の版（1 以上）。ほかは NULL
     shared INTEGER
 );
 
@@ -581,18 +581,19 @@ class Store:
                         (title, width, height, np.packbits(mask > 0).tobytes()))
 
     def taught_titles(self):
-        """利用者がリザルト画面の字に付けた `(曲名, マスク, 送るフォームを開いたか)`。新しい順。"""
+        """利用者がリザルト画面の字に付けた `(曲名, マスク, 送るフォームを開いた形式の版。開いていなければ 0)`。新しい順。"""
         with self.lock:
             if "shared" not in self._columns("title_image"):  # 列を足す前の古いデータベース
                 return []
             rows = self.db.execute("SELECT * FROM title_image WHERE shared IS NOT NULL ORDER BY id DESC").fetchall()
         masks = [(row, _title_mask(row)) for row in rows]
-        return [(row["title"], mask, bool(row["shared"])) for row, mask in masks if mask is not None]
+        return [(row["title"], mask, row["shared"]) for row, mask in masks if mask is not None]
 
-    def mark_shared(self, titles):
-        """titles の曲名で教えた形を、送るフォームを開いたことにする。"""
+    def mark_shared(self, titles, form):
+        """titles の曲名で教えた形を、版が form（1 以上）の形式で、送るフォームを開いたことにする。"""
         with self.lock, self.db:
-            self.db.executemany("UPDATE title_image SET shared=1 WHERE title=? AND shared=0", [(title,) for title in titles])
+            self.db.executemany("UPDATE title_image SET shared=? WHERE title=? AND shared<?",
+                                [(form, title, form) for title in titles])
 
     @_as_os_error("学習済みの曲名を読み込めません")
     def find_title(self, mask):
