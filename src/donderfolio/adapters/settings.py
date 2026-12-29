@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..domain.shot_rule import ShotRule
 from .songs import SongList, SongListError, load_songs
 from .vision.feature_reader import FeatureResultReader, Features, load_features
 from .vision.result_reader import FrameReader, TemplateResultReader, find_missing
@@ -29,6 +30,7 @@ class WatchSettings:
     import_bests: bool = True  # 楽曲リストを使って記録するとき、選曲画面から自己ベストを取り込む
     screenshot_key: str | None = None  # 押すとスクリーンショットを残すキー（`F8` など）。None なら受け取らない
     screenshot_sound: bool = True  # スクリーンショットを残したときに音を鳴らす
+    shot_rule: ShotRule | None = None  # save_images のとき、どれを更新したら画像を残すか。None なら毎回残す
 
 
 def check_settings(settings: WatchSettings) -> None:

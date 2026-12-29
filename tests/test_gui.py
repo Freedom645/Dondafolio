@@ -428,6 +428,19 @@ def test_unusable_keys_are_explained_and_not_saved(tmp_path):
     assert [form.stream for form in saved] == [True]
 
 
+def test_a_condition_for_images_without_any_choice_is_explained_and_not_saved(tmp_path):
+    saved = []
+    window = opened(FakeMonitor(), Form(str(tmp_path)), save=saved.append)
+    window.actions.open_settings()
+    form = Form(str(tmp_path), save_images_updated=True, save_images_best=False, save_images_crown=False)
+    window.actions.apply_settings(form)
+    assert "「ベストスコア」か「王冠」" in window.message
+    assert window.dialog and window.tab == SettingsTab.RECORDING
+    assert saved == []
+    window.actions.apply_settings(replace(form, save_images_crown=True))
+    assert [form.save_images_crown for form in saved] == [True]
+
+
 def test_monitoring_starts_without_ocr(tmp_path, monitoring):
     installed = []
 
@@ -1056,6 +1069,46 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
         assert not dialog.is_open()
         saved = preferences.load()
         assert (saved.chart_table, saved.songs, saved.templates) == ("", "", "")
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_the_condition_for_images_is_chosen_only_when_used(tmp_path, preferences):
+    from donderfolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: NOW, preferences,
+                              FakeUpdates(), FakeInstaller())
+        presenter.open(replace(preferences.default, updates_asked=True))
+        window._settings.invoke()
+        dialog = window._dialog
+        assert {"毎回", "更新したときだけ", "ベストスコア", "王冠"} <= set(texts(dialog.pages[SettingsTab.RECORDING]))
+
+        def usable():
+            return [part.instate(["!disabled"]) for part in (
+                dialog.save_always, dialog.save_updated, dialog.save_best, dialog.save_crown)]
+
+        assert usable() == [True, True, False, False]
+        dialog.save_updated.invoke()
+        assert usable() == [True] * 4
+        assert dialog.save_best.instate(["selected"]) and dialog.save_crown.instate(["selected"])
+        dialog.save_images.invoke()
+        assert usable() == [False] * 4
+        dialog.save_images.invoke()
+        dialog.save_best.invoke()
+        dialog.save_crown.invoke()
+        dialog.save.invoke()
+        assert dialog.is_open() and "「ベストスコア」か「王冠」" in dialog.message.cget("text")
+        dialog.save_crown.invoke()
+        dialog.save.invoke()
+        assert not dialog.is_open()
+        saved = preferences.load()
+        assert (saved.save_images, saved.save_images_updated, saved.save_images_best, saved.save_images_crown) == (
+            True, True, False, True)
     finally:
         window.close()
         del window

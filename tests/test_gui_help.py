@@ -142,7 +142,7 @@ def test_reasons_of_the_stream_page():
 
 
 def test_settings_that_depend_on_others_have_reasons():
-    everything = Form("live", stream=True, stream_keys=True, screenshot=True)
+    everything = Form("live", stream=True, stream_keys=True, screenshot=True, save_images_updated=True)
     assert not any(setting_reasons(everything).values())
     assert setting_help("key_layout", everything) == helps.SETTINGS["key_layout"]
     stream = "「OBS・スマホ用の表示ページを使う」をオンにしてください"
@@ -151,6 +151,19 @@ def test_settings_that_depend_on_others_have_reasons():
     assert setting_reasons(replace(everything, stream_keys=False))["key_layout"] == "「入力表示を使用する」をオンにしてください"
     assert setting_help("screenshot_key", Form("live")).endswith(
         "。「キーを押したときにスクリーンショットを保存」をオンにしてください")
+    no_images, always = "「リザルトを画像保存」をオンにしてください", "「更新したときだけ」を選んでください"
+    kinds = {"save_images_best", "save_images_crown"}
+    for form, expected in (
+        (replace(everything, save_images=False),
+         dict.fromkeys(kinds | {"save_images_always", "save_images_updated"}, no_images)),
+        (replace(everything, save_images_updated=False), dict.fromkeys(kinds, always)),
+    ):
+        assert {name: reason for name, reason in setting_reasons(form).items() if reason} == expected
+
+
+def test_what_happens_without_an_image_is_told():
+    for words in ("曲名を学習できず", "選んだ 1 件だけ"):
+        assert words in helps.SETTINGS["save_images_updated"]
 
 
 def test_the_last_choice_is_shown_until_it_is_left():
@@ -198,7 +211,7 @@ def check_descriptions(help_line, widgets):
         if kind == "TNotebook":
             describe = help_line.attached_tabs[str(widget)]
             assert all(describe(index) for index in range(widget.index("end")))
-        elif kind in ("TButton", "TCheckbutton", "TCombobox", "TEntry"):
+        elif kind in ("TButton", "TCheckbutton", "TRadiobutton", "TCombobox", "TEntry"):
             assert help_line.attached[str(widget)]()
             used += 1
     return used
@@ -242,7 +255,7 @@ def test_the_real_help_line(monkeypatch):
         window.show_settings(Form("live"))
         dialog = window._dialog
         window._root.update()
-        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 23
+        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 27
         dialog.save.event_generate("<Enter>")
         assert dialog.help.choice.text() == helps.SETTINGS["save"] and dialog.message.cget("text") == ""
         dialog.save.event_generate("<Leave>")

@@ -68,6 +68,11 @@ CLOSING_REASON = "終了処理中です"
 STOPPING_REASON = "停止処理中です"
 INSTALLING_REASON = "更新の途中です"
 OCR_MISSING = "日本語 OCR が使用できないため、曲名と自己ベストを記録できません（学習済みの楽曲を除く）"
+SAVE_IMAGES_TEXT = "リザルトを画像保存"
+SAVE_ALWAYS_TEXT = "毎回"
+SAVE_UPDATED_TEXT = "更新したときだけ"
+SAVE_BEST_TEXT = "ベストスコア"
+SAVE_CROWN_TEXT = "王冠"
 SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
 SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
 STREAM_TEXT = "OBS・スマホ用の表示ページを使う"
@@ -118,10 +123,16 @@ class SettingsTab(StrEnum):
 
 def setting_reasons(form: Form) -> dict[str, str]:
     """設定のダイアログで、ほかの項目によっては選べない項目と、選べない理由。空なら選べる。"""
+    no_images = "" if form.save_images else f"「{SAVE_IMAGES_TEXT}」をオンにしてください"
+    no_updated = "" if form.save_images_updated else f"「{SAVE_UPDATED_TEXT}」を選んでください"
     no_screenshot = "" if form.screenshot else f"「{SCREENSHOT_TEXT}」をオンにしてください"
     no_stream = "" if form.stream else f"「{STREAM_TEXT}」をオンにしてください"
     no_keys = "" if form.stream_keys else f"「{STREAM_KEYS_TEXT}」をオンにしてください"
     return {
+        "save_images_always": no_images,
+        "save_images_updated": no_images,
+        "save_images_best": no_images or no_updated,
+        "save_images_crown": no_images or no_updated,
         "screenshot_key": no_screenshot,
         "screenshot_sound": no_screenshot,
         "stream_lan": no_stream,
@@ -603,8 +614,13 @@ class Presenter:
             return
         form = form.normalized()
         try:
+            form.check_images()
+        except ValueError as error:
+            self._window.show_settings_message(str(error), SettingsTab.RECORDING)
+            return
+        try:
             form.check()
-        except ValueError as error:  # check が確かめるのは、キーの割り当てだけ
+        except ValueError as error:  # 残りは、キーの割り当てだけ
             self._window.show_settings_message(str(error), SettingsTab.STREAM)
             return
         before = self._form
