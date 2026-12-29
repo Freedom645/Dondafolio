@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Protocol
 
 from ...domain.keys import SCREENSHOT_KEYS
+from ...domain.records import course_name
 from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ...domain.song_match import search_titles
@@ -27,6 +28,7 @@ from ..monitor import (
     StatusChanged,
 )
 from ..naming import (
+    ImportedChart,
     IntroNamed,
     Named,
     Namer,
@@ -35,6 +37,7 @@ from ..naming import (
     UnreadIntro,
     intro_picture,
     title_picture,
+    undo_import,
 )
 from ..pages import PageKeeper, PageSettings
 from ..program import installed_version, release_date
@@ -54,7 +57,7 @@ from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from . import helps
 from .preferences import Form, Preferences
-from .records import PLAY_COLUMNS, ChartView, Records, read_chart_view, read_records, read_tweet
+from .records import BEST_COLUMNS, PLAY_COLUMNS, ChartView, Records, read_chart_view, read_records, read_tweet
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
@@ -86,6 +89,11 @@ NAMING_INTRO = (
     "画像と同じ曲名を選んでください。次から、演奏の前に自動で決まるようにします。過去の記録は変わりません。\n"
     "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
+)
+UNDO = (
+    "別の曲の値が誤って入ったときに使います。選曲画面から取り込んだ、この譜面のこの種類の値と「ゲームの王冠」を消し、"
+    "残った記録から自己ベストを求め直します。プレイ履歴は消えません。ほかに記録が無ければ、この行は消えます。\n"
+    "元に戻すボタンはありませんが、選曲画面でこの譜面を選ぶと、もう一度取り込まれます。"
 )
 SHARING = (
     "曲名を入力した曲のデータを作者へ送ると、ほかの利用者のアプリでも、その曲名が自動で決まるようにするのに役立ちます。\n"
@@ -175,6 +183,7 @@ class Controls:
     rename: bool = False  # そのボタンを「曲名を修正」にするか
     tweet: bool = False  # 「成果をツイート」
     share: bool = False  # 「曲名認識の改善に協力する」
+    undo: bool = False  # 「自己ベスト」の「取り込んだ値を取り消す」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
     stream: bool = False  # 「OBS・スマホ用ページを開く」
     reasons: Mapping[str, str] = field(default_factory=dict, compare=False)  # 上の名前と、押せない理由
@@ -206,6 +215,14 @@ class NamingView:
     explanation: str
     titles: list[str]  # 選べる曲名
     heading: str = "曲名を入力"
+
+
+@dataclass(frozen=True)
+class UndoView:
+    """取り込んだ値を取り消す前に見せるもの。"""
+
+    summary: str  # どの値か
+    explanation: str
 
 
 @dataclass(frozen=True)
@@ -260,6 +277,18 @@ class Actions(Protocol):
 
     def open_naming(self) -> None:
         """「プレイ履歴」の「曲名を入力」を押した。"""
+        ...
+
+    def select_best(self, index: int | None) -> None:
+        """自己ベストの上から index 番目（0 から）を選んだ。選んでいなければ None。"""
+        ...
+
+    def open_undo(self) -> None:
+        """「取り込んだ値を取り消す」を押した。"""
+        ...
+
+    def undo_import(self) -> None:
+        """確かめるダイアログで「取り消す」を押した。"""
         ...
 
     def open_tweet(self) -> None:
@@ -445,6 +474,16 @@ class Window(Protocol):
 
     def close_naming(self) -> None: ...
 
+    def show_undo(self, view: UndoView) -> None:
+        """取り込んだ値を取り消してよいかを尋ねる。"""
+        ...
+
+    def show_undo_message(self, text: str) -> None:
+        """そのダイアログに 1 行を出す。開いていなければ何もしない。"""
+        ...
+
+    def close_undo(self) -> None: ...
+
     def call_later(self, milliseconds: int, callback: Callable[[], None]) -> None: ...
 
     def run(self) -> None:
@@ -477,6 +516,8 @@ class Presenter:
         self._naming = False  # 曲名を記録していて、結果を待っている
         self._records = Records()  # 表に出しているもの
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
+        self._selected_best: int | None = None  # 自己ベストで選んでいる位置
+        self._undoing: tuple[Path, ImportedChart, str] | None = None  # 取り消すか尋ねている値と、その保存先と曲名
         self._selected_intro: int | None = None  # 曲名の手動登録で選んでいる位置
         # 曲名を入力しているプレイか演奏の前の画面と、その保存先
         self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
@@ -727,6 +768,37 @@ class Presenter:
         self._show_naming(
             play, "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING)
 
+    def select_best(self, index: int | None) -> None:
+        self._selected_best = index
+        self._refresh()
+
+    def open_undo(self) -> None:
+        if self._why_not_undo():
+            return
+        row = dict(zip(BEST_COLUMNS, self._records.bests[self._selected_best], strict=True))
+        self._undoing = Path(self._form.folder), self._records.imports[self._selected_best], row["曲名"]
+        crown = f"ゲームの王冠 {row['ゲームの王冠']}" if row["ゲームの王冠"] else ""
+        shown = [row["曲名"], row["副題"], row["難易度"], f"{row['スコアの種類']} {row['スコア'] or '不明'}", crown]
+        self._window.show_undo(UndoView("  ".join(filter(None, shown)), UNDO))
+
+    def undo_import(self) -> None:
+        if self._undoing is None:
+            return
+        if not self._is_editable():
+            self._window.show_undo_message("監視中は取り消せません")
+            return
+        folder, chart, title = self._undoing
+        try:
+            undo_import(folder, chart)
+        except InputError as error:
+            self._log(f"取り込んだ値を取り消せません: {error}")
+            self._window.show_undo_message(f"取り消せませんでした。{error}")
+            return
+        self._undoing = None
+        self._log(f"取り込んだ値を取り消し: {title}  {course_name(chart.course)}  {chart.score_type}")
+        self._window.close_undo()
+        self.reload_records()
+
     def select_intro(self, index: int | None) -> None:
         self._selected_intro = index
         self._refresh()
@@ -801,6 +873,13 @@ class Presenter:
     def _why_not_name(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
             "プレイ履歴で行を選んでください" if self._selected is None else "")
+
+    def _why_not_undo(self) -> str:
+        if busy := self._why_busy("監視中は取り消せません"):
+            return busy
+        if self._selected_best is None:
+            return "「自己ベスト」で行を選んでください"
+        return "" if self._records.imports[self._selected_best] else "この行には、選曲画面から取り込んだ値がありません"
 
     def _why_not_name_intro(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
@@ -904,7 +983,7 @@ class Presenter:
 
     def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
         self._records = records
-        self._selected = self._selected_intro = None  # 行が入れ替わり、選択は消える
+        self._selected = self._selected_best = self._selected_intro = None  # 行が入れ替わり、選択は消える
         count = len(records.intros)
         self._window.show_records(
             records, best_note, play_note, intro_note, f"{INTRO_TAB} ({count})" if count else INTRO_TAB)
@@ -1058,6 +1137,7 @@ class Presenter:
             name=self._why_not_name(),
             tweet=self._why_not_tweet(),
             share=self._why_not_share(),
+            undo=self._why_not_undo(),
             name_intro=self._why_not_name_intro(),
             stream=self._why_not_stream(),
         )
