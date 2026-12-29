@@ -24,6 +24,11 @@
     if (link) link.setAttribute("href", themeUrl);
   }
 
+  // スマホなどでは背景を暗くする。OBS の中では、タッチの PC でも透過のままにする
+  if (!global.obsstudio && global.matchMedia("(hover: none) and (pointer: coarse)").matches) {
+    document.documentElement.classList.add("df-touch");
+  }
+
   // 接続状態。未接続（切断・エラー）は赤太字にして配信中でも気づけるようにする。
   function setStatus(text, connected) {
     const el = document.querySelector('[data-df="ws-status"]');

@@ -58,6 +58,15 @@ class Files(unittest.TestCase):
         for s in SOURCES:
             self.assertIn(f'href="./{s}/"', html)
 
+    def test_every_page_fits_the_width_of_a_phone(self):
+        for parts in (("index.html",), *((s, "index.html") for s in SOURCES)):
+            with self.subTest(page=parts):
+                self.assertIn('<meta name="viewport" content="width=device-width, initial-scale=1">', read(*parts))
+
+    def test_the_background_is_dark_on_a_phone_but_stays_clear_in_obs(self):
+        self.assertRegex(read("common.css"), r"html\.df-touch \{\s*background: #1a1a1a;")
+        self.assertRegex(read("common.js"), r'if \(!global\.obsstudio && [^\n]+\{\n\s*document\.documentElement\.classList\.add\("df-touch"\)')
+
     def test_no_source_is_marked_as_not_working_yet(self):
         items = re.findall(r"<li>(.*?)</li>", read("index.html"), re.S)
         marked = {re.search(r'href="\./([^/]+)/"', item).group(1) for item in items if "未対応" in item}
