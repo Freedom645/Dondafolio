@@ -61,6 +61,7 @@ class Table(tkinter.Canvas):
         self.on_select: Callable[[int], object] = lambda index: None  # 行を選んだことを知らせる先
         self._dragged: tuple[int, float] | None = None  # 幅を変えている列と、その左端
         self._turned = 0  # 1 行に満たないホイールの動き
+        self._clicked: int | None = None  # 最後に押した行。行の無い所なら None
 
         self._band = self.create_rectangle(
             0, 0, 0, 0, width=0, state="hidden",
@@ -112,6 +113,28 @@ class Table(tkinter.Canvas):
 
     def see(self, index: int) -> None:
         self._scroll_to(min(max(self._top, index - self._page() + 1), index))
+
+    def open_on_double_click(self, act: Callable[[], object]) -> None:
+        """行をダブルクリックしたら、その行を選んだまま act を呼ぶ。"""
+        def pressed_again(event: tkinter.Event) -> None:
+            # 1 回目で表が動くと、同じ所に別の行が来る。2 回目の位置ではなく、1 回目に押した行を使う
+            if event.y >= self._line and self._clicked is not None and self._clicked == self._chosen:
+                act()
+            else:
+                self._pressed(event)
+
+        self.bind("<Double-Button-1>", pressed_again)
+        self.bind("<Triple-Button-1>", self._pressed)  # 無いと、3 回目からも <Double-Button-1> になる
+
+    def ask_on_right_click(self, act: Callable[[int, int], object]) -> None:
+        """行を右クリックしたら、その行を選んでから、画面の上の位置を渡して act を呼ぶ。"""
+        def asked(event: tkinter.Event) -> None:
+            if (index := self._row_at(event)) is not None:
+                self.focus_set()
+                self.select(index)
+                act(event.x_root, event.y_root)
+
+        self.bind("<Button-3>", asked)
 
     # 縦のスクロールバーとのやり取り。Canvas のものを置き換える
 
@@ -210,14 +233,17 @@ class Table(tkinter.Canvas):
         x = self.canvasx(event.x)
         return next((index for index, edge in enumerate(self._edges[1:]) if abs(x - edge) <= EDGE), None)
 
+    def _row_at(self, event: tkinter.Event) -> int | None:
+        index = self._top + event.y // self._line - 1
+        return index if event.y >= self._line and index < len(self._rows) else None
+
     def _pressed(self, event: tkinter.Event) -> None:
         self.focus_set()
+        self._clicked = self._row_at(event)
         if (column := self._edge_at(event)) is not None:
             self._dragged = column, self._edges[column]
-            return
-        index = self._top + event.y // self._line - 1
-        if event.y >= self._line and index < len(self._rows):
-            self.select(index)
+        elif self._clicked is not None:
+            self.select(self._clicked)
 
     def _moved(self, event: tkinter.Event) -> None:
         if self._dragged:

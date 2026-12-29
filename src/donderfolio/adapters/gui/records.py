@@ -2,14 +2,14 @@
 import os
 from collections.abc import Mapping, Sequence
 from contextlib import closing
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ...domain.chart_table import ChartEntry, ChartStatus
 from ...domain.records import course_name, crown_name
 from ...domain.tweet import tweet_text
 from ..chart_table import read_chart_table
-from ..naming import ImportedChart, PlayToName, UnreadIntro, to_play
+from ..naming import ImportedChart, PlayToName, UnreadIntro, find_shot, to_play
 from ..recorder import DATABASE
 from ..sharing import TaughtTitle, pick_titles
 from ..store import Store
@@ -40,6 +40,16 @@ _CHART_STATUS = {
 
 
 @dataclass(frozen=True)
+class BestScore:
+    """自己ベスト 1 行の、譜面とスコアの種類とスコア。"""
+
+    uid: int = field(repr=False)  # 外へ出さない番号
+    course: int
+    score_type: str
+    score: int | None
+
+
+@dataclass(frozen=True)
 class Records:
     """bests は BEST_COLUMNS、plays は PLAY_COLUMNS の順に並んだ行。plays と intros は新しい順。"""
 
@@ -50,6 +60,8 @@ class Records:
     unread: Sequence[UnreadIntro] = ()  # intros と同じ順
     taught: Sequence[TaughtTitle] = ()  # 数値にして送れる曲
     imports: Sequence[ImportedChart | None] = ()  # bests と同じ順。選曲画面から取り込んだ値が無ければ None
+    shots: Sequence[str | None] = ()  # plays と同じ順。データベースにある画像の場所。find_shot で確かめてから使う
+    scores: Sequence[BestScore] = ()  # bests と同じ順
 
 
 def read_records(folder: Path, play_limit: int) -> Records:
@@ -72,7 +84,16 @@ def read_records(folder: Path, play_limit: int) -> Records:
             [UnreadIntro(intro["mask"]) for intro in intros],
             pick_titles(store),
             [ImportedChart(*chart) if chart in seen else None for chart in charts],
+            [play["shot"] for play in plays],
+            [BestScore(*chart, best["score"]) for chart, best in zip(charts, bests, strict=True)],
         )
+
+
+def find_best_image(folder: Path, best: BestScore) -> Path | None:
+    """best と同じスコアを出したプレイの、残っている一番古いリザルト画像。読めなければ OSError か sqlite3.Error。"""
+    with closing(Store(folder / DATABASE, existing=True)) as store:
+        shots = store.best_shots(best.uid, best.course, best.score_type, best.score)
+    return next((path for shot in shots if (path := find_shot(folder, shot))), None)
 
 
 @dataclass(frozen=True)

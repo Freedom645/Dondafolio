@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import StrEnum
@@ -35,6 +35,7 @@ from ..naming import (
     NamingFailed,
     PlayToName,
     UnreadIntro,
+    find_shot,
     intro_picture,
     title_picture,
     undo_import,
@@ -57,7 +58,16 @@ from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
 from ..watch import Desktop, result_line
 from . import helps
 from .preferences import Form, Preferences
-from .records import BEST_COLUMNS, PLAY_COLUMNS, ChartView, Records, read_chart_view, read_records, read_tweet
+from .records import (
+    BEST_COLUMNS,
+    PLAY_COLUMNS,
+    ChartView,
+    Records,
+    find_best_image,
+    read_chart_view,
+    read_records,
+    read_tweet,
+)
 
 LOG_LINES = 1000  # ログに残す行数。超えたら古い行から消す
 PLAY_LIMIT = 500  # プレイ履歴に出す件数
@@ -215,6 +225,15 @@ class MenuItem:
     enabled: bool = True
     browser: bool = False  # ブラウザを開く。印を付ける
     key: str = ""  # 同じことをするキー
+    reason: str = ""  # 押せない理由。行のメニューの項目でだけ入れる
+
+
+def row_menu_help(items: Sequence[MenuItem]) -> str:
+    """行のメニューで、どの項目も選んでいないときにヘルプ欄に出す文。
+
+    押せない項目に当てていることは Tk からは分からないので、押せない理由はここでまとめて出す。
+    """
+    return "。".join(f"「{item.text}」は選べません: {item.reason}" for item in items if not item.enabled)
 
 
 @dataclass(frozen=True)
@@ -292,6 +311,26 @@ class Actions(Protocol):
 
     def select_best(self, index: int | None) -> None:
         """自己ベストの上から index 番目（0 から）を選んだ。選んでいなければ None。"""
+        ...
+
+    def play_menu(self) -> list[MenuItem]:
+        """プレイ履歴の、選んでいる行を右クリックしたメニュー。画像があるかは、呼ばれたときに確かめる。"""
+        ...
+
+    def best_menu(self) -> list[MenuItem]:
+        """自己ベストの、選んでいる行を右クリックしたメニュー。画像があるかは、呼ばれたときに確かめる。"""
+        ...
+
+    def intro_menu(self) -> list[MenuItem]:
+        """「曲名の手動登録」の、選んでいる行を右クリックしたメニュー。"""
+        ...
+
+    def open_play_image(self) -> None:
+        """プレイ履歴の、選んでいる行をダブルクリックした。画像が無ければ何もしない。"""
+        ...
+
+    def open_best_image(self) -> None:
+        """自己ベストの、選んでいる行をダブルクリックした。画像が無ければ何もしない。"""
         ...
 
     def open_undo(self) -> None:
@@ -788,6 +827,58 @@ class Presenter:
         self._selected_best = index
         self._refresh()
 
+    def play_menu(self) -> list[MenuItem]:
+        if self._selected is None:
+            return []
+        controls = self._controls()
+        return [
+            self._image_item(self._play_image(), "この記録の画像がありません"),
+            _naming_item("曲名を修正" if controls.rename else "曲名を入力", self.open_naming, "name", controls)]
+
+    def best_menu(self) -> list[MenuItem]:
+        if self._selected_best is None:
+            return []
+        return [self._image_item(self._best_image(), "このスコアを出したプレイの画像がありません")]
+
+    def intro_menu(self) -> list[MenuItem]:
+        if self._selected_intro is None:
+            return []
+        return [_naming_item("曲名を入力", self.open_intro_naming, "name_intro", self._controls())]
+
+    def open_play_image(self) -> None:
+        if path := self._play_image():
+            self._open_image(path)
+
+    def open_best_image(self) -> None:
+        if path := self._best_image():
+            self._open_image(path)
+
+    def _play_image(self) -> Path | None:
+        if self._selected is None:
+            return None
+        return find_shot(Path(self._form.folder), self._records.shots[self._selected])
+
+    def _best_image(self) -> Path | None:
+        if self._selected_best is None:
+            return None
+        try:
+            return find_best_image(Path(self._form.folder), self._records.scores[self._selected_best])
+        except (OSError, sqlite3.Error) as error:
+            self._log(f"リザルト画像を探せません: {getattr(error, 'strerror', None) or error}")
+            return None
+
+    def _image_item(self, path: Path | None, missing: str) -> MenuItem:
+        """path が None なら押せない。監視中は、出している間に行が入れ替わることがあるので、開くものをここで決める。"""
+        reason = "" if path else missing
+        return MenuItem("リザルト画像を開く", lambda: self._open_image(path), _explained(helps.MAIN["open_image"], reason),
+                        path is not None, reason=reason)
+
+    def _open_image(self, path: Path) -> None:
+        try:
+            self._desktop.open_image(path)
+        except OSError as error:
+            self._log(f"リザルト画像を開けません: {error.strerror or error}")
+
     def open_undo(self) -> None:
         if self._why_not_undo():
             return
@@ -1169,6 +1260,12 @@ class Presenter:
 
 def _has_title(target: PlayToName | UnreadIntro) -> bool:
     return isinstance(target, PlayToName) and target.title is not None
+
+
+def _naming_item(text: str, act: Callable[[], None], name: str, controls: Controls) -> MenuItem:
+    """押せるかと理由を、同じことをするボタンに合わせる。name は Controls のもの。"""
+    reason = controls.reasons[name]
+    return MenuItem(text, act, main_help(name, controls), not reason, reason=reason)
 
 
 def _named_line(named: Named | IntroNamed) -> str:

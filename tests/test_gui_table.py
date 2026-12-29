@@ -79,6 +79,61 @@ def test_rows_are_chosen_with_the_mouse_and_the_keys(table):
     assert told == [1, 2, 2, 0, 2]
 
 
+def test_a_double_click_opens_the_row_once(table):
+    opened = []
+    table.open_on_double_click(lambda: opened.append(table.selected))
+    table.show(numbered(3))
+    row = table._line * 2 + 3
+    click(table, 10, row)
+    assert opened == [] and table.selected == 1
+    for _ in range(3):  # 続けて 4 回押しても 1 回だけ
+        click(table, 10, row)
+    assert opened == [1]
+
+
+@pytest.mark.parametrize("index", [10, 11])  # 間の行と、最後の行
+def test_a_double_click_on_a_partly_hidden_row_opens_that_row(table, index):
+    """1 回目で表が動き、2 回目には同じ所に別の行がある。"""
+    height = table._line * 7 + table._line // 2
+    table.master.geometry(f"150x{height}")
+    table.master.update()
+    assert table.winfo_height() == height
+    opened = []
+    table.open_on_double_click(lambda: opened.append(table.selected))
+    table.show(numbered(12))
+    table.yview("moveto", str((index - 6) / 12))
+    top, y = table._top, height - 2
+    assert top + y // table._line - 1 == index
+    click(table, 10, y)
+    assert table._top == top + 1 and table.selected == index
+    click(table, 10, y)
+    assert opened == [index] and table.selected == index
+
+
+def test_a_double_click_elsewhere_opens_nothing(table):
+    opened = []
+    table.open_on_double_click(lambda: opened.append(table.selected))
+    table.show(numbered(3))
+    table.select(0)
+    for x, y in ((10, 5), (100, 5), (10, table._line * 5)):  # 見出し、境目、行の無い所
+        click(table, x, y)
+        click(table, x, y)
+    click(table, 10, table._line * 2 + 3)
+    table.show(numbered(3))  # 1 回目の後に行が入れ替わった
+    click(table, 10, table._line * 2 + 3)
+    assert opened == []
+
+
+def test_a_right_click_chooses_the_row_first(table):
+    asked = []
+    table.ask_on_right_click(lambda x, y: asked.append((table.selected, x - table.winfo_rootx(), y - table.winfo_rooty())))
+    table.show(numbered(3))
+    table.select(0)
+    for y in (table._line * 3 + 3, 5, table._line * 5):  # 行、見出し、行の無い所
+        table.event_generate("<Button-3>", x=10, y=y, rootx=table.winfo_rootx() + 10, rooty=table.winfo_rooty() + y)
+    assert asked == [(2, 10, table._line * 3 + 3)] and table.selected == 2
+
+
 def test_the_wheel_adds_up_small_turns(table):
     table.show(numbered(100))
     for _ in range(4):
