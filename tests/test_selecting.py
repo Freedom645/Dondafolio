@@ -243,6 +243,55 @@ def test_a_best_that_appears_late_is_told_again_only_when_it_changed():
         assert len(seen) == 1 and len(screens.told) == count
 
 
+def chosen(course=1, mask=MASK):
+    return replace(view(mask, course), best=BEST)
+
+
+def switching(*answers):
+    """曲の一覧と難易度の選択で、字の写り方が少し違う。大きさの差だけを見て、同じ字とみなす。"""
+    screens, seen = importing(None)
+    screens.answers = list(answers)
+    screens.selected._same_letters = lambda a, b: abs(a.shape[1] - b.shape[1]) <= 5
+    return screens, seen
+
+
+NEAR = np.full((50, 203), 255, np.uint8)
+WRONG = IdentifiedSong("別の架空の曲", Music(8, "", "別の架空の曲"), NEAR)
+
+
+def test_the_title_is_read_again_before_importing_from_the_other_screen():
+    screens, seen = switching(DECIDED, DECIDED)
+    screens.show(view())
+    screens.show(chosen(1, NEAR))
+    screens.show(chosen(2, NEAR))
+    assert [course for _, course, _ in seen] == [1, 2] and screens.read_count == 2
+
+
+def test_another_title_with_similar_letters_is_not_imported():
+    screens, seen = switching(DECIDED, WRONG, WRONG)
+    screens.show(view())
+    screens.show(chosen(mask=NEAR), 10)
+    screens.show(chosen(2, mask=NEAR))
+    assert seen == [] and screens.told[-1].song is None and screens.read_count == 2
+    assert "別の架空の曲" in screens.logs[0]
+    screens.show(None, 1)  # 選び直すと、正しい曲で始める
+    screens.show(chosen(mask=NEAR))
+    assert seen == [(WRONG, 1, BEST)]
+
+
+def test_an_unreadable_title_is_shown_but_not_imported_until_it_is_learned():
+    screens, seen = switching(DECIDED, None, DECIDED)
+    screens.show(view())
+    screens.show(chosen(mask=NEAR))
+    screens.show(chosen(2, mask=NEAR))
+    assert seen == [] and screens.told[-1].song == DECIDED and screens.read_count == 2
+    screens.show(None, 1)
+    screens.selected.play_decided(DECIDED)
+    assert [image.mask is NEAR for image, _ in screens.learned] == [True]
+    screens.show(chosen(mask=NEAR))
+    assert seen == [(DECIDED, 1, BEST)]
+
+
 @pytest.mark.parametrize("song", [None, IdentifiedSong("架空の曲", None)])
 def test_an_undecided_song_imports_nothing(song):
     screens, seen = importing(song)

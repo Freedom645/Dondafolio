@@ -88,7 +88,7 @@ def test_reasons_follow_the_monitoring():
     app = App()
     stopped = app.reasons()
     assert stopped == {
-        "stop": "監視していません", "name": "プレイ履歴で行を選んでください",
+        "stop": "監視していません", "name": "プレイ履歴で行を選んでください", "undo": "「自己ベスト」で行を選んでください",
         "name_intro": "「曲名の手動登録」で行を選んでください", "tweet": "プレイ履歴がありません",
         "share": "送れる曲がありません。曲名を入力すると送れます",
         "stream": "設定で「OBS・スマホ用の表示ページを使う」をオンにしてください"}
@@ -97,10 +97,11 @@ def test_reasons_follow_the_monitoring():
         assert app.reasons() == {
             "start": "すでに監視しています", "settings": "監視中は変更できません", "share": "監視中は選べません",
             "name": "監視中は曲名を入力できません", "name_intro": "監視中は曲名を入力できません",
+            "undo": "監視中は取り消せません",
             "tweet": stopped["tweet"], "stream": stopped["stream"]}
     app.change(MonitorStatus.STOPPING)
     assert {name for name, reason in app.reasons().items() if reason == STOPPING_REASON} == {
-        "start", "stop", "settings", "name", "name_intro", "share"}
+        "start", "stop", "settings", "name", "name_intro", "share", "undo"}
     app.window.actions.close()
     assert set(app.reasons().values()) == {CLOSING_REASON} and set(app.reasons()) == PRESSABLE
     assert app.window.controls == ALL_OFF
@@ -108,8 +109,12 @@ def test_reasons_follow_the_monitoring():
 
 def test_reasons_go_when_rows_are_chosen_and_records_exist():
     app = App()
-    app.presenter._show_records(replace(PLAYS, targets=[None], intros=[("1", "")]), "", "", "")
-    assert set(app.reasons()) == {"stop", "name", "name_intro", "stream"}
+    app.presenter._show_records(
+        replace(PLAYS, targets=[None], intros=[("1", "")], bests=[("1",), ("2",)], imports=[None, object()]), "", "", "")
+    assert set(app.reasons()) == {"stop", "undo", "name", "name_intro", "stream"}
+    app.window.actions.select_best(0)
+    assert app.reasons()["undo"] == "この行には、選曲画面から取り込んだ値がありません"
+    app.window.actions.select_best(1)
     app.window.actions.select_play(0)
     assert set(app.reasons()) == {"stop", "name_intro", "stream"}
     app.window.actions.select_intro(0)
@@ -122,7 +127,7 @@ def test_reasons_while_updating():
     app = App(Form("live", stream=True, updates_asked=True))
     app.window.actions.install_update(NEW)
     assert {name for name, reason in app.reasons().items() if reason == INSTALLING_REASON} == {
-        "start", "settings", "name", "name_intro", "share", "stream"}
+        "start", "settings", "name", "name_intro", "share", "stream", "undo"}
     app.installer.events = [InstallCancelled()]
     app.window.tick()
     assert INSTALLING_REASON not in app.reasons().values()
@@ -211,7 +216,7 @@ def test_the_real_help_line(monkeypatch):
                   FakeUpdates(), FakeInstaller(), pages=FakePages()).open(Form("live", updates_asked=True))
         window._root.update()
         line = window.help
-        assert check_descriptions(line, everything_in(window._root)) == 6
+        assert check_descriptions(line, everything_in(window._root)) == 7
         size = window._root.winfo_reqwidth(), window._root.winfo_reqheight()
 
         window._settings.event_generate("<Enter>")

@@ -144,6 +144,19 @@ def without(
     return _replay(chart, [None if gone else result for result, gone in zip(before, left, strict=True)], seen)
 
 
+def forget(
+    current: Best | None, chart: Chart, plays: Sequence[PlayResult], *, imported: bool,
+    seen: Sequence[SeenBest], left: Sequence[SeenBest],
+) -> tuple[Best | None, list[Judgment]]:
+    """選曲画面で見た seen のうち、left だけを残したときの自己ベストと、plays の判定。何も残らなければ自己ベストは None。
+
+    plays・imported・seen は rejudge と同じ。元の自己ベストが分からなければ ValueError。
+    """
+    if imported or current != _replay(chart, plays, seen)[0]:
+        raise ValueError("`scores.tsv` から取り込んだ値などが混ざっているため、取り消した後の自己ベストが分かりません")
+    return _replay(chart, plays, left)
+
+
 def _replay(
     chart: Chart, results: Sequence[PlayResult | None], seen: Sequence[SeenBest],
 ) -> tuple[Best | None, list[Judgment]]:

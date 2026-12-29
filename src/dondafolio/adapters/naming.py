@@ -1,7 +1,11 @@
-"""曲名の分からなかった記録や、曲名を間違えた記録に、利用者が選んだ曲名を入れる。使い方は docs/gui.md。"""
+"""曲名の分からなかった記録や、曲名を間違えた記録に、利用者が選んだ曲名を入れる。別の曲に取り込んだ自己ベストを取り消す。
+
+使い方は docs/gui.md。
+"""
 import queue
 import sqlite3
 import threading
+from collections.abc import Collection
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -42,6 +46,15 @@ class UnreadIntro:
     """曲名の決まらなかったプレイ開始画面 1 つ。"""
 
     mask: np.ndarray = field(compare=False, repr=False)  # 曲名の字の形
+
+
+@dataclass(frozen=True)
+class ImportedChart:
+    """選曲画面から取り込んだ値のある、譜面とスコアの種類。"""
+
+    uid: int
+    course: int
+    score_type: str
 
 
 @dataclass(frozen=True)
@@ -106,14 +119,7 @@ def name_play(folder: Path, play: PlayToName, title: str, songs: Path) -> Named:
     same = {play.play_id}  # 曲名を入れる記録の番号
 
     def write(rows: list[dict]) -> None:
-        try:
-            correct_plays(folder / "plays.tsv", {
-                row["stamp"]: {name: row[name] for name in ("title",) * (row["id"] in same) + CORRECTED_COLUMNS}
-                for row in rows})
-        except OSError as error:
-            raise InputError(
-                f"plays.tsv を変更できません。ほかのアプリで開いていれば、閉じてからやり直してください: "
-                f"{error.strerror or error}") from error
+        _correct(folder, rows, same)
 
     mask = _find_mask(folder, play)
     try:
@@ -152,6 +158,33 @@ def name_intro(folder: Path, intro: UnreadIntro, title: str, songs: Path) -> Int
     except (OSError, sqlite3.Error) as error:
         raise InputError(f"曲名を学習できません: {error}") from error
     return IntroNamed(title)
+
+
+def undo_import(folder: Path, chart: ImportedChart) -> None:
+    """選曲画面から取り込んだ chart の値と王冠を消し、残った記録から自己ベストを求め直す。`plays.tsv` の判定も直す。
+
+    できなければ InputError で、何も変えない。同じ保存先を監視している間は呼ばない。
+    """
+    database = _find_database(folder)
+    try:
+        with closing(Store(database)) as store:
+            store.forget_game_best(chart.uid, chart.course, chart.score_type, lambda rows: _correct(folder, rows))
+    except (OSError, sqlite3.Error) as error:
+        raise InputError(f"取り消しを記録できません: {error}") from error
+    except ValueError as error:
+        raise InputError(str(error)) from error
+
+
+def _correct(folder: Path, rows: list[dict], titled: Collection[int] = ()) -> None:
+    """plays.tsv の判定を、履歴の行 rows に合わせる。番号が titled にある行は、曲名も。"""
+    try:
+        correct_plays(folder / "plays.tsv", {
+            row["stamp"]: {name: row[name] for name in ("title",) * (row["id"] in titled) + CORRECTED_COLUMNS}
+            for row in rows})
+    except OSError as error:
+        raise InputError(
+            f"plays.tsv を変更できません。ほかのアプリで開いていれば、閉じてからやり直してください: "
+            f"{error.strerror or error}") from error
 
 
 def _find_songs(title: str, songs: Path) -> list[Music]:

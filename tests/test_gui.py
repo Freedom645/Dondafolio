@@ -79,6 +79,7 @@ class FakeWindow:
         self.about = None  # バージョン情報に出しているもの
         self.sharing = None  # 送る前に見せているデータ
         self.naming = None  # 曲名を入力するダイアログに出しているもの
+        self.undo = None  # 取り消してよいか尋ねているもの
 
     def connect(self, actions):
         self.actions = actions
@@ -161,6 +162,15 @@ class FakeWindow:
 
     def close_naming(self):
         self.naming = None
+
+    def show_undo(self, view):
+        self.undo, self.undo_message = view, ""
+
+    def show_undo_message(self, text):
+        self.undo_message = text
+
+    def close_undo(self):
+        self.undo = None
 
     def call_later(self, milliseconds, callback):
         assert milliseconds > 0 and self.later is None and not self.closed

@@ -9,7 +9,7 @@ from ...domain.chart_table import ChartEntry, ChartStatus
 from ...domain.records import course_name, crown_name
 from ...domain.tweet import tweet_text
 from ..chart_table import read_chart_table
-from ..naming import PlayToName, UnreadIntro, to_play
+from ..naming import ImportedChart, PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
 from ..sharing import TaughtTitle, pick_titles
 from ..store import Store
@@ -49,6 +49,7 @@ class Records:
     intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面。INTRO_COLUMNS の順
     unread: Sequence[UnreadIntro] = ()  # intros と同じ順
     taught: Sequence[TaughtTitle] = ()  # 数値にして送れる曲
+    imports: Sequence[ImportedChart | None] = ()  # bests と同じ順。選曲画面から取り込んだ値が無ければ None
 
 
 def read_records(folder: Path, play_limit: int) -> Records:
@@ -61,13 +62,16 @@ def read_records(folder: Path, play_limit: int) -> Records:
     with closing(Store(path, existing=True)) as store:
         plays = store.plays(play_limit)
         intros = store.unread_intros()
+        bests, seen = store.bests(), store.seen_charts()
+        charts = [(best["uid"], best["course"], best["score_type"]) for best in bests]
         return Records(
-            [_row(best, _BEST) for best in store.bests()],
+            [_row(best, _BEST) for best in bests],
             [_row(play, _PLAY) for play in plays],
             [to_play(play) for play in plays],
             [(intro["seen_at"], intro["title"] or "") for intro in intros],
             [UnreadIntro(intro["mask"]) for intro in intros],
             pick_titles(store),
+            [ImportedChart(*chart) if chart in seen else None for chart in charts],
         )
 
 

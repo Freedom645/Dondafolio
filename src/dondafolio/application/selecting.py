@@ -64,6 +64,9 @@ class SelectedSong:
         self._titled: IdentifiedSong | None = None  # 曲名だけで決まった曲。副題では見分けていない
         self._song: IdentifiedSong | None = None
         self._tried_choosing = False
+        # 最後に曲名を読んだ画像の字の形と、_titled のとおりに読めたか
+        self._checked: np.ndarray | None = None
+        self._confirmed = False
 
     def observe(self, image: np.ndarray) -> None:
         """image は取り込んだままの BGR の画像。何が起きても例外を出さない。"""
@@ -74,7 +77,7 @@ class SelectedSong:
 
     def play_decided(self, song: IdentifiedSong) -> None:
         """遊んだ曲が、ほかの画面で確かに決まった。選曲画面で読めていなければ、次から読めるように覚える。"""
-        if self._song is None and self._image is not None and song.mask is not None:
+        if (self._song is None or not self._confirmed) and self._image is not None and song.mask is not None:
             try:
                 self._learn(self._image, song)
             except Exception as error:
@@ -93,6 +96,7 @@ class SelectedSong:
         if view is None:
             # プレイ開始画面など。戻ってきたら、自己ベストが変わっているかもしれないので知らせ直す
             self._view, self._count, self._told = None, 0, None
+            self._checked = None  # 遊んだ後に覚えているかもしれない
             if self._song is None:  # 遊んだ後に覚えているかもしれないので、同じ曲名でももう一度試す
                 self._found = None
             return
@@ -101,12 +105,11 @@ class SelectedSong:
         if self._count != SAME_COUNT:
             return
         self._find_song(image, view)
-        song = self._song
         # 知らせた先が新しい自己ベストを読めるよう、先に取り込む
-        if view.best is not None and view.course is not None and song is not None and song.music is not None:
-            if self._import_best(song, view.course, view.best):
+        if view.best is not None and view.course is not None and self._song is not None and self._song.music is not None:
+            if self._confirm(image, view) and self._import_best(self._song, view.course, view.best):
                 self._told = None
-        selection = Selection(song, view.course, view.stars)
+        selection = Selection(self._song, view.course, view.stars)
         if selection != self._told:
             self._told = selection
             self._notify(selection)
@@ -121,8 +124,29 @@ class SelectedSong:
             return
         self._found, self._image, self._tried_choosing = view, image, choosing
         self._song = None  # 途中で失敗したら、前の曲を残さない
-        self._titled = self._titled or self._identify(image)
+        if self._titled is None:
+            self._checked, self._confirmed = view.mask, False
+            self._titled = self._identify(image)
+            self._confirmed = self._titled is not None
         self._song = self._titled and self._complete(image, self._titled)
+
+    def _confirm(self, image: np.ndarray, view: SelectView) -> bool:
+        """今の画像だけから読んだ曲名も、決めた曲と同じか。違う曲の字を同じとみなして、別の曲に取り込まないため。
+
+        読めなければ、曲はそのままにする。違う曲名なら、どちらが正しいか分からないので、曲も決まっていないことにする。
+        """
+        if self._checked is not None and np.array_equal(self._checked, view.mask):
+            return self._confirmed
+        self._checked, self._confirmed, self._image = view.mask, False, image
+        again = self._identify(image)
+        if again is None:
+            return False
+        if self._titled is not None and again.title == self._titled.title:
+            self._confirmed = True
+            return True
+        self._log(f"読み直した曲名が違うため、自己ベストを取り込まず: {again.title}")
+        self._found, self._titled, self._song, self._tried_choosing = view, None, None, True
+        return False
 
     def _same_subtitle(self, a: np.ndarray | None, b: np.ndarray | None) -> bool:
         return a is b if a is None or b is None else self._same_letters(a, b)

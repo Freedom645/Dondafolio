@@ -5,7 +5,8 @@
     play          リザルト 1 件。**消さない**
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
     best_import   `scores.tsv` の取り込みが済んだスコアの種類。種類ごとに一度だけ取り込む
-    game_best     選曲画面で見た、ゲームの自己ベスト。前に見たものより良いところがあるときだけ足す。**消さない**
+    game_best     選曲画面で見た、ゲームの自己ベスト。前に見たものより良いところがあるときだけ足す。
+                  利用者が取り消したときだけ消す
     title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
 
 **リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
@@ -31,6 +32,7 @@ from ..domain.best_update import (
     JudgedPlay,
     Judgment,
     SeenBest,
+    forget,
     is_eligible,
     is_news,
     judge,
@@ -328,10 +330,7 @@ class Store:
         best, judgments = without(
             self._find_best(*chart), chart, [_result(row) for row in before], [row["id"] in left for row in before],
             imported=self._is_imported(score_type), seen=self._seen_bests(uid, course, before))
-        if best:
-            self._put_bests([best])
-        else:
-            self.db.execute("DELETE FROM best WHERE uid=? AND course=? AND score_type=?", chart)
+        self._put_or_delete_best(chart, best)
         return self._put_judgments(rows, judgments)
 
     def _eligible_rows(self, uid, course, score_type):
@@ -419,6 +418,49 @@ class Store:
             if best != before:
                 self._put_bests([best])
             return True
+
+    def seen_charts(self):
+        """選曲画面から取り込んだ記録のある `(uid, course, score_type)` の集合。"""
+        with self.lock:
+            if not self._columns("game_best"):  # 表を足す前の古いデータベース
+                return set()
+            return {tuple(row) for row in self.db.execute("SELECT DISTINCT uid, course, score_type FROM game_best")}
+
+    def forget_game_best(self, uid, course, score_type, write):
+        """選曲画面から取り込んだ、譜面のそのスコアの種類の値と王冠を消し、残った記録から自己ベストと判定を求め直す。
+
+        判定の変わった履歴の行を write に渡す。write が失敗するか、取り消した後の値が分からなければ（ValueError）、何も変えない。
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 前の値を読んでから書くまでに、割り込ませない
+            if not any(row["score_type"] == score_type for row in self._game_bests(uid, course)):
+                raise ValueError("選曲画面から取り込んだ値がありません")
+            before = {}
+            for kind in SCORE_TYPES:  # 王冠は、もう一方の種類の判定にも使っている
+                rows = self._eligible_rows(uid, course, kind)
+                before[kind] = rows, self._seen_bests(uid, course, rows)
+            self.db.execute("DELETE FROM game_best WHERE uid=? AND course=? AND score_type=?", (uid, course, score_type))
+            changed = set()
+            for kind, (rows, seen) in before.items():
+                chart = uid, course, kind
+                try:
+                    best, judgments = forget(
+                        self._find_best(*chart), chart, [_result(row) for row in rows], imported=self._is_imported(kind),
+                        seen=seen, left=self._seen_bests(uid, course, rows))
+                except ValueError:
+                    if kind == score_type:
+                        raise
+                    continue  # もう一方の種類の自己ベストは変わらない。確かでない判定は直さない
+                self._put_or_delete_best(chart, best)
+                changed |= self._put_judgments(rows, judgments)
+            write([dict(self.db.execute("SELECT * FROM play WHERE id=?", (play_id,)).fetchone())
+                   for play_id in sorted(changed)])
+
+    def _put_or_delete_best(self, chart, best):
+        if best:
+            self._put_bests([best])
+        else:
+            self.db.execute("DELETE FROM best WHERE uid=? AND course=? AND score_type=?", chart)
 
     def upsert_musics(self, musics):
         with self.lock, self.db:
