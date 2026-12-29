@@ -86,10 +86,11 @@
 - メインウィンドウの「ヘルプ」メニューの「使い方」で開く。選んだときだけ開く
 - 外部のフォント・画像・解析は読み込まない
 - インストール、最初の 1 曲、設定、困ったとき、アップデート、アンインストール、記録するデータと通信の説明
-- 画像は、アプリの画面と、手順の説明に要る Windows の画面だけ。ゲームの画面は載せない
+- 画像は、アプリの画面と、手順の説明に要る Windows の画面だけ。ゲームの画面は、配信の例の `stream.png` 1 枚だけを引用として載せる。
+  理由と条件は [`DATA-TERMS.md`](../DATA-TERMS.md)。画像の下の出どころを消さない
   - アプリの画面は、`python scripts/make_screenshots.py` で、架空の値の画面を撮り直せる
   - 表示ページの画面と、リンクを共有したときに出る画像（`share.png`）は、`python scripts/make_stream_images.py` で撮り直せる。
-    ゲームの画面の場所には、「ゲーム画面」と書いた枠を置く。`share.png` を変えたら、GitHub の Social preview にも登録し直す
+    `stream.png` は、OBS のスクリーンショットを加工せずに使う。`share.png` を変えたら、GitHub の Social preview にも登録し直す
   - Windows の画面は手で撮る。フォルダは `C:\Games\Donderfolio` のような、個人名の入らない場所にする。
     ユーザー名、アカウント名、PC 名、ほかのファイル、通知などが写っていないことと、メタデータが無いことを、コミットする前に 1 枚ずつ確かめる
   - Windows の画面は、[Microsoft の条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)に合わせ、

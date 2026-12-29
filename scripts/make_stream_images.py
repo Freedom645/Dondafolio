@@ -192,17 +192,6 @@ STYLE = """
 body { margin: 0; overflow: hidden; color: #fff; background: #1f2747; font-family: "BIZ UDPGothic", "Yu Gothic UI", sans-serif; }
 iframe { display: block; border: 0; width: 400px; }
 """
-# 1920×1080 の配信。ゲームの画面は載せず、場所だけを示す
-STREAM = f"""<style>{STYLE}
-.side {{ position: absolute; left: 1496px; top: 24px; }}
-.game {{ position: absolute; left: 24px; top: 24px; width: 1448px; height: 815px; display: grid; place-items: center;
-        border: 4px dashed #8fa0d8; background: #2c3a78; font-size: 56px; font-weight: 700; }}
-.under {{ position: absolute; left: 24px; top: 863px; display: flex; gap: 24px; }}
-</style>
-<div class="game">ゲーム画面</div>
-<div class="side"><iframe src="/song-history/" style="height: 392px"></iframe><iframe src="/today/?rows=9" style="height: 640px"></iframe></div>
-<div class="under"><iframe src="/now-playing/" style="height: 190px"></iframe>
-<iframe src="/input/?w=1000&h=160&speed=620" style="width: 1000px; height: 190px"></iframe></div>"""
 # リンクを共有したときに出る画像
 SHARE = f"""<style>{STYLE}
 .words {{ position: absolute; left: 64px; top: 72px; width: 640px; }}
@@ -265,13 +254,8 @@ def shoot_all(browser: Browser, pages: StreamPages, feed: WatchFeed, songs: list
     settle(browser, "document.querySelectorAll('[data-df=\"bar-row\"]').length > 6")
     browser.shoot("phone-stats.png")
 
-    compose(browser, url, STREAM, 1920, 1080)
-    settle(browser, history.format('iframe[src^="/song-history"]'))
     feed.state_changed(ScreenState.PLAYING)
     feed.play_started({"time": NOW.strftime("%Y-%m-%d %H:%M:%S"), "course": None, "music": {"title": song.title}})
-    drum(browser, pages)
-    browser.shoot("stream.png")
-
     browser.open(f"{url}input/?w=640&h=140&speed=380&bg=1&status=0", 640, 140)
     browser.wait_for(CONNECTED)
     drum(browser, pages)

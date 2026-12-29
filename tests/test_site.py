@@ -12,9 +12,10 @@ SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
 APP = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
 WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png", "language-options.png", "powershell.png"}  # 手で撮るもの。決まりは docs/release.md
-PAGES = {"stream.png", "input.png", "phone-scores.png", "phone-stats.png"}  # scripts/make_stream_images.py が作るもの
+PAGES = {"input.png", "phone-scores.png", "phone-stats.png"}  # scripts/make_stream_images.py が作るもの
 SHARE = "share.png"  # 同じスクリプトが作る、リンクを共有したときに出る画像。ページの中には出さない
-SCREENSHOTS = APP | PAGES | WINDOWS
+QUOTED = "stream.png"  # ゲーム画面の写る、ただ 1 枚の画像。引用として載せる。条件は DATA-TERMS.md
+SCREENSHOTS = APP | PAGES | WINDOWS | {QUOTED}
 
 
 def test_links_inside_the_page_lead_somewhere():
@@ -75,6 +76,13 @@ def test_shared_links_show_the_large_image():
 def test_the_terms_name_every_image_of_the_app():
     terms = (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
     assert all(f"`{name}`" in terms for name in APP | PAGES | {SHARE})
+
+
+def test_the_quoted_game_screen_is_shown_with_its_source():
+    source = "『太鼓の達人 ドンダフルフェスティバル』（Steam 版、バンダイナムコエンターテインメント）"
+    readme, terms = ((SITE.parent / name).read_text(encoding="utf-8") for name in ("README.md", "DATA-TERMS.md"))
+    assert all(source in text.split(QUOTED)[1][:400] for text in (PAGE, readme))
+    assert f"`site/images/{QUOTED}`" in terms and source in terms
 
 
 def test_the_windows_screens_are_shown_under_the_terms():
