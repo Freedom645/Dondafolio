@@ -57,7 +57,7 @@ class BrokenMemory:
 
 @pytest.fixture
 def store(tmp_path):
-    with closing(Store(tmp_path / "dondafolio.sqlite3")) as opened:
+    with closing(Store(tmp_path / "donderfolio.sqlite3")) as opened:
         yield opened
 
 

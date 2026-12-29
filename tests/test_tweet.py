@@ -48,7 +48,7 @@ def test_the_text():
 
 
 def record(folder: Path, at: datetime, *results, title="架空の曲", star=8):
-    with closing(Store(folder / "dondafolio.sqlite3")) as store:
+    with closing(Store(folder / "donderfolio.sqlite3")) as store:
         [music] = store.register_songs([Music(0, "", title, stars=(0, 0, 0, star, 0))])
         for result in results:
             song = IdentifiedSong(title, music)
@@ -58,7 +58,7 @@ def record(folder: Path, at: datetime, *results, title="架空の曲", star=8):
 def test_the_last_day_is_used_even_after_the_day_has_changed(tmp_path):
     record(tmp_path, datetime(2026, 12, 3, 12), replace(FULL, crown=2))
     record(tmp_path, datetime(2026, 12, 5, 5, 59), replace(FULL, crown=0), replace(FULL, crown=3))  # 6 時までは前の日
-    with closing(Store(tmp_path / "dondafolio.sqlite3")) as store:
+    with closing(Store(tmp_path / "donderfolio.sqlite3")) as store:
         for date, good in ((BEFORE, 1000), (DAY, 300), (DAY, 0)):
             store.finish_session(store.start_session(date), {"good": good, "ok": 20, "bad": 3, "renda": 4})
     assert read_tweet(tmp_path) == "プレイ数:2、打数:354\n☆8 FC+1\n#Donderfolio"

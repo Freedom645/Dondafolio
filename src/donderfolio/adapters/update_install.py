@@ -51,10 +51,10 @@ class _CancelledError(Exception):
     pass
 
 
-def start_updater(root: Path, program: str = CLI_EXE) -> subprocess.Popen:
-    """展開した新しいバージョンを、黒い画面を出さずに動かす。program は、release/smoke.py が前の名前を試すときだけ渡す。"""
+def start_updater(root: Path) -> subprocess.Popen:
+    """展開した新しいバージョンを、黒い画面を出さずに動かす。"""
     return subprocess.Popen(
-        [root / WORK / UPDATER / program, "apply-update", root], cwd=root, env=separate_environment(),
+        [root / WORK / UPDATER / CLI_EXE, "apply-update", root], cwd=root, env=separate_environment(),
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 

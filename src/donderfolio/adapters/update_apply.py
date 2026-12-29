@@ -1,6 +1,6 @@
 """アプリの部品を新しいバージョンに入れ替える。順番と約束は docs/release.md。
 
-前のアプリが閉じた後に、新しいバージョンの Donderfolio-cli.exe（0.7.0 までの版からは Dondafolio-cli.exe）が run_updater で行う。
+前のアプリが閉じた後に、新しいバージョンの Donderfolio-cli.exe が run_updater で行う。
 前のバージョンとやり取りするので、フォルダとファイルの名前、ready と go の合図は、後のバージョンでも変えない。
 """
 import contextlib
@@ -11,8 +11,6 @@ import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Protocol, TextIO
-
-from .program import GUI_EXE, OLD_GUI_EXE
 
 WORK = "_update"  # アプリのフォルダの中の、更新の間だけ使うフォルダ
 UPDATER = "updater"  # 新しいバージョン。入れ替えを行うプログラムとして動かす
@@ -27,8 +25,6 @@ CONTENTS = (UPDATER, READY, OLD, FAILED, PACKAGE_FILE, RESULT, STARTING)
 
 CORE = "_internal"  # アプリが動いている間は動かせない
 MANIFEST = f"{CORE}/files.txt"  # 配布した部品の一覧。release/build.py が作る
-
-RENAMED = f"。アプリの名前が {GUI_EXE} に変わりました。ショートカットは作り直してください"
 
 MOVE_LIMIT = 20  # 前のアプリの終わりや、ウイルス対策ソフトの検査を待つ上限（秒）
 START_LIMIT = 120  # 新しいアプリが開くのを待つ上限（秒）
@@ -106,7 +102,7 @@ def apply_update(root: Path, version: str, launch: Callable[[], StartedApp]) -> 
         for name in sorted(new):
             _move(work / READY / name, root / name)
             added.append(name)
-        _tell(work, f"バージョン {version} に更新しました{RENAMED if OLD_GUI_EXE in removed else ''}")
+        _tell(work, f"バージョン {version} に更新しました")
         _start(work, launch)
     except OSError as error:
         reason = _explain(error, untouched=not removed)

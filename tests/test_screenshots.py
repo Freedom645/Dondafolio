@@ -396,7 +396,7 @@ def records(folder):
     """自動の記録のうち、比べられるもの。"""
     with open(folder / "plays.tsv", encoding="utf-8", newline="") as file:
         rows = list(csv.DictReader(file, delimiter="\t"))
-    db = sqlite3.connect(folder / "dondafolio.sqlite3")
+    db = sqlite3.connect(folder / "donderfolio.sqlite3")
     try:
         plays = db.execute("SELECT * FROM play ORDER BY id").fetchall()
         cursor = db.execute("SELECT * FROM best")

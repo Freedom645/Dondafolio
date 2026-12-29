@@ -9,7 +9,6 @@ from dataclasses import dataclass
 from ..domain.release import Release, Version, find_update
 
 PACKAGE = "Donderfolio.zip"  # Releases に置く、配布するファイル
-OLD_PACKAGE = "Dondafolio.zip"  # 0.7.0 までのアプリが探す名前。中身は、前の名前のコマンドを足したもの
 THREAD_NAME = "donderfolio-updates"
 DIGEST = re.compile(r"sha256:([0-9a-f]{64})")
 

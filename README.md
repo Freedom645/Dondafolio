@@ -78,7 +78,6 @@ OBS が別の PC でも使えます。出し方は[使い方のページ](https:
 ## ダウンロード
 
 [ダウンロードページ](https://github.com/Freedom645/Donderfolio/releases)を開き、一番新しいバージョンの `Donderfolio.zip` を選んでください。
-`Dondafolio.zip` は、0.7.0 までのアプリ（前の名前は Dondafolio）が更新に使うファイルです。
 
 ## 始め方
 

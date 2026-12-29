@@ -57,15 +57,10 @@ def test_broken_answers_are_dropped(respond):
 
 def test_answers_in_the_old_form_are_counted_apart(respond):
     """0.7.0 より前のアプリから届くもの。いたずらと区別する。"""
-    old = "Dondafolio 1 0.6.1\n" + "0" * 36 + f" {SONG}\n" + "1" * 36 + f" {FLUTE}"
+    old = "Donderfolio 1 0.6.1\n" + "0" * 36 + f" {SONG}\n" + "1" * 36 + f" {FLUTE}"
     received = read_responses(respond(old, text(DRUM)), set(TITLES))
     assert (received.outdated, received.broken, received.unlisted) == (2, 0, 0)
     assert received.titles.keys() == {DRUM}
-
-
-def test_answers_from_an_app_with_the_old_name_are_read(respond):
-    received = read_responses(respond(text(SONG).replace("Donderfolio", "Dondafolio")), set(TITLES))
-    assert (received.broken, received.titles.keys()) == (0, {SONG})
 
 
 def test_only_what_matches_the_own_screen_is_good():

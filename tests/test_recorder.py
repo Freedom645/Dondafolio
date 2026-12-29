@@ -27,7 +27,7 @@ FULL = PlayResult(score=700000, good=200, ok=50, bad=10, combo=120, renda=60, cr
                   support=False, auto=False)
 HOLES = PlayResult(score=0, good=None, ok=0, bad=None, combo=0, renda=None, crown=0, course=0)
 UID = 987654321  # ほかの値と紛れない番号
-OUTPUTS = [SHOT, "result.json", "plays.tsv", "dondafolio.sqlite3"]
+OUTPUTS = [SHOT, "result.json", "plays.tsv", "donderfolio.sqlite3"]
 
 
 def picture():
@@ -53,7 +53,7 @@ class Output:
         return [row["stamp"] for row in self.rows()]
 
     def query(self, sql):
-        db = sqlite3.connect(self.folder / "dondafolio.sqlite3")
+        db = sqlite3.connect(self.folder / "donderfolio.sqlite3")
         db.row_factory = sqlite3.Row
         try:
             return [dict(row) for row in db.execute(sql)]
@@ -180,7 +180,7 @@ def test_best_is_kept_in_the_database_when_the_song_is_known(tmp_path):
     written = listener.result_decided(FULL, AT, picture())
     listener.close()
     assert (written["new_best"], written["new_crown"]) == (True, True)
-    with closing(Store(tmp_path / "dondafolio.sqlite3")) as store:
+    with closing(Store(tmp_path / "donderfolio.sqlite3")) as store:
         [play] = store.plays()
         assert (play["best_after"], play["new_best"], play["first_play"], play["shot"]) == (700000, 1, 1, SHOT)
         assert play["session_id"] is not None
@@ -291,30 +291,30 @@ def test_session_left_open_is_closed_on_the_next_start(tmp_path):
 @pytest.mark.parametrize("broken", OUTPUTS)
 def test_the_others_are_written_when_one_fails(output, monkeypatch, broken):
     def fail(*args):
-        raise (sqlite3.OperationalError if broken == "dondafolio.sqlite3" else OSError)("わざと")
+        raise (sqlite3.OperationalError if broken == "donderfolio.sqlite3" else OSError)("わざと")
 
     target, name = {
         SHOT: ("donderfolio.adapters.recorder", "write_bytes_atomic"),
         "result.json": ("donderfolio.adapters.files", "write_atomic"),
         "plays.tsv": ("donderfolio.adapters.files", "append_play"),
-        "dondafolio.sqlite3": ("donderfolio.adapters.store.Store", "record"),
+        "donderfolio.sqlite3": ("donderfolio.adapters.store.Store", "record"),
     }[broken]
     monkeypatch.setattr(f"{target}.{name}", fail)
     output.play()
     written = {name: (output.folder / name).exists() for name in OUTPUTS[:3]}
-    written["dondafolio.sqlite3"] = bool(output.plays())
+    written["donderfolio.sqlite3"] = bool(output.plays())
     assert written == {name: name != broken for name in OUTPUTS}
     assert output.logs == [f"{broken} の書き込みに失敗: わざと"]
     assert [s["status"] for s in output.sessions()] == ["done"]
 
 
 def test_database_that_cannot_be_opened_is_tried_again(tmp_path):
-    database = tmp_path / "dondafolio.sqlite3"
+    database = tmp_path / "donderfolio.sqlite3"
     database.mkdir()
     output = Output(tmp_path)
     output.play()
     assert output.stamps() == [STAMP] and (tmp_path / SHOT).exists()
-    assert output.logs and all("dondafolio.sqlite3 の書き込みに失敗" in line for line in output.logs)
+    assert output.logs and all("donderfolio.sqlite3 の書き込みに失敗" in line for line in output.logs)
     database.rmdir()
     output.play(at=AT + timedelta(minutes=5))
     assert [play["stamp"] for play in output.plays()] == ["20260102-030905"]

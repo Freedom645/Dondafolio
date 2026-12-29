@@ -10,7 +10,7 @@ import zipfile
 import pytest
 
 from donderfolio.adapters import update_apply
-from donderfolio.adapters.program import separate_environment, window_program
+from donderfolio.adapters.program import separate_environment
 from donderfolio.adapters.update_apply import (
     LOCK,
     MANIFEST,
@@ -102,25 +102,6 @@ def test_only_the_parts_are_replaced(root):
     assert started == [{**NEW_APP, **USER}] and read(root) == {**NEW_APP, **USER}
     assert take_result(root) == "バージョン 2.0.0 に更新しました"
     assert take_result(root) == ""
-
-
-@pytest.mark.parametrize("opens", [True, False])
-def test_an_app_with_the_old_name_is_replaced_or_opened_again(root, opens):
-    """0.7.0 までの exe の名前は Dondafolio.exe。"""
-    (root / "Donderfolio.exe").rename(root / "Dondafolio.exe")
-    old = {name.replace("Donderfolio.exe", "Dondafolio.exe"): text for name, text in OLD_APP.items()}
-    old[MANIFEST] = OLD_APP[MANIFEST].replace("Donderfolio.exe", "Dondafolio.exe")
-    write(root, {MANIFEST: old[MANIFEST]})
-    opened = []
-
-    def launch():
-        opened.append(window_program(root).name)
-        return App(root, opens=opens or len(opened) == 2, code=0)
-
-    assert apply_update(root, "2.0.0", launch) == opens
-    assert read(root) == ({**NEW_APP, **USER} if opens else {**old, **USER})
-    assert opened == (["Donderfolio.exe"] if opens else ["Donderfolio.exe", "Dondafolio.exe"])
-    assert ("ショートカットは作り直してください" in take_result(root)) == opens
 
 
 @pytest.mark.parametrize("code", [0, 1])

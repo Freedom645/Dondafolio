@@ -20,7 +20,7 @@ def rows(path, table="title_image"):
 
 @pytest.fixture
 def path(tmp_path):
-    return tmp_path / "dondafolio.sqlite3"
+    return tmp_path / "donderfolio.sqlite3"
 
 
 def test_titles_are_found_after_reopening(path):

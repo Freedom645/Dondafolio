@@ -30,7 +30,7 @@ from .gui.presenter import Presenter, Window
 from .livestream import OpenServer, open_stream_server
 from .monitor import Monitor
 from .pages import PageKeeper
-from .program import app_root, command, installed_version, separate_environment, window_program
+from .program import GUI_EXE, app_root, command, installed_version, separate_environment
 from .recorder import DATABASE
 from .samples import AnswerFileError, ImageFileError, Matching, load_answers, match_images, read_image
 from .scores import ScoreFileError, ScoreRow, load_scores, match_scores
@@ -310,7 +310,7 @@ def _apply_update(args: argparse.Namespace) -> int:
 
     def launch() -> subprocess.Popen:
         return subprocess.Popen(
-            [window_program(root)], cwd=root, env=separate_environment(),
+            [root / GUI_EXE], cwd=root, env=separate_environment(),
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     return run_updater(root, installed_version() or "", sys.stdin, sys.stdout, launch, show_error)

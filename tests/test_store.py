@@ -34,7 +34,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
-        self.path = os.path.join(d.name, "sub", "dondafolio.sqlite3")
+        self.path = os.path.join(d.name, "sub", "donderfolio.sqlite3")
         self.store = Store(self.path)
         self.addCleanup(self.store.close)
 

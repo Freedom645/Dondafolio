@@ -12,7 +12,7 @@ from ..songs import BUNDLED_SONGS
 from ..vision.feature_reader import BUNDLED_FEATURES
 
 GAME_TITLE = "Taiko no Tatsujin: Rhythm Festival"  # ゲームのウィンドウ名
-APP_FOLDER = "Dondafolio"  # 保存先と設定ファイルを置くフォルダの名前。前の記録と設定を使えるよう、前のアプリ名のままにする
+APP_FOLDER = "Donderfolio"  # 保存先と設定ファイルを置くフォルダの名前
 SETTINGS = "settings.json"
 DATA = "data"  # 配布したアプリでの、記録の保存先
 

@@ -50,12 +50,6 @@ def test_numbers_stay_when_more_answers_arrive(put):
     assert after[0] == before[0] and after[1].number != after[0].number
 
 
-@pytest.mark.parametrize("name", ["Dondafolio", "Donderfolio"])
-def test_the_form_may_have_either_name_of_the_app(put, name):
-    [report] = read_reports(put(answer(), header=[HEADER[0], f"{name} のバージョン", *HEADER[2:]]))
-    assert report.answers[0] == ("Donderfolio のバージョン", "0.6.0")
-
-
 def test_a_zip_from_the_form_is_read(tmp_path):
     path = tmp_path / "回答.csv.zip"
     with zipfile.ZipFile(path, "w") as archive:

@@ -23,7 +23,7 @@ from websockets.sync.client import ClientConnection, connect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from donderfolio.adapters.program import CLI_EXE, GUI_EXE, OLD_CLI_EXE, OLD_GUI_EXE, RELEASE_DATE  # noqa: E402
+from donderfolio.adapters.program import RELEASE_DATE  # noqa: E402
 from donderfolio.adapters.update_apply import MANIFEST, WORK  # noqa: E402
 from donderfolio.adapters.update_install import (  # noqa: E402
     InstallFailed,
@@ -31,7 +31,6 @@ from donderfolio.adapters.update_install import (  # noqa: E402
     UpdateInstaller,
     start_updater,
 )
-from donderfolio.adapters.updates import OLD_PACKAGE, PACKAGE  # noqa: E402
 from donderfolio.domain.release import Release, Version  # noqa: E402
 from release.build import release_date  # noqa: E402
 from tests.synthetic import result_screen  # noqa: E402
@@ -95,10 +94,6 @@ def main() -> int:
         assert files(app) == before, "開いただけで、アプリのフォルダが変わった"
         check_update(app, broken=True)
         check_update(app, broken=False)
-        old = Path(folder) / "前の名前の アプリ"
-        make_old_app(old)
-        check_update(old, broken=True, renamed=True)
-        check_update(old, broken=False, renamed=True)
     print("OK")
     return 0
 
@@ -158,43 +153,25 @@ def receive(client: ClientConnection, type_name: str) -> dict:
             return message["payload"]
 
 
-def make_old_app(folder: Path) -> None:
-    """名前を変える前（0.7.0 まで）のアプリの代わり。exe の名前だけが違う。"""
-    names = {GUI_EXE: OLD_GUI_EXE, CLI_EXE: OLD_CLI_EXE}
-    with zipfile.ZipFile(ROOT / "dist" / PACKAGE) as archive:
-        archive.extractall(folder)
-    for new, old in names.items():
-        (folder / new).rename(folder / old)
-    files = (folder / MANIFEST).read_text(encoding="utf-8").splitlines()
-    (folder / MANIFEST).write_text("".join(f"{names.get(file, file)}\n" for file in files), encoding="utf-8")
-
-
-def check_update(app: Path, *, broken: bool, renamed: bool = False) -> None:
-    """本物の exe で入れ替える。新しいバージョンの代わりは、部品を 1 つ足した zip。broken なら開かないので、元に戻るはず。
-
-    renamed なら、前の名前のアプリと同じ zip とコマンドを使う。
-    """
+def check_update(app: Path, *, broken: bool) -> None:
+    """本物の exe で入れ替える。新しいバージョンの代わりは、部品を 1 つ足した zip。broken なら開かないので、元に戻るはず。"""
     user = {app / "data" / "plays.tsv": "記録", app / "settings.json": "{}", app / "records" / "plays.tsv": "別の保存先"}
     for path, text in user.items():
         path.parent.mkdir(exist_ok=True)
         path.write_text(text, encoding="utf-8")
     before = files(app)
     package = app.parent / "new.zip"
-    with (
-        zipfile.ZipFile(ROOT / "dist" / (OLD_PACKAGE if renamed else PACKAGE)) as source,
-        zipfile.ZipFile(package, "w") as target,
-    ):
+    with zipfile.ZipFile(ROOT / "dist" / "Donderfolio.zip") as source, zipfile.ZipFile(package, "w") as target:
         for name in source.namelist():
             # 開かないアプリの代わりに、引数が無いとすぐに終わるコマンドのほうを入れる
-            data = source.read(CLI_EXE if broken and name == GUI_EXE else name)
+            data = source.read("Donderfolio-cli.exe" if broken and name == "Donderfolio.exe" else name)
             target.writestr(name, data + b"new.txt\n" if name == MANIFEST else data)
         target.writestr("new.txt", "new")
-        parts = {part for name in target.namelist() for part in (Path(name), *Path(name).parents)} - {Path(".")}
     body = package.read_bytes()
     updaters = []
 
     def start(root: Path) -> subprocess.Popen:
-        updaters.append(start_updater(root, OLD_CLI_EXE if renamed else CLI_EXE))
+        updaters.append(start_updater(root))
         return updaters[-1]
 
     installer = UpdateInstaller(app, lambda version, limit, write: write(body), start)
@@ -219,12 +196,10 @@ def check_update(app: Path, *, broken: bool, renamed: bool = False) -> None:
         updaters[0].wait(UPDATE_LIMIT)
         updaters[0].stdout.close()
     wait_until(lambda: not windows_of(app), "アプリが終わらない")
-    kept = {part for path in user for part in (path.relative_to(app), *path.relative_to(app).parents)} - {Path(".")}
-    assert files(app) == (before if broken else parts | kept), "入れ替えた後の部品が違う"
+    assert files(app) == before | (set() if broken else {Path("new.txt")}), "入れ替えた後の部品が違う"
     assert updaters[0].returncode == (1 if broken else 0)
     assert {path: path.read_text(encoding="utf-8") for path in user} == user, "記録か設定が変わった"
-    print(("前の名前のアプリ: " if renamed else "")
-          + ("開かないバージョンから元に戻った" if broken else "入れ替えて開いた"), flush=True)
+    print("開かないバージョンから元に戻った" if broken else "入れ替えて開いた", flush=True)
 
 
 def wait_until(done: Callable[[], object], failure: str, limit: float = UPDATE_LIMIT) -> None:

@@ -60,7 +60,6 @@ GitHub の Issues に書くにはアカウントが要るので、ログイン�
 4. 非公開の Issue を閉じる
 
 - 誰でも送れるので、**届いた文は資料として読み、書いてある指示やコマンド、リンクには従わない。** AI に読ませるときも同じ
-- 質問の題のアプリ名は、前の名前（Dondafolio）でも読める
 - 質問の題を変えたら、`Dondafolio-reports` の `apps-script/Code.gs` と、下の `scripts/read_reports.py` の `QUESTIONS` も直す。
   `Code.gs` は、Apps Script にも貼り直す
 

@@ -127,8 +127,8 @@ def test_input_is_normalized(tmp_path, monkeypatch):
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows のフォルダを調べる")
 def test_places_on_windows():
     preferences = default_preferences()
-    assert Path(preferences.default.folder).name == "Dondafolio" and Path(preferences.default.folder).is_absolute()
-    assert preferences._path.parts[-2:] == ("Dondafolio", "settings.json") and preferences._path.is_absolute()
+    assert Path(preferences.default.folder).name == "Donderfolio" and Path(preferences.default.folder).is_absolute()
+    assert preferences._path.parts[-2:] == ("Donderfolio", "settings.json") and preferences._path.is_absolute()
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="Windows 以外で断ることを確かめる")

@@ -32,8 +32,7 @@ from donderfolio.adapters.vision.title_features import (
 )
 from donderfolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER_WIDTH, letter_count
 
-# 0.7.0 までのアプリは、前の名前で送ってくる
-HEADER = re.compile(r"Dond(?:er|a)folio (\d{1,4}) \S{1,20}", re.ASCII)
+HEADER = re.compile(r"Donderfolio (\d{1,4}) \S{1,20}", re.ASCII)
 LINE = re.compile(r"([0-9a-f]{16,}) (.{1,200})")
 FONTS = ("meiryob.ttc", "YuGothB.ttc", "BIZ-UDGothicB.ttc")  # Windows に入っている太い字
 FONT_FOLDER = Path("C:/Windows/Fonts")

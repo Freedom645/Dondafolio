@@ -40,7 +40,6 @@ jobs:
           path: |
             dist/Donderfolio.zip
             dist/Donderfolio.zip.sha256
-            dist/Dondafolio.zip
           if-no-files-found: error
           retention-days: ${{ github.event_name == 'pull_request' && 1 || 7 }}
 
@@ -58,6 +57,5 @@ jobs:
       - run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease
           --title "Donderfolio $GITHUB_REF_NAME" --generate-notes Donderfolio.zip Donderfolio.zip.sha256
-          Dondafolio.zip
         env:
           GH_TOKEN: ${{ github.token }}

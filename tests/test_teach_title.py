@@ -46,7 +46,7 @@ def out(tmp_path):
     folder = tmp_path / "out"
     (folder / "shots").mkdir(parents=True)
     save_shot(folder / "shots" / f"{STAMP}.png", screen("Drum gji"))
-    Store(folder / "dondafolio.sqlite3").close()
+    Store(folder / "donderfolio.sqlite3").close()
     return folder
 
 
@@ -61,7 +61,7 @@ def teach(out, songs, title=DRUM, stamp=STAMP, *options):
 
 
 def rows(out, table="title_image"):
-    with closing(sqlite3.connect(out / "dondafolio.sqlite3")) as db:
+    with closing(sqlite3.connect(out / "donderfolio.sqlite3")) as db:
         return db.execute(f"SELECT * FROM {table}").fetchall()
 
 
@@ -168,17 +168,17 @@ def test_unusable_song_lists_are_refused(out, songs, capsys):
 
 
 def test_missing_or_broken_databases_are_refused(out, songs, capsys):
-    database = out / "dondafolio.sqlite3"
+    database = out / "donderfolio.sqlite3"
     for data in (b"", b"broken" * 1000, database.read_bytes()[:5000]):
         database.write_bytes(data)
-        assert "dondafolio.sqlite3" in refused(capsys, out, songs)
+        assert "donderfolio.sqlite3" in refused(capsys, out, songs)
     database.unlink()
     assert "ファイルがありません" in refused(capsys, out, songs)
     assert "画像を読み込めません" in refused(capsys, out.with_name("missing"), songs)
 
 
 def test_a_database_without_the_table_is_not_changed(out, songs, capsys):
-    with closing(sqlite3.connect(out / "dondafolio.sqlite3")) as db:
+    with closing(sqlite3.connect(out / "donderfolio.sqlite3")) as db:
         db.execute("DROP TABLE title_image")
     assert "テーブルがありません" in refused(capsys, out, songs)
 
@@ -195,7 +195,7 @@ def test_another_title_is_replaced_only_with_overwrite(out, songs, capsys):
     assert teach(out, songs, DRUM, STAMP, "--overwrite") == 0
     assert f"「{FLUTE}」" in capsys.readouterr().out
     assert titles(out) == [LATIN, DRUM]
-    with closing(Store(out / "dondafolio.sqlite3")) as store:
+    with closing(Store(out / "donderfolio.sqlite3")) as store:
         assert store.find_title(extract_title(screen("Drum gji"))) == DRUM
 
 
@@ -210,7 +210,7 @@ def test_the_same_title_changes_nothing(out, songs, capsys, options):
 
 
 def test_overwrite_settles_an_ambiguous_image(out, songs, capsys):
-    with closing(Store(out / "dondafolio.sqlite3")) as store:
+    with closing(Store(out / "donderfolio.sqlite3")) as store:
         for title in (DRUM, FLUTE):
             store.remember_title(title, extract_title(screen("Drum gji")))
     assert f"「{FLUTE}」" in refused(capsys, out, songs, DRUM)

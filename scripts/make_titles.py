@@ -1,7 +1,7 @@
 """標準の曲名データ（src/donderfolio/data/titles.json）を作る。使い方は docs/check-images.md。Windows の OCR を使う。
 
 python scripts/make_titles.py <保存先.json> <画像のフォルダ> <plays.tsv> [<画像のフォルダ> <plays.tsv> ...]
-    [--select <画像のフォルダ> <正解.tsv>]... [--learned <dondafolio.sqlite3>]... [--also <曲名> ...]
+    [--select <画像のフォルダ> <正解.tsv>]... [--learned <donderfolio.sqlite3>]... [--also <曲名> ...]
 """
 import argparse
 import sqlite3
@@ -71,7 +71,7 @@ def main(arguments: list[str]) -> int:
     parser.add_argument("results", type=Path, nargs="+", metavar="<画像のフォルダ> <plays.tsv>")
     parser.add_argument("--select", type=Path, nargs=2, action="append", default=[], metavar=("<画像のフォルダ>", "<正解.tsv>"),
                         help="選曲画面の画像と、image（フォルダからのパス）と title の列のある正解")
-    parser.add_argument("--learned", type=Path, action="append", default=[], metavar="<dondafolio.sqlite3>",
+    parser.add_argument("--learned", type=Path, action="append", default=[], metavar="<donderfolio.sqlite3>",
                         help="アプリが学習した字の形も平均に入れる")
     parser.add_argument("--also", nargs="+", default=[], metavar="<曲名>",
                         help="渡した画像では OCR で決まっても、決まらないことがあると分かっている曲")

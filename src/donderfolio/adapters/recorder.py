@@ -19,7 +19,7 @@ from .files import FileOutputs, write_bytes_atomic
 from .store import STATUS_ABANDONED, STATUS_DONE, Recorded, Store
 
 SHOTS = "shots"
-DATABASE = "dondafolio.sqlite3"  # 前の記録をそのまま使えるよう、前のアプリ名のままにする
+DATABASE = "donderfolio.sqlite3"
 
 T = TypeVar("T")
 

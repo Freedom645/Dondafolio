@@ -54,7 +54,7 @@ class Folder:
     def __init__(self, path):
         self.path = path
         self.path.mkdir(parents=True, exist_ok=True)
-        self.database = path / "dondafolio.sqlite3"
+        self.database = path / "donderfolio.sqlite3"
         self.songs = path.parent / "songs.tsv"
         self.songs.write_text(SONGS, encoding="utf-8")
         self.count = 0

@@ -13,16 +13,14 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from donderfolio.adapters.program import CLI_EXE, OLD_CLI_EXE, RELEASE_DATE
+from donderfolio.adapters.program import RELEASE_DATE
 from donderfolio.adapters.update_apply import MANIFEST
-from donderfolio.adapters.updates import OLD_PACKAGE, PACKAGE
 
 ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist"
 APP = DIST / "Donderfolio"
 PACKED = APP / "_internal" / "donderfolio"
-ZIP = DIST / PACKAGE
-OLD_ZIP = DIST / OLD_PACKAGE  # 0.7.0 までのアプリが、更新のときに受け取る
+ZIP = DIST / "Donderfolio.zip"
 # zip での名前 -> リポジトリでの場所。データの条件の名前に LICENSE を入れると、GitHub が MIT と判定しなくなる
 TEXTS = {"README.txt": "release/README.txt", "LICENSE.txt": "LICENSE", "DATA-TERMS.txt": "DATA-TERMS.md"}
 LICENSE_WORDS = ("license", "licence", "copying", "notice")
@@ -49,7 +47,11 @@ def main(arguments: list[str]) -> int:
     write_release_date(PACKED, released)
     check_contents(dated=released is not None)
     write_manifest()
-    write_zips(APP, ZIP, OLD_ZIP)
+    ZIP.unlink(missing_ok=True)
+    with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(APP.rglob("*")):  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
+            if path.is_file():
+                archive.write(path, path.relative_to(APP))
     digest = hashlib.sha256(ZIP.read_bytes()).hexdigest()
     (DIST / "Donderfolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
     print(f"{ZIP}（{version}、リリース日 {released or 'なし'}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
@@ -139,21 +141,6 @@ def write_manifest() -> None:
     path.touch()
     files = sorted(file.relative_to(APP).as_posix() for file in APP.rglob("*") if file.is_file())
     path.write_text("\n".join(files) + "\n", encoding="utf-8", newline="\n")
-
-
-def write_zips(app: Path, package: Path, old_package: Path) -> None:
-    """app を zip にする。old_package は、package に、0.7.0 までのアプリが動かす名前のコマンドを足したもの。"""
-    files = {path.relative_to(app).as_posix(): path for path in sorted(app.rglob("*")) if path.is_file()}
-    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, path in files.items():  # 展開したフォルダがそのままアプリのフォルダになるよう、上の階層は作らない
-            archive.write(path, name)
-    names = "".join(f"{name}\n" for name in sorted([*files, OLD_CLI_EXE]))
-    with zipfile.ZipFile(old_package, "w", zipfile.ZIP_DEFLATED) as archive:
-        for name, path in files.items():
-            if name != MANIFEST:
-                archive.write(path, name)
-        archive.write(files[CLI_EXE], OLD_CLI_EXE)
-        archive.writestr(MANIFEST, names, zipfile.ZIP_DEFLATED)
 
 
 def has_path(data: bytes, folder: bytes) -> bool:

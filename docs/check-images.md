@@ -297,11 +297,11 @@ python scripts/make_titles.py src/donderfolio/data/titles.json local/check local
 ```
 
 選曲画面で決まらない曲も調べるときは `--select` に画像のフォルダと正解を、アプリが学習した字の形も平均に入れるときは `--learned` に
-`dondafolio.sqlite3` を渡す。どちらも何組でも渡せる。選曲画面の正解はタブ区切りで、列は `image`（フォルダからのパス）と `title`。
+`donderfolio.sqlite3` を渡す。どちらも何組でも渡せる。選曲画面の正解はタブ区切りで、列は `image`（フォルダからのパス）と `title`。
 学習した字の形は、画像で決まらないと分かった曲にだけ使う。誤って教えた曲名があれば、先に直しておく。
 
 ```
-python scripts/make_titles.py src/donderfolio/data/titles.json local/check local/check/plays.tsv --select local/screens local/select_titles.tsv --learned local/check/dondafolio.sqlite3
+python scripts/make_titles.py src/donderfolio/data/titles.json local/check local/check/plays.tsv --select local/screens local/select_titles.tsv --learned local/check/donderfolio.sqlite3
 ```
 
 利用者から届いたデータで曲を足すときは、[受け取る側の文書](maintainer/sharing-form.md#確かめて足す)を見る。
