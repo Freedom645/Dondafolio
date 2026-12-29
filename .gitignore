@@ -13,7 +13,7 @@ local/
 *.sqlite3
 *.npz
 *.png
-# 使い方のページに載せる、アプリの画面だけ（scripts/make_screenshots.py が作る）
+# 使い方のページに載せる、アプリの画面だけ（scripts/make_screenshots.py と make_stream_images.py が作る）
 !site/images/*.png
 # アイコン（scripts/make_icon.py が作る）
 !assets/icon.png

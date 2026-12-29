@@ -14,7 +14,8 @@ Dondafolio のコードと文書は MIT ライセンスです（リポジトリ�
 - zip では、データは `_internal/dondafolio/data/` に、アイコンは `_internal/dondafolio/adapters/gui/` と 2 つの exe の中に入っています
 - 楽曲リスト、認識用データ、自己ベストの数字データ、曲名データは、ほかの権利者の著作物を基にしたデータなので、作者が許可できるとは言えません。同梱は作者の判断によるもので、
   ほかの権利者から許可を得ているという意味ではありません
-- 使い方のページに載せているアプリの画面（`site/images/` の `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードと文書と同じ MIT ライセンスです。
+- 使い方のページに載せているアプリと表示ページの画面、共有用の画像（`site/images/` の `stream.png`、`input.png`、`phone-scores.png`、`phone-stats.png`、`share.png`、
+  `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードと文書と同じ MIT ライセンスです。
   同じ場所にある Windows の画面は、MIT ライセンスの対象外です
 - アプリを動かして使うことと、アプリで作った記録やアプリの画面を配信・動画・画像・記事で使うことは、これまでどおり、作者は制限しません。
   作者の権利についてだけの説明で、ゲームの映像や曲名など、ほかの権利者のものは含みません

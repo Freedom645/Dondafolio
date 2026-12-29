@@ -12,7 +12,9 @@ SITE = Path(__file__).resolve().parents[1] / "site"
 PAGE = (SITE / "index.html").read_text(encoding="utf-8")
 APP = {"main.png", "bests.png", "settings.png", "ocr.png"}  # scripts/make_screenshots.py が作るもの
 WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png", "language-options.png", "powershell.png"}  # 手で撮るもの。決まりは docs/release.md
-SCREENSHOTS = APP | WINDOWS
+PAGES = {"stream.png", "input.png", "phone-scores.png", "phone-stats.png"}  # scripts/make_stream_images.py が作るもの
+SHARE = "share.png"  # 同じスクリプトが作る、リンクを共有したときに出る画像。ページの中には出さない
+SCREENSHOTS = APP | PAGES | WINDOWS
 
 
 def test_links_inside_the_page_lead_somewhere():
@@ -37,7 +39,7 @@ def test_nothing_is_loaded_from_outside():
 
 def test_only_the_icon_and_known_screenshots_are_published():
     files = {path.relative_to(SITE).as_posix() for path in SITE.rglob("*") if path.is_file()}
-    assert files == {"index.html", "style.css", "favicon.ico", "sitemap.xml", *(f"images/{name}" for name in SCREENSHOTS)}
+    assert files == {"index.html", "style.css", "favicon.ico", "sitemap.xml", *(f"images/{name}" for name in SCREENSHOTS | {SHARE})}
 
 
 def test_images_are_described():
@@ -54,12 +56,25 @@ def test_the_page_knows_the_size_of_every_image():
 
 def test_images_have_no_metadata():
     """撮った人や PC の情報を残さない。"""
-    for name in SCREENSHOTS:
+    for name in SCREENSHOTS | {SHARE}:
         data, chunks, place = (SITE / "images" / name).read_bytes(), set(), 8
         while place < len(data):
             chunks.add(data[place + 4:place + 8])
             place += 12 + int.from_bytes(data[place:place + 4], "big")
         assert chunks <= {b"IHDR", b"PLTE", b"IDAT", b"IEND"}, name
+
+
+def test_shared_links_show_the_large_image():
+    assert re.findall(r'<meta property="og:image" content="([^"]+)">', PAGE) == [f"{MANUAL_URL}images/{SHARE}"]
+    assert '<meta name="twitter:card" content="summary_large_image">' in PAGE
+    header = (SITE / "images" / SHARE).read_bytes()[16:24]
+    size = [str(int.from_bytes(header[:4], "big")), str(int.from_bytes(header[4:], "big"))]
+    assert size == ["1200", "630"] == re.findall(r'<meta property="og:image:(?:width|height)" content="(\d+)">', PAGE)
+
+
+def test_the_terms_name_every_image_of_the_app():
+    terms = (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
+    assert all(f"`{name}`" in terms for name in APP | PAGES | {SHARE})
 
 
 def test_the_windows_screens_are_shown_under_the_terms():
