@@ -181,6 +181,14 @@ class ResultImages(unittest.TestCase):
             with self.subTest(source=s):
                 self.assertRegex(read(s, "app.js"), rf"if \(e\.has_shot\) Donderfolio\.shotRow\(tr, \w+, {number}\)")
 
+    def test_a_comment_does_not_end_early(self):
+        """コメントの中に閉じる記号があると、直後の指定が効かなくなる。"""
+        for s in ("", *SOURCES):
+            with self.subTest(source=s):
+                rest = re.sub(r"/\*.*?\*/", "", read(s, "style.css") if s else read("common.css"), flags=re.S)
+                self.assertNotIn("*/", rest)
+                self.assertNotIn("/*", rest)
+
     def test_a_hidden_button_is_not_shown(self):
         """display を決めると hidden が効かなくなるので、消し方も決めておく。"""
         self.assertIn(".df-more[hidden] { display: none; }", read("common.css"))

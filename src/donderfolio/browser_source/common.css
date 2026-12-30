@@ -91,6 +91,9 @@ table.df-plays td[data-df="score"]  { width: 82px; font-size: 19px; font-weight:
 table.df-plays td[data-df="update"] { width: 30px; font-size: 0; line-height: 0; white-space: normal; }
 table.df-plays td[data-df="course"] { width: 48px; font-size: 11px; }
 table.df-plays td[data-df="title"]  { font-size: 13px; }
+/* iPhone などの字は PC より幅が広い。7 桁のスコアと 2 桁の★が切れない幅にする */
+html.df-touch table.df-plays td[data-df="score"]  { width: 112px; }
+html.df-touch table.df-plays td[data-df="course"] { width: 58px; }
 table.df-plays .df-crown { width: 22px; height: 18px; vertical-align: middle; }
 table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: center; line-height: 13px; }
 
