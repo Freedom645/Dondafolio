@@ -91,24 +91,25 @@ def test_reasons_follow_the_monitoring():
         "stop": "監視していません", "name": "プレイ履歴で行を選んでください", "undo": "「自己ベスト」で行を選んでください",
         "name_intro": "「曲名の手動登録」で行を選んでください", "tweet": "プレイ履歴がありません",
         "share": "送れる曲がありません。曲名を入力すると送れます",
-        "stream": "設定で「OBS・スマホ用の表示ページを使う」をオンにしてください"}
+        "stream": "設定で「OBS・スマホ用の表示ページを使う」をオンにしてください",
+        "backup": "設定の「記録」で「バックアップ先フォルダ」を選んでください"}
     for status in (MonitorStatus.STARTING, MonitorStatus.RUNNING):
         app.change(status)
         assert app.reasons() == {
             "start": "すでに監視しています", "settings": "監視中は変更できません", "share": "監視中は選べません",
             "name": "監視中は曲名を入力できません", "name_intro": "監視中は曲名を入力できません",
-            "undo": "監視中は取り消せません",
+            "undo": "監視中は取り消せません", "backup": "監視中はバックアップできません",
             "tweet": stopped["tweet"], "stream": stopped["stream"]}
     app.change(MonitorStatus.STOPPING)
     assert {name for name, reason in app.reasons().items() if reason == STOPPING_REASON} == {
-        "start", "stop", "settings", "name", "name_intro", "share", "undo"}
+        "start", "stop", "settings", "name", "name_intro", "share", "undo", "backup"}
     app.window.actions.close()
     assert set(app.reasons().values()) == {CLOSING_REASON} and set(app.reasons()) == PRESSABLE
     assert app.window.controls == ALL_OFF
 
 
 def test_reasons_go_when_rows_are_chosen_and_records_exist():
-    app = App()
+    app = App(Form("live", updates_asked=True, backup_folder="backup"))
     app.presenter._show_records(
         replace(PLAYS, targets=[None], intros=[("1", "")], bests=[("1",), ("2",)], imports=[None, object()]), "", "", "")
     assert set(app.reasons()) == {"stop", "undo", "name", "name_intro", "stream"}
@@ -127,7 +128,7 @@ def test_reasons_while_updating():
     app = App(Form("live", stream=True, updates_asked=True))
     app.window.actions.install_update(NEW)
     assert {name for name, reason in app.reasons().items() if reason == INSTALLING_REASON} == {
-        "start", "settings", "name", "name_intro", "share", "stream", "undo"}
+        "start", "settings", "name", "name_intro", "share", "stream", "undo", "backup"}
     app.installer.events = [InstallCancelled()]
     app.window.tick()
     assert INSTALLING_REASON not in app.reasons().values()
@@ -247,7 +248,7 @@ def test_the_real_help_line(monkeypatch):
         assert line.choice.text() == helps.MAIN["open_folder"]
         window._explain_item(0, "none")
         assert line.choice.text() == ""
-        monkeypatch.setattr(native, "highlighted_item", lambda handle, menu: 3)  # 押せない項目
+        monkeypatch.setattr(native, "highlighted_item", lambda handle, menu: 4)  # 押せない項目
         window._explain_item(0, "none")
         assert line.choice.text() == helps.MAIN["settings"] + "。わざと"
         line.hide("menu")
@@ -255,7 +256,7 @@ def test_the_real_help_line(monkeypatch):
         window.show_settings(Form("live"))
         dialog = window._dialog
         window._root.update()
-        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 27
+        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 31
         dialog.save.event_generate("<Enter>")
         assert dialog.help.choice.text() == helps.SETTINGS["save"] and dialog.message.cget("text") == ""
         dialog.save.event_generate("<Leave>")

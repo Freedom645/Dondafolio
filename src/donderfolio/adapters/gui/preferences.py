@@ -6,6 +6,7 @@ from pathlib import Path
 
 from ...domain.keys import DEFAULT_KEYS, DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, parse_keys
 from ...domain.shot_rule import ShotRule
+from ..backup import BackupPlan, check_target
 from ..files import write_bytes_atomic
 from ..program import app_root
 from ..settings import STREAM_PORT, WatchSettings
@@ -43,6 +44,9 @@ class Form:
     save_images_updated: bool = False  # リザルトの画像を、次の 2 つのうち選んだものを更新したときだけ残す
     save_images_best: bool = True  # ベストスコア
     save_images_crown: bool = True  # 王冠
+    backup_folder: str = ""  # 記録の写しを書き出すフォルダ。空なら書き出さない
+    backup_images: bool = True  # リザルトの画像も書き出す
+    backup_auto: bool = True  # 監視を止めたときに書き出す
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -56,6 +60,7 @@ class Form:
             templates=_absolute(self.templates),
             songs=_absolute(self.songs),
             chart_table=_absolute(self.chart_table),
+            backup_folder=_absolute(self.backup_folder),
             stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
             stream_keys=self.stream and self.stream_keys,
             key_layout="".join(self.key_layout.split()).upper() or DEFAULT_KEYS,
@@ -73,6 +78,20 @@ class Form:
         """画像を残す条件だけを確かめる。使えない値なら ValueError。"""
         if self.save_images and self.save_images_updated and not (self.save_images_best or self.save_images_crown):
             raise ValueError("画像を「更新したときだけ」保存するには、「ベストスコア」か「王冠」を選んでください")
+
+    def check_backup(self) -> None:
+        """バックアップ先だけを確かめる。使えない値なら ValueError。
+
+        書き出すときにも確かめるので、check には入れない。設定ファイルの、ほかの値まで使えなくなるのを避ける。
+        """
+        if plan := self.backup():
+            check_target(plan.folder, plan.target)
+
+    def backup(self) -> BackupPlan | None:
+        """書き出すもの。書き出さないなら None。"""
+        if not self.backup_folder:
+            return None
+        return BackupPlan(Path(self.folder), Path(self.backup_folder), self.backup_images)
 
     def settings(self) -> WatchSettings:
         return WatchSettings(

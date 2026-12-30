@@ -14,6 +14,7 @@ from ...domain.records import course_name
 from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ...domain.song_match import search_titles
+from ..backup import BackupRunner
 from ..monitor import (
     BestImported,
     Failed,
@@ -90,6 +91,13 @@ STREAM_KEYS_TEXT = "入力表示を使用する"
 STREAM_LAN_TEXT = (
     "同一ネットワークからのアクセスを許可\n"
     "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
+)
+BACKUP_FOLDER_TEXT = "バックアップ先フォルダ"
+BACKUP_IMAGES_TEXT = "リザルト画像も含める"
+BACKUP_AUTO_TEXT = "監視を止めたときに自動で書き出す"
+BACKUP_NOTE = (
+    "Google ドライブや OneDrive の同期フォルダを選ぶと、クラウドにも残せます。\n"
+    "リザルト画像にはプレイヤー名が写ります。"
 )
 SCREENSHOT_KEY_CHOICES = tuple(SCREENSHOT_KEYS)
 NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
@@ -207,6 +215,7 @@ class Controls:
     undo: bool = False  # 「自己ベスト」の「取り込んだ値を取り消す」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
     stream: bool = False  # 「OBS・スマホ用ページを開く」
+    backup: bool = False  # 「今すぐバックアップ」
     reasons: Mapping[str, str] = field(default_factory=dict, compare=False)  # 上の名前と、押せない理由
 
     @classmethod
@@ -299,6 +308,10 @@ class Actions(Protocol):
 
     def reload_records(self) -> None:
         """「記録を読み直す」を選んだか、F5 を押した。"""
+        ...
+
+    def back_up(self) -> None:
+        """「今すぐバックアップ」を選んだ。"""
         ...
 
     def select_play(self, index: int | None) -> None:
@@ -417,6 +430,7 @@ def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem
                      explain("stop" if controls.stop else "start"), controls.start or controls.stop),
             MenuItem("データフォルダを開く", actions.open_folder, explain("open_folder")),
             MenuItem("記録を読み直す", actions.reload_records, explain("reload"), key="F5"),
+            MenuItem("今すぐバックアップ", actions.back_up, explain("backup"), controls.backup),
             MenuItem("設定", actions.open_settings, explain("settings"), controls.settings),
             MenuItem("終了", actions.close, explain("close")),
         ]),
@@ -551,7 +565,7 @@ class Presenter:
     def __init__(
         self, window: Window, monitor: Monitor, desktop: Desktop, clock: Callable[[], datetime],
         preferences: Preferences, updates: UpdateChecker, installer: UpdateInstaller,
-        namer: Namer | None = None, pages: PageKeeper | None = None,
+        namer: Namer | None = None, pages: PageKeeper | None = None, backup: BackupRunner | None = None,
     ) -> None:
         self._window = window
         self._monitor = monitor
@@ -562,6 +576,8 @@ class Presenter:
         self._installer = installer
         self._namer = namer or Namer()
         self._pages = pages or PageKeeper(clock)
+        self._backup = backup or BackupRunner(clock)
+        self._backup_due = False  # 監視で記録したものを、まだ自動で書き出していない
         self._pages_running = False  # ウィンドウに出している、表示ページを開けるか
         self._naming = False  # 曲名を記録していて、結果を待っている
         self._records = Records()  # 表に出しているもの
@@ -603,6 +619,7 @@ class Presenter:
     def start(self) -> None:
         if not self._is_editable():
             return
+        self._backup.stop()  # 残りは次の回に写す。終わるのは待たない
         try:
             self._monitor.start(self._form.settings())
         except RuntimeError as error:  # スレッドを作れない
@@ -626,6 +643,7 @@ class Presenter:
         self._closing = True
         if self._installing:
             self._installer.cancel()
+        self._backup.stop()
         self._monitor.stop()
         self._refresh()
         self._take_events()
@@ -654,6 +672,7 @@ class Presenter:
         form = form.normalized()
         try:
             form.check_images()
+            form.check_backup()
         except ValueError as error:
             self._window.show_settings_message(str(error), SettingsTab.RECORDING)
             return
@@ -806,6 +825,34 @@ class Presenter:
     def cancel_update(self) -> None:
         if self._installing:
             self._installer.cancel()
+
+    def back_up(self) -> None:
+        if not self._why_not_back_up():
+            self._start_backup()
+
+    def _start_backup(self) -> None:
+        self._backup_due = False
+        if plan := self._form.backup():
+            self._backup.start(plan)
+            self._refresh()
+
+    def _start_backup_if_due(self) -> None:
+        """監視で記録したものがあれば、止まった後に書き出す。"""
+        if not self._backup_due or self._status != MonitorStatus.STOPPED or self._backup.running:
+            return
+        if not self._form.backup_auto:
+            self._backup_due = False
+        elif self._closing:  # 長く待たせないよう、始めの 1 ファイル（SQLite）だけを写す
+            self._start_backup()
+            self._backup.stop()
+        elif self._is_editable():
+            self._start_backup()
+
+    def _take_backup(self) -> None:
+        if text := self._backup.take():
+            self._log(text)
+            self._refresh()
+        self._start_backup_if_due()
 
     def select_play(self, index: int | None) -> None:
         self._selected = index
@@ -1022,6 +1069,13 @@ class Presenter:
             return INSTALLING_REASON
         return "準備中か、開始できませんでした（詳細は「ログ」タブ）"
 
+    def _why_not_back_up(self) -> str:
+        if busy := self._why_busy("監視中はバックアップできません"):
+            return busy
+        if not self._form.backup_folder:
+            return f"設定の「{SettingsTab.RECORDING}」で「{BACKUP_FOLDER_TEXT}」を選んでください"
+        return "バックアップしています" if self._backup.running else ""
+
     def _why_busy(self, monitoring: str) -> str:
         """止まっているときだけできることを、今できない理由。monitoring は、監視中のときの理由。"""
         if self._closing:
@@ -1122,13 +1176,16 @@ class Presenter:
         events = self._monitor.take_events()
         for event in events:
             self._handle(event)
+        recorded = any(isinstance(event, ResultRecorded | BestImported) for event in events)
+        self._backup_due = self._backup_due or recorded
         # 何件届いても、読むのは 1 回。途中でやめたプレイの、演奏の前の画面は、結果が届かないので、止めたときに出す
         stopped = StatusChanged(MonitorStatus.STOPPED) in events and not self._closing
-        if stopped or any(isinstance(event, ResultRecorded | BestImported) for event in events):
+        if stopped or recorded:
             self.reload_records()
+        self._take_backup()
         if self._closing and self._status == MonitorStatus.STOPPED and not self._closed:
             self._pages.close()  # 監視の最後の結果も送れるよう、監視が止まってから閉じる
-            if self._pages.stopped:
+            if self._pages.stopped and not self._backup.running:
                 self._take_pages()
                 self._closed = True
                 self._window.close()
@@ -1247,6 +1304,7 @@ class Presenter:
             undo=self._why_not_undo(),
             name_intro=self._why_not_name_intro(),
             stream=self._why_not_stream(),
+            backup=self._why_not_back_up(),
         )
 
     def _log(self, text: str) -> None:

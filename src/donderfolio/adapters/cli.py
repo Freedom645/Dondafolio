@@ -25,6 +25,7 @@ from ..application.learning import LearningReport, learn_images
 from ..application.ports import TextReader
 from ..domain.play import COURSE_NAMES, CROWN_NAMES, SCORE_TYPES, PlayResult
 from ..domain.release import Version
+from .backup import BackupRunner
 from .gui.preferences import OpenPreferences, default_preferences
 from .gui.presenter import Presenter, Window
 from .livestream import OpenServer, open_stream_server
@@ -285,20 +286,23 @@ def _gui(args: argparse.Namespace) -> int:
     form = replace(form, **{name: str(value) for name, value in given.items() if value is not None}).normalized()
     pages = PageKeeper(args.clock, args.open_server)
     monitor = Monitor(args.desktop, args.clock, args.open_ocr, pages.connect)
+    backup = BackupRunner(args.clock)
     try:
         updates = UpdateChecker(args.fetch_releases, Version.parse(installed_version() or ""))
         installer = UpdateInstaller(root, download_github_package)
-        Presenter(window, monitor, args.desktop, args.clock, preferences, updates, installer, pages=pages).open(
-            form, "\n".join(filter(None, notices)))
+        Presenter(
+            window, monitor, args.desktop, args.clock, preferences, updates, installer, pages=pages, backup=backup,
+        ).open(form, "\n".join(filter(None, notices)))
         if root:
             finish_update(root)
         window.run()
     except KeyboardInterrupt:
         pass  # 利用者が止めた
     finally:
-        # ウィンドウが思わぬ形で終わっても、監視と表示ページのスレッドを残さない。応答しないウィンドウも残さない
+        # ウィンドウが思わぬ形で終わっても、監視、表示ページ、バックアップのスレッドを残さない。応答しないウィンドウも残さない
         monitor.stop()
         pages.close()
+        backup.stop()
         window.close()
     return 0
 
