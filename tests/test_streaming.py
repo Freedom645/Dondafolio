@@ -14,6 +14,7 @@ from donderfolio.application.song_identifying import IdentifiedSong
 from donderfolio.domain.play import PlayResult
 from donderfolio.domain.records import Best, Music
 from donderfolio.domain.screen import ScreenState
+from donderfolio.domain.tweet import tweet_text
 
 NOON = datetime(2026, 12, 4, 12, 0, 0)
 RESULT = PlayResult(course=3, score=900000, good=500, ok=50, bad=5, combo=300, renda=40, crown=2)
@@ -114,6 +115,62 @@ def test_an_empty_database_gives_empty_lists_and_zero_counts(store):
 def test_requests_that_cannot_be_answered_become_errors(store, type_name, args, code):
     kind, payload = ask(store, type_name, **args)
     assert (kind, payload["code"]) == ("error", code)
+
+
+def record_song(store, at, title="架空の曲", star=8, **change):
+    [song] = store.register_songs([Music(0, "", title, stars=(0, 0, 0, star, 0))])
+    result = replace(RESULT, **{"score_type": "通常", "support": False, "auto": False, **change})
+    store.record({**result_payload(result, at, IdentifiedSong(title, song)), "uid": song.uid})
+
+
+def test_a_tweet_sums_up_the_days_in_the_range(store):
+    record_song(store, datetime(2026, 12, 1, 12), crown=2)
+    record_song(store, datetime(2026, 12, 2, 5, 59), "前の日の曲", crown=2)  # 6 時までは前の日
+    record_song(store, datetime(2026, 12, 2, 6), "二度上がる曲", crown=2)
+    # 3 日は記録が無い
+    record_song(store, datetime(2026, 12, 4, 12), "二度上がる曲", crown=3)
+    record_song(store, datetime(2026, 12, 4, 13), crown=2, score_type="真打")  # 通常では、範囲の前に取っていた
+    record_song(store, datetime(2026, 12, 5, 5, 59), "星の無い曲", star=0, crown=2)
+    record_song(store, datetime(2026, 12, 5, 6), "次の日の曲", crown=4)
+    for day, good in (("2026-12-01", 1000), ("2026-12-02", 100), ("2026-12-04", 20), ("2026-12-05", 1000)):
+        store.finish_session(store.start_session(day), {"good": good})
+    store.start_session("2026-12-04")
+
+    kind, payload = ask(store, "tweet.request", **{"from": "2026-12-02", "to": "20261204"})
+    assert kind == "tweet.response"
+    assert payload == {
+        "request_id": "r1", "from": "2026-12-02", "to": "2026-12-04", "count": 4,
+        "text": "12/2〜12/4\nプレイ数:4、打数:120\n☆8 FC+1\n☆不明 CL+1\n#Donderfolio"}
+
+
+def test_a_tweet_without_dates_is_the_one_of_the_app(store):
+    assert ask(store, "tweet.request")[1] == {
+        "request_id": "r1", "text": None, "from": "2026-12-04", "to": "2026-12-04", "count": 0}
+    record_song(store, datetime(2026, 11, 30, 12))
+    record_song(store, datetime(2026, 12, 1, 12), crown=3)
+    _, payload = ask(store, "tweet.request")
+    assert (payload["from"], payload["to"], payload["count"]) == ("2026-12-01", "2026-12-01", 1)
+    assert payload["text"] == tweet_text(store.last_day()) == "プレイ数:1、打数:0\n☆8 FC+1\n#Donderfolio"
+
+
+def test_a_range_without_plays_has_no_text(store):
+    record(store, NOON)
+    _, payload = ask(store, "tweet.request", **{"from": "2026-12-01", "to": "2026-12-03"})
+    assert (payload["text"], payload["count"]) == (None, 0)
+
+
+@pytest.mark.parametrize("dates", [
+    {"from": "2026-13-01"}, {"to": "きのう"}, {"from": 20261204}, {"from": ""},
+    {"from": "2026-12-05", "to": "2026-12-04"},
+    {"from": "2026-01-01", "to": "2027-01-02"},  # 367 日
+])
+def test_a_wrong_range_is_an_error(store, dates):
+    kind, payload = ask(store, "tweet.request", **dates)
+    assert (kind, payload["code"]) == ("error", "INVALID_REQUEST")
+
+
+def test_the_longest_range_is_366_days(store):
+    assert ask(store, "tweet.request", **{"from": "2026-01-01", "to": "2027-01-01"})[0] == "tweet.response"
 
 
 def test_history_returns_only_the_chart_newest_first(store):

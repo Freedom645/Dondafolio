@@ -34,13 +34,19 @@ def write_atomic(path, text):
     write_bytes_atomic(path, text.encode("utf-8"))
 
 
-def write_bytes_atomic(path, data):
+def write_bytes_atomic(path, data, check=None):
+    """check には、ディスクに書き終えた一時ファイルのパスを渡す。check が例外を出したら、置き換えない。"""
     parent = os.path.dirname(os.path.abspath(path))
     os.makedirs(parent, exist_ok=True)
     tmp = f"{path}.tmp"
     try:
         with open(tmp, "wb") as f:
             f.write(data)
+            if check:  # 書き終える前に置き換えると、停電で前の中身まで失うことがある
+                f.flush()
+                os.fsync(f.fileno())
+        if check:
+            check(tmp)
         _replace(tmp, path)
     except BaseException:
         with contextlib.suppress(OSError):  # 書けなかった理由のほうを伝える

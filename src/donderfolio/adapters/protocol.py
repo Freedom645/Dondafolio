@@ -42,8 +42,10 @@ T_DAY_REQ = "day.request"
 T_DAY_RES = "day.response"
 T_BESTS_REQ = "bests.request"
 T_BESTS_RES = "bests.response"
+T_TWEET_REQ = "tweet.request"
+T_TWEET_RES = "tweet.response"
 
-REQUEST_TYPES = (T_HISTORY_REQ, T_RECENT_REQ, T_DAY_REQ, T_BESTS_REQ)
+REQUEST_TYPES = (T_HISTORY_REQ, T_RECENT_REQ, T_DAY_REQ, T_BESTS_REQ, T_TWEET_REQ)
 
 # エラーコード。認証を持たないので AUTH_* は定義しない
 E_INVALID = "INVALID_REQUEST"
@@ -282,6 +284,17 @@ def bests_response(request_id, total, offset, limit, entries, ts=None, *, score_
     }, ts)
 
 
+def tweet_response(request_id, text, start, end, count, ts=None):
+    """start から end までの成果のツイート文。プレイが無ければ `text` は None。**投稿はしない。**"""
+    return envelope(T_TWEET_RES, {
+        "request_id": request_id,
+        "text": text,
+        "from": start,
+        "to": end,
+        "count": count,
+    }, ts)
+
+
 def error(code, message, request_id=None, ts=None):
     return envelope(T_ERROR, {
         "request_id": request_id,
@@ -340,21 +353,21 @@ def _before(payload, request_id):
     return before
 
 
-def _date(payload, request_id):
-    """`day.request` の `date`。省略なら None（サーバが現在のプレイ日を使う）。
+def _date(payload, request_id, key="date"):
+    """`day.request` の `date` と、`tweet.request` の `from`・`to`。省略なら None（使う日はサーバが決める）。
 
     書式だけ見る。**存在しない日を弾かない**のは、記録が無い日を問い合わせて
     空の集計が返るのは正常だから。
     """
-    date = payload.get("date")
+    date = payload.get(key)
     if date is None:
         return None
     if not isinstance(date, str):
-        raise ProtocolError(E_INVALID, "date は YYYY-MM-DD の文字列です", request_id)
+        raise ProtocolError(E_INVALID, f"{key} は YYYY-MM-DD の文字列です", request_id)
     try:
         datetime.date.fromisoformat(date)
     except ValueError:
-        raise ProtocolError(E_INVALID, "date は YYYY-MM-DD の文字列です",
+        raise ProtocolError(E_INVALID, f"{key} は YYYY-MM-DD の文字列です",
                             request_id) from None
     return date
 
@@ -470,6 +483,12 @@ def parse_request(msg):
 
     if type_name == T_BESTS_REQ:
         return type_name, request_id, _bests_args(payload, request_id)
+
+    if type_name == T_TWEET_REQ:
+        return type_name, request_id, {
+            "start": _date(payload, request_id, "from"),
+            "end": _date(payload, request_id, "to"),
+        }
 
     # history.request
     uid = payload.get("uid")

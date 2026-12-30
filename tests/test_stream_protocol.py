@@ -39,7 +39,7 @@ class Envelope(unittest.TestCase):
             ("state.changed", "select.changed", "play.started", "judge.tick",
              "log.appended", "result.recorded", "day.rolled", "error"))
         self.assertEqual(p.REQUEST_TYPES, ("history.request", "recent.request",
-                                           "day.request", "bests.request"))
+                                           "day.request", "bests.request", "tweet.request"))
 
 
 class MusicObject(unittest.TestCase):
@@ -139,7 +139,7 @@ class Requests(unittest.TestCase):
         """**読み取り専用。** ゲームを操作する要求は仕様に無い。"""
         for t in p.REQUEST_TYPES:
             self.assertTrue(t.endswith(".request"))
-            self.assertIn(t.split(".")[0], ("history", "recent", "day", "bests"))
+            self.assertIn(t.split(".")[0], ("history", "recent", "day", "bests", "tweet"))
 
     def test_day_defaults_and_validation(self):
         self.assertEqual(self.parse("day.request")[2], {"date": None, "days": 7})

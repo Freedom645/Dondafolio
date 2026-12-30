@@ -64,7 +64,7 @@ class ServerTest(unittest.TestCase):
 
     def test_each_browser_source_is_served(self):
         for path in ("/keycount/", "/input/", "/now-playing/", "/song-history/", "/recent/",
-                     "/today/", "/today-stats/", "/scores/", "/plays/", "/log/"):
+                     "/today/", "/today-stats/", "/scores/", "/plays/", "/log/", "/tweet/"):
             with self.subTest(path=path):
                 body = self.get(path).read().decode("utf-8")
                 self.assertIn("common.js", body)
@@ -77,7 +77,7 @@ class ServerTest(unittest.TestCase):
         """
         import re
         for page in ("/keycount/", "/input/", "/now-playing/", "/song-history/", "/recent/",
-                     "/today/", "/today-stats/", "/scores/", "/plays/", "/log/"):
+                     "/today/", "/today-stats/", "/scores/", "/plays/", "/log/", "/tweet/"):
             body = self.get(page).read().decode("utf-8")
             refs = re.findall(r'(?:href|src)="([^"]+)"', body)
             self.assertTrue(refs, page)

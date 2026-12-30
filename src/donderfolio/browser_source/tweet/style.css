@@ -1,0 +1,95 @@
+/* /tweet/ — 成果をツイート（スマホ向け）
+ *
+ * OBS ではなくスマホなどのブラウザで開く前提なので、common.css の透過を上書きする。
+ */
+html, body {
+  background: #1a1a1a;
+}
+
+.df-tweet {
+  width: 480px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 10px 12px 24px;
+  box-sizing: border-box;
+}
+
+.df-tweet h1 {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+
+.df-tweet-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.df-tweet-row > * {
+  flex: 1;
+  min-width: 0;
+}
+
+.df-tweet label {
+  font-size: 12px;
+  color: #aaa;
+}
+
+.df-tweet input,
+.df-tweet textarea,
+.df-tweet button {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 16px;          /* iOS が 16px 未満だと拡大するので下げない */
+  padding: 10px 6px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #262626;
+  color: #fff;
+  color-scheme: dark;
+}
+
+.df-tweet input {
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.df-tweet textarea {
+  display: block;
+  padding: 10px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.df-tweet button {
+  background: #333;
+  cursor: pointer;
+}
+
+.df-tweet button.df-tweet-open {
+  margin-top: 10px;
+  background: #2f6f9f;
+  font-weight: bold;
+}
+
+.df-tweet button:disabled,
+.df-tweet textarea:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.df-tweet-message {
+  min-height: 1.5em;
+  margin: 0 0 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #ffb454;
+}
+
+.df-tweet-note {
+  margin: 12px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #aaa;
+}

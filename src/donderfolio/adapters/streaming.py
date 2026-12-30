@@ -12,9 +12,12 @@ from ..domain import bests, summary
 from ..domain.keycount import business_date
 from ..domain.screen import ScreenState
 from ..domain.timefmt import now_iso, parse_local
+from ..domain.tweet import tweet_text
 from . import protocol
 from .shots import Shots, find_best_shot
 from .store import Store
+
+TWEET_DAYS_MAX = 366  # 1 つのツイート文にまとめられる日数
 
 
 class RequestHandler:
@@ -35,6 +38,8 @@ class RequestHandler:
         if type_name == protocol.T_HISTORY_REQ:
             entries = self._with_shots(self._store.history(args["uid"], args["course"], args["limit"]))
             return [protocol.history_response(request_id, args["uid"], args["course"], entries)]
+        if type_name == protocol.T_TWEET_REQ:
+            return [self._tweet(request_id, args["start"], args["end"])]
         return [self._bests(request_id, args)]
 
     def _with_shots(self, entries: list[dict]) -> list[dict]:
@@ -76,6 +81,19 @@ class RequestHandler:
             notes_by_date=summary.notes_series(self._store.judge_by_date(dates), day, days),
             score_gain=summary.score_gain(results),
         )
+
+    def _tweet(self, request_id: object, start: str | None, end: str | None) -> dict:
+        """省いた日は、一番新しいプレイ日にする。まだプレイが無ければ、今のプレイ日。"""
+        last = self._store.last_date() or business_date(self._clock())
+        first_day, last_day = (date.fromisoformat(day or last) for day in (start, end))
+        if first_day > last_day:
+            raise protocol.ProtocolError(protocol.E_INVALID, "始まりの日が、終わりの日より後です", request_id)
+        if (last_day - first_day).days >= TWEET_DAYS_MAX:
+            raise protocol.ProtocolError(protocol.E_INVALID, f"範囲は {TWEET_DAYS_MAX} 日までです", request_id)
+        plays = self._store.plays_between(first_day.isoformat(), last_day.isoformat())
+        text = tweet_text(plays) if plays.count else None
+        return protocol.tweet_response(request_id, text, plays.start, plays.date, plays.count)
+
 
 LOG_LINES = 300  # 後からつないだページにも見せるログの行数
 

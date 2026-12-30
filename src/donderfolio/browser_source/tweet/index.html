@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Donderfolio - 成果をツイート</title>
+  <link rel="stylesheet" href="../common.css">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" id="custom-theme" href="">
+</head>
+<body>
+  <div class="df-tweet" data-df="root" data-df-source="tweet">
+    <h1>成果をツイート</h1>
+    <div class="df-tweet-row">
+      <button type="button" data-df="today">今日</button>
+      <button type="button" data-df="yesterday">昨日</button>
+      <button type="button" data-df="week">直近 7 日</button>
+    </div>
+    <div class="df-tweet-row">
+      <label>始まり <input type="date" data-df="from"></label>
+      <label>終わり <input type="date" data-df="to"></label>
+    </div>
+    <p class="df-tweet-message" data-df="message" role="status">読み込んでいます…</p>
+    <textarea data-df="text" rows="12" aria-label="ツイートの文" disabled></textarea>
+    <button type="button" class="df-tweet-open" data-df="open" disabled>X の投稿画面を開く</button>
+    <p class="df-tweet-note">
+      文は直せます。ボタンを押すと、この文を入れた X の投稿画面が開きます。押すまで、文は X に送られません。
+      投稿は、開いた画面で行ってください。<br>
+      コピーして使うときは、文を長押しするなどして選んでください。<br>
+      プレイ日は午前 6 時に変わります。
+    </p>
+    <p class="df-status"><span data-df="ws-status">未接続</span></p>
+  </div>
+  <script src="../common.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

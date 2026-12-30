@@ -21,7 +21,7 @@ import os
 import sqlite3
 import threading
 import time
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from dataclasses import asdict, astuple, dataclass, fields, replace
 
 import numpy as np
@@ -174,6 +174,75 @@ def _as_os_error(failure):
         yield
     except sqlite3.Error as error:
         raise OSError(f"{failure}: {error}") from error
+
+
+COPY_SECONDS = 30  # 写すときに、ほかの接続が書き終わるのを待つ上限
+
+
+@dataclass(frozen=True)
+class RecordCounts:
+    """データベースに入った記録の数。取り込んだ値を取り消しても、どれも減らない。"""
+
+    plays: int  # 履歴
+    seen: int  # 選曲画面から取り込んだ回数
+    imported: int  # `scores.tsv` から取り込んだスコアの種類
+
+    @property
+    def empty(self):
+        return not any(astuple(self))
+
+    def is_less_than(self, other):
+        """どれか 1 つでも少ないか。"""
+        return any(mine < theirs for mine, theirs in zip(astuple(self), astuple(other), strict=True))
+
+
+def read_snapshot(path):
+    """データベースの、ある時点の写し（ファイルの中身）と `RecordCounts`。ほかの接続が書いている間も呼べる。
+
+    書く側を待たせないよう、いったんメモリに写す。できなければ OSError か sqlite3.Error。
+    """
+    deadline = time.monotonic() + COPY_SECONDS
+
+    def give_up(status, remaining, total):
+        if time.monotonic() > deadline:
+            raise OSError(f"{os.path.basename(path)} をほかのアプリが使用中です")
+
+    with closing(sqlite3.connect(path)) as source, closing(sqlite3.connect(":memory:")) as copy:
+        source.backup(copy, progress=give_up, sleep=0.05)
+        return copy.serialize(), _count_records(copy)
+
+
+def count_records(data):
+    """データベースのファイルの中身 data にある `RecordCounts`。読めなければ sqlite3.Error。"""
+    with closing(sqlite3.connect(":memory:")) as db:
+        db.deserialize(data)
+        return _count_records(db)
+
+
+def check_snapshot(path):
+    """データベースのファイルが壊れていれば OSError。隣にファイルを作らない。"""
+    with open(path, "rb") as file:
+        data = file.read()
+    with closing(sqlite3.connect(":memory:")) as db:
+        try:
+            db.deserialize(data)
+            found = db.execute("PRAGMA integrity_check").fetchone()[0]
+        except sqlite3.Error as error:
+            found = str(error)
+    if found != "ok":
+        raise OSError(f"写したデータベースが壊れています: {found}")
+
+
+def _count_records(db):
+    tables = {name for name, in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+    def value(table, query):  # 表を足す前の古いデータベースもある
+        return (db.execute(query).fetchone() or (0,))[0] if table in tables else 0
+
+    return RecordCounts(
+        value("play", "SELECT COUNT(*) FROM play"),
+        value("game_best", "SELECT seq FROM sqlite_sequence WHERE name='game_best'"),
+        value("best_import", "SELECT COUNT(*) FROM best_import"))
 
 
 class AlreadyImportedError(Exception):
@@ -797,6 +866,12 @@ class Store:
             out.append(d)
         return out
 
+    def last_result(self):
+        """一番新しい履歴の `(PlayResult, 曲名)`。履歴が無ければ None。"""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM play ORDER BY id DESC LIMIT 1").fetchone()
+        return (_result(row), row["title"]) if row else None
+
     def best_shots(self, uid, course, score_type, score):
         """自己ベストの対象になる履歴のうち、スコアが `score` のものの `(番号, 画像の場所)`。古い順。"""
         if score is None:
@@ -845,14 +920,27 @@ class Store:
             return self._query("WHERE p.id<? ORDER BY p.id DESC LIMIT ?", (before, limit))
         return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
 
+    def last_date(self):
+        """一番新しいプレイ日。プレイが無ければ None。"""
+        with self.lock:
+            return self.db.execute("SELECT MAX(business_date) FROM play").fetchone()[0]
+
     def last_day(self):
         """一番新しいプレイ日の `DayPlays`。プレイが無ければ None。"""
+        date = self.last_date()
+        return self.plays_between(date, date) if date else None
+
+    def plays_between(self, start, end):
+        """プレイ日が start から end まで（どちらも含む。YYYY-MM-DD）の `DayPlays`。"""
         with self.lock:
-            last = self.db.execute(
-                "SELECT business_date AS date, COUNT(*) AS count FROM play WHERE business_date IS NOT NULL"
-                " GROUP BY business_date ORDER BY business_date DESC LIMIT 1").fetchone()
-            if last is None:
-                return None
+            count = self.db.execute(
+                "SELECT COUNT(*) FROM play WHERE business_date BETWEEN ? AND ?", (start, end)).fetchone()[0]
+            # daily_judge と同じく、play_session から出す
+            notes = self.db.execute(
+                "SELECT COALESCE(SUM(good), 0) AS good, COALESCE(SUM(ok), 0) AS ok,"
+                " COALESCE(SUM(bad), 0) AS bad, COALESCE(SUM(renda), 0) AS renda"
+                " FROM play_session WHERE business_date BETWEEN ? AND ? AND status != ?",
+                (start, end, STATUS_PLAYING)).fetchone()
             rows = self.db.execute(
                 "SELECT p.business_date, p.uid, p.course, p.crown,"
                 " COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") + ") AS chart_star"
@@ -860,7 +948,7 @@ class Store:
                 " WHERE p.new_crown = 1 AND p.crown IS NOT NULL ORDER BY p.id").fetchall()
         updates = [CrownUpdate(row["business_date"], row["uid"], row["course"], row["crown"], row["chart_star"] or None)
                    for row in rows]
-        return DayPlays(last["date"], last["count"], self.daily_judge(last["date"])["total"], updates)
+        return DayPlays(end, count, keycount.from_judge(dict(notes))["total"], updates, start)
 
     def day_results(self, date):
         """その日のリザルトを**古い順**に。
