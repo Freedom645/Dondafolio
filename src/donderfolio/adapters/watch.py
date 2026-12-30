@@ -384,9 +384,10 @@ class NotifyingResultOutput(ResultOutput):
     def __init__(self, folder: Path, files: FileOutputs, output: WatchOutput,
                  identify: Callable[[np.ndarray], IdentifiedSong | None] | None = None,
                  *, save_images: bool = True, recorded: Callable[[int], object] = lambda play_id: None,
-                 shot_rule: ShotRule | None = None, detail: Callable[[str], object] = lambda text: None) -> None:
+                 shot_rule: ShotRule | None = None, detail: Callable[[str], object] = lambda text: None,
+                 identify_unseen: Callable[[np.ndarray], IdentifiedSong | None] | None = None) -> None:
         super().__init__(folder, files, output.log, identify, save_images=save_images, recorded=recorded,
-                         shot_rule=shot_rule, detail=detail)
+                         shot_rule=shot_rule, detail=detail, identify_unseen=identify_unseen)
         self._output = output
 
     def result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> dict:
@@ -394,6 +395,10 @@ class NotifyingResultOutput(ResultOutput):
         # まだ書けていない plays.tsv の行と中身を共有しているので、写しを渡す
         self._output.result_recorded(copy.deepcopy(payload))
         return payload
+
+    def _save_unseen(self, payload: dict, song: IdentifiedSong | None, at: datetime, image: np.ndarray) -> None:
+        super()._save_unseen(payload, song, at, image)
+        self._output.result_recorded(copy.deepcopy(payload))
 
 
 def watch(
@@ -488,10 +493,11 @@ def watch(
 
             hints = _title_hints(log)
             intro = SongIdentifier(cutter, store, ocr, musics, log_intro, detail=logged.detail, hints=hints)
+            result_title = SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail, hints)
             song = StartingSong(
                 is_intro,
                 intro.identify,
-                SongIdentifier(ResultTitleCutter(), store, ocr, musics, log, hint, logged.detail, hints).identify,
+                result_title.identify,
                 intro.learn,
                 log,
                 SubtitleIdentifier(cutter, ocr, musics, log_intro, logged.detail).complete,
@@ -530,14 +536,21 @@ def watch(
                     selecting.play_decided(found)
                 return found
 
+            def identify_unseen(image: np.ndarray) -> IdentifiedSong | None:
+                """前に選んだ曲や遊んだ曲とは限らないので、song と selecting を使わず、曲も知らせない。"""
+                nonlocal result_song
+                result_song = found = result_title.identify(image)
+                return found
+
             results = NotifyingResultOutput(
                 folder, files, output, identify_result if song else None, save_images=settings.save_images,
                 recorded=song.recorded if song else lambda play_id: None,
-                shot_rule=settings.shot_rule, detail=logged.detail)
+                shot_rule=settings.shot_rule, detail=logged.detail, identify_unseen=identify_unseen if song else None)
             cleanup.callback(clean_up, results.close)
             # 保存の途中で止められると、recorder はもう知らせないので、セッションが開いたまま残る
             cleanup.callback(clean_up, lambda: results.play_ended_without_result(clock()))
-            recorder = PlayRecorder(make_reader(templates), results, clock, log)
+            key_hint = f"（{settings.screenshot_key} キーを押すと記録できます）" if settings.screenshot_key else ""
+            recorder = PlayRecorder(make_reader(templates), results, clock, log, key_hint)
             cleanup.callback(clean_up, recorder.close)
 
         def start_play() -> None:
@@ -588,8 +601,14 @@ def watch(
 
         screenshots = Screenshots(
             folder, shown_title, log, (lambda: desktop.play_saved_sound()) if settings.screenshot_sound else None)
+
+        def take_image(image: np.ndarray, state: ScreenState | None, at: datetime) -> None:
+            screenshots.save(image, state, at)
+            if recorder and state == ScreenState.RESULT:
+                recorder.request_record(image)
+
         watcher = ScreenWatcher(finder, LayoutScreenReader(), notify, log, observe, observe_select,
-                                screenshots.save, screenshots.failed)
+                                take_image, screenshots.failed)
         if settings.screenshot_key is not None:
             key = ScreenshotKey(settings.screenshot_key, keyboard.open, lambda: watcher.request_image(clock()), log)
             cleanup.callback(clean_up, key.stop)
