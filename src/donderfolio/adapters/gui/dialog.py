@@ -9,6 +9,10 @@ from .help_line import HelpLine
 from .hint_entry import HintEntry
 from .preferences import Form
 from .presenter import (
+    BACKUP_AUTO_TEXT,
+    BACKUP_FOLDER_TEXT,
+    BACKUP_IMAGES_TEXT,
+    BACKUP_NOTE,
     SAVE_ALWAYS_TEXT,
     SAVE_BEST_TEXT,
     SAVE_CROWN_TEXT,
@@ -93,6 +97,9 @@ class SettingsDialog(Dialog):
         self._save_images_best = tkinter.BooleanVar(window, form.save_images_best)
         self._save_images_crown = tkinter.BooleanVar(window, form.save_images_crown)
         self._import_bests = tkinter.BooleanVar(window, form.import_bests)
+        self._backup_folder = tkinter.StringVar(window, form.backup_folder)
+        self._backup_images = tkinter.BooleanVar(window, form.backup_images)
+        self._backup_auto = tkinter.BooleanVar(window, form.backup_auto)
         self._title = tkinter.StringVar(window, form.title)
         self._songs = tkinter.StringVar(window, form.songs)
         self._templates = tkinter.StringVar(window, form.templates)
@@ -147,7 +154,7 @@ class SettingsDialog(Dialog):
         page.columnconfigure(1, weight=1)
         self._place(
             page, 0, "folder", "保存先フォルダ", ttk.Entry(page, textvariable=self._folder, width=60),
-            ttk.Button(page, text="参照…", command=self._choose_folder))
+            ttk.Button(page, text="参照…", command=lambda: self._choose_folder(self._folder, "保存先フォルダ")))
         self.save_images = ttk.Checkbutton(
             page, text=SAVE_IMAGES_TEXT, variable=self._save_images, command=self._show_choices)
         import_bests = ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests)
@@ -188,6 +195,18 @@ class SettingsDialog(Dialog):
         self._place(
             page, 6, "chart_table", "難易度表", HintEntry(page, self._chart_table, "使わない"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._chart_table, "難易度表", "*.tsv")))
+        self._place(
+            page, 7, "backup_folder", BACKUP_FOLDER_TEXT, HintEntry(page, self._backup_folder, "使わない"),
+            ttk.Button(
+                page, text="参照…", command=lambda: self._choose_folder(self._backup_folder, BACKUP_FOLDER_TEXT)))
+        ttk.Label(page, text=BACKUP_NOTE).grid(row=8, column=1, columnspan=2, sticky="w", padx=PAD)
+        for row, text, value, name in (
+            (9, BACKUP_IMAGES_TEXT, self._backup_images, "backup_images"),
+            (10, BACKUP_AUTO_TEXT, self._backup_auto, "backup_auto"),
+        ):
+            box = ttk.Checkbutton(page, text=text, variable=value)
+            box.grid(row=row, column=1, columnspan=2, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+            self._explain(box, name)
 
     def _build_stream(self, page: ttk.Frame) -> None:
         self.stream = ttk.Checkbutton(
@@ -239,7 +258,9 @@ class SettingsDialog(Dialog):
             screenshot=self._screenshot.get(), screenshot_key=self._screenshot_key.get(),
             screenshot_sound=self._screenshot_sound.get(),
             save_images_updated=self._save_images_updated.get(), save_images_best=self._save_images_best.get(),
-            save_images_crown=self._save_images_crown.get())
+            save_images_crown=self._save_images_crown.get(),
+            backup_folder=self._backup_folder.get(), backup_images=self._backup_images.get(),
+            backup_auto=self._backup_auto.get())
 
     def _show_choices(self) -> None:
         """ほかの項目によって選べるかが変わる項目に、今の値を反映する。"""
@@ -270,9 +291,9 @@ class SettingsDialog(Dialog):
         for part, part_name in ((label, name), (field, name), (button, button_name or name)):
             self._explain(part, part_name)
 
-    def _choose_folder(self) -> None:
-        if path := filedialog.askdirectory(parent=self.window, title="保存先フォルダ"):
-            self._folder.set(path)
+    def _choose_folder(self, field: tkinter.StringVar, name: str) -> None:
+        if path := filedialog.askdirectory(parent=self.window, title=name):
+            field.set(path)
 
     def _choose_file(self, field: tkinter.StringVar, name: str, pattern: str) -> None:
         kinds = [(name, pattern), ("すべてのファイル", "*")]
