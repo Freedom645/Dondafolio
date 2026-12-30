@@ -18,7 +18,7 @@ from donderfolio.infra.server import browser_source_root
 ROOT = browser_source_root()
 
 SOURCES = ("keycount", "now-playing", "song-history", "recent", "today", "today-stats",
-           "input", "scores", "log", "tweet")
+           "input", "scores", "plays", "log", "tweet")
 CROWN_SHORT = {0: "failed", 2: "clear", 3: "fc", 4: "dfc"}
 COURSE_SHORT = {0: "easy", 1: "normal", 2: "hard", 3: "oni", 4: "ura"}
 
@@ -61,8 +61,8 @@ class Files(unittest.TestCase):
     def test_the_link_index_separates_pages_for_obs_and_phones(self):
         obs, phone = read("index.html").split("<h2>スマホ用</h2>")
         self.assertIn("<h2>OBS 用</h2>", obs)
-        self.assertEqual(re.findall(r'href="\./([^/]+)/"', phone), ["tweet", "scores", "log"])
-        self.assertEqual(len(re.findall(r'href="\./([^/]+)/"', obs)), len(SOURCES) - 3)
+        self.assertEqual(re.findall(r'href="\./([^/]+)/"', phone), ["tweet", "scores", "plays", "log"])
+        self.assertEqual(len(re.findall(r'href="\./([^/]+)/"', obs)), len(SOURCES) - 4)
 
     def test_every_page_fits_the_width_of_a_phone(self):
         for parts in (("index.html",), *((s, "index.html") for s in SOURCES)):
@@ -150,6 +150,12 @@ class NarrowLists(unittest.TestCase):
         for s in ("recent", "today"):
             self.assertIn("Donderfolio.playRow(", read(s, "app.js"))
 
+    def test_the_pages_for_phones_never_get_wider_than_the_screen(self):
+        for s in ("scores", "plays"):
+            with self.subTest(source=s):
+                self.assertIn("max-width: 100%;", read(s, "style.css"))
+        self.assertIn('class="df-table df-plays"', read("plays", "index.html"))     # 列の幅が決まっている表
+
     def test_every_course_has_a_short_name(self):
         self.assertEqual(len(js_object(read("common.js"), "COURSE_SHORT")), len(COURSES))
 
@@ -169,6 +175,29 @@ class Judges(unittest.TestCase):
         html = read("keycount", "index.html")
         for k in keycount.KEYS + ("total",):
             self.assertIn(f'data-df-val="{k}"', html)
+
+
+class ResultImages(unittest.TestCase):
+
+    def test_the_pages_ask_for_images_only_by_number(self):
+        js = read("common.js")
+        self.assertIn('"/shots/" + Number(id)', js)
+        self.assertIn("長押しで保存できます", js)
+        for s, number in (("plays", "e.id"), ("scores", "e.shot_id")):
+            with self.subTest(source=s):
+                self.assertRegex(read(s, "app.js"), rf"if \(e\.has_shot\) Donderfolio\.shotRow\(tr, \w+, {number}\)")
+
+    def test_a_comment_does_not_end_early(self):
+        """コメントの中に閉じる記号があると、直後の指定が効かなくなる。"""
+        for s in ("", *SOURCES):
+            with self.subTest(source=s):
+                rest = re.sub(r"/\*.*?\*/", "", read(s, "style.css") if s else read("common.css"), flags=re.S)
+                self.assertNotIn("*/", rest)
+                self.assertNotIn("/*", rest)
+
+    def test_a_hidden_button_is_not_shown(self):
+        """display を決めると hidden が効かなくなるので、消し方も決めておく。"""
+        self.assertIn(".df-more[hidden] { display: none; }", read("common.css"))
 
 
 class Snapshot(unittest.TestCase):

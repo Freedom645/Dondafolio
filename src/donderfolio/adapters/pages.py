@@ -7,6 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .livestream import OpenServer, StreamPages, open_stream_server
+from .shots import Shots
 
 THREAD_NAME = "donderfolio-pages"
 TICK_SECONDS = 1.0  # プレイ日の変わり目と、サーバで出たログを見る間隔
@@ -19,6 +20,7 @@ class PageSettings:
     database: Path
     port: int
     lan: bool
+    shots: Shots | None = None  # リザルトの画像も見せる
 
 
 class PageKeeper:
@@ -140,6 +142,7 @@ class PageKeeper:
             return
         if self._pages is None:
             self._pages = StreamPages(
-                wanted.database, wanted.port, self._clock, self._logs.put, self._open_server, lan=wanted.lan)
+                wanted.database, wanted.port, self._clock, self._logs.put, self._open_server,
+                lan=wanted.lan, shots=wanted.shots)
             self._shown = wanted
         self._pages.start()  # 始まっていれば何もしない

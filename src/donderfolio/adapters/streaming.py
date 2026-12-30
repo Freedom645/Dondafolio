@@ -14,34 +14,51 @@ from ..domain.screen import ScreenState
 from ..domain.timefmt import now_iso, parse_local
 from ..domain.tweet import tweet_text
 from . import protocol
+from .shots import Shots, find_best_shot
 from .store import Store
 
 TWEET_DAYS_MAX = 366  # 1 つのツイート文にまとめられる日数
 
 
 class RequestHandler:
-    """`protocol.answer` に渡す handler。clock はローカル時刻。"""
+    """`protocol.answer` に渡す handler。clock はローカル時刻。shots が無ければ、画像は無いものとして答える。"""
 
-    def __init__(self, store: Store, clock: Callable[[], datetime] = datetime.now) -> None:
+    def __init__(self, store: Store, clock: Callable[[], datetime] = datetime.now, shots: Shots | None = None) -> None:
         self._store = store
         self._clock = clock
+        self._shots = shots
 
     def __call__(self, msg: object) -> list[dict]:
         type_name, request_id, args = protocol.parse_request(msg)
         if type_name == protocol.T_RECENT_REQ:
-            return [protocol.recent_response(request_id, self._store.recent(args["limit"]))]
+            entries = self._with_shots(self._store.recent(args["limit"], args["before"]))
+            return [protocol.recent_response(request_id, entries)]
         if type_name == protocol.T_DAY_REQ:
             return [self._day(request_id, args["date"], args["days"])]
         if type_name == protocol.T_HISTORY_REQ:
-            entries = self._store.history(args["uid"], args["course"], args["limit"])
+            entries = self._with_shots(self._store.history(args["uid"], args["course"], args["limit"]))
             return [protocol.history_response(request_id, args["uid"], args["course"], entries)]
         if type_name == protocol.T_TWEET_REQ:
             return [self._tweet(request_id, args["start"], args["end"])]
         return [self._bests(request_id, args)]
 
+    def _with_shots(self, entries: list[dict]) -> list[dict]:
+        """has_shot を、いま画像を見られるかに直す。"""
+        existing = self._shots.existing(self._store, [entry["id"] for entry in entries]) if self._shots else set()
+        return [{**entry, "has_shot": entry["id"] in existing} for entry in entries]
+
+    def _with_best_shot(self, chart: dict, score_type: str) -> dict:
+        """自己ベストを出したプレイの画像があるかと、そのプレイの番号を足す。"""
+        found = None
+        if self._shots and chart["played"]:
+            found = find_best_shot(
+                self._shots.folder, self._store, chart["uid"], chart["course"], score_type, chart["score"])
+        return {**chart, "has_shot": found is not None, "shot_id": found[0] if found else None}
+
     def _bests(self, request_id: object, args: dict) -> dict:
         score_type = args.pop("score_type") or self._store.last_score_type()
         total, page = bests.select(bests.build(*self._store.tables(score_type)), **args)
+        page = [self._with_best_shot(chart, score_type) for chart in page]
         return protocol.bests_response(request_id, total, args["offset"], args["limit"], page, score_type=score_type)
 
     def _day(self, request_id: object, day: str | None, days: int) -> dict:
@@ -53,7 +70,7 @@ class RequestHandler:
             dates = summary.date_range(day, days)
         except OverflowError:  # 西暦 1 年より前にさかのぼる
             raise protocol.ProtocolError(protocol.E_INVALID, "date が古すぎます", request_id) from None
-        results = self._store.day_results(day)
+        results = self._with_shots(self._store.day_results(day))
         sessions = self._store.day_sessions(day)
         return protocol.day_response(
             request_id, day,

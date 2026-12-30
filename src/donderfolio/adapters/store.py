@@ -873,12 +873,20 @@ class Store:
         return (_result(row), row["title"]) if row else None
 
     def best_shots(self, uid, course, score_type, score):
-        """自己ベストの対象になる履歴のうち、スコアが `score` のものの画像の場所。古い順。"""
+        """自己ベストの対象になる履歴のうち、スコアが `score` のものの `(番号, 画像の場所)`。古い順。"""
         if score is None:
             return []
         with self.lock:
-            return [row["shot"] for row in self._eligible_rows(uid, course, score_type)
+            return [(row["id"], row["shot"]) for row in self._eligible_rows(uid, course, score_type)
                     if row["score"] == score and row["shot"]]
+
+    def shots(self, play_ids):
+        """履歴の番号ごとの、画像の場所。画像を残さなかったものと、無い番号は入れない。"""
+        play_ids = list(play_ids)
+        marks = ", ".join("?" * len(play_ids))
+        with self.lock:
+            return {row["id"]: row["shot"] for row in self.db.execute(
+                f"SELECT id, shot FROM play WHERE id IN ({marks}) AND shot IS NOT NULL", play_ids)}
 
     def counts(self):
         with self.lock:
@@ -906,8 +914,10 @@ class Store:
         return self._query("WHERE p.uid=? AND p.course=? ORDER BY p.id DESC LIMIT ?",
                            (uid, course, limit))
 
-    def recent(self, limit=10):
-        """全譜面の直近リザルトを新しい順に。"""
+    def recent(self, limit=10, before=None):
+        """全譜面の直近リザルトを新しい順に。`before` があれば、その番号より前のものだけ。"""
+        if before is not None:
+            return self._query("WHERE p.id<? ORDER BY p.id DESC LIMIT ?", (before, limit))
         return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
 
     def last_date(self):

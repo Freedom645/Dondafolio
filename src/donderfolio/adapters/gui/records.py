@@ -9,9 +9,10 @@ from ...domain.chart_table import ChartEntry, ChartStatus
 from ...domain.records import course_name, crown_name
 from ...domain.tweet import tweet_text
 from ..chart_table import read_chart_table
-from ..naming import ImportedChart, PlayToName, UnreadIntro, find_shot, to_play
+from ..naming import ImportedChart, PlayToName, UnreadIntro, to_play
 from ..recorder import DATABASE
 from ..sharing import TaughtTitle, pick_titles
+from ..shots import find_best_shot
 from ..store import Store
 
 YES = "○"
@@ -92,8 +93,8 @@ def read_records(folder: Path, play_limit: int) -> Records:
 def find_best_image(folder: Path, best: BestScore) -> Path | None:
     """best と同じスコアを出したプレイの、残っている一番古いリザルト画像。読めなければ OSError か sqlite3.Error。"""
     with closing(Store(folder / DATABASE, existing=True)) as store:
-        shots = store.best_shots(best.uid, best.course, best.score_type, best.score)
-    return next((path for shot in shots if (path := find_shot(folder, shot))), None)
+        found = find_best_shot(folder, store, best.uid, best.course, best.score_type, best.score)
+    return found[1] if found else None
 
 
 @dataclass(frozen=True)

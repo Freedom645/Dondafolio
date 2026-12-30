@@ -21,8 +21,10 @@ from .presenter import (
     SCREENSHOT_KEY_CHOICES,
     SCREENSHOT_SOUND_TEXT,
     SCREENSHOT_TEXT,
+    STREAM_HIDE_NAME_TEXT,
     STREAM_KEYS_TEXT,
     STREAM_LAN_TEXT,
+    STREAM_SHOTS_TEXT,
     STREAM_TEXT,
     Actions,
     SettingsTab,
@@ -107,6 +109,8 @@ class SettingsDialog(Dialog):
         self._check_updates = tkinter.BooleanVar(window, form.check_updates)
         self._stream = tkinter.BooleanVar(window, form.stream)
         self._stream_lan = tkinter.BooleanVar(window, form.stream_lan)
+        self._stream_shots = tkinter.BooleanVar(window, form.stream_shots)
+        self._stream_hide_name = tkinter.BooleanVar(window, form.stream_hide_name)
         self._stream_keys = tkinter.BooleanVar(window, form.stream_keys)
         self._key_layout = tkinter.StringVar(window, form.key_layout)
         self._screenshot = tkinter.BooleanVar(window, form.screenshot)
@@ -214,6 +218,11 @@ class SettingsDialog(Dialog):
         self.stream.pack(anchor="w", padx=PAD, pady=PAD)
         self.lan = ttk.Checkbutton(page, text=STREAM_LAN_TEXT, variable=self._stream_lan)
         self.lan.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.shots = ttk.Checkbutton(
+            page, text=STREAM_SHOTS_TEXT, variable=self._stream_shots, command=self._show_stream)
+        self.shots.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.hide_name = ttk.Checkbutton(page, text=STREAM_HIDE_NAME_TEXT, variable=self._stream_hide_name)
+        self.hide_name.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
         self.keys = ttk.Checkbutton(
             page, text=STREAM_KEYS_TEXT, variable=self._stream_keys, command=self._show_stream)
         self.keys.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
@@ -223,7 +232,8 @@ class SettingsDialog(Dialog):
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
         for part, name in (
-            (self.stream, "stream"), (self.lan, "stream_lan"), (self.keys, "stream_keys"), (layout, "key_layout"),
+            (self.stream, "stream"), (self.lan, "stream_lan"), (self.shots, "stream_shots"),
+            (self.hide_name, "stream_hide_name"), (self.keys, "stream_keys"), (layout, "key_layout"),
         ):
             self._explain(part, name)
 
@@ -259,6 +269,7 @@ class SettingsDialog(Dialog):
             screenshot_sound=self._screenshot_sound.get(),
             save_images_updated=self._save_images_updated.get(), save_images_best=self._save_images_best.get(),
             save_images_crown=self._save_images_crown.get(),
+            stream_shots=self._stream_shots.get(), stream_hide_name=self._stream_hide_name.get(),
             backup_folder=self._backup_folder.get(), backup_images=self._backup_images.get(),
             backup_auto=self._backup_auto.get())
 
@@ -268,17 +279,23 @@ class SettingsDialog(Dialog):
             "save_images_always": self.save_always, "save_images_updated": self.save_updated,
             "save_images_best": self.save_best, "save_images_crown": self.save_crown,
             "screenshot_key": self.screenshot_key, "screenshot_sound": self.screenshot_sound,
-            "stream_lan": self.lan, "stream_keys": self.keys, "key_layout": self.layout,
+            "stream_lan": self.lan, "stream_shots": self.shots, "stream_hide_name": self.hide_name, "stream_keys": self.keys, "key_layout": self.layout,
         }
         for name, reason in setting_reasons(self.form()).items():
             choices[name].state(["disabled" if reason else "!disabled"])
         self.help.refresh()
 
     def _show_stream(self) -> None:
-        """表示ページを使わないときは、アクセスの許可と入力表示を選べなくし、選んであれば外す。"""
+        """表示ページを使わないときは、アクセスの許可、画像、入力表示を選べなくし、選んであれば外す。
+
+        画像を見せないときは、名前を隠すほうに戻す。
+        """
         if not self._stream.get():
             self._stream_lan.set(False)
+            self._stream_shots.set(False)
             self._stream_keys.set(False)
+        if not self._stream_shots.get():
+            self._stream_hide_name.set(True)
         self._show_choices()
 
     def _place(self, page: ttk.Widget, row: int, name: str, text: str, field: ttk.Widget, button: ttk.Button,

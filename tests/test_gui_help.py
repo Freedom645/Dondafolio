@@ -13,6 +13,7 @@ from donderfolio.adapters.gui.presenter import (
     INSTALLING_REASON,
     STOPPING_REASON,
     STREAM_LAN_TEXT,
+    STREAM_SHOTS_TEXT,
     Controls,
     HelpChoice,
     Presenter,
@@ -82,6 +83,8 @@ def test_what_leaves_this_computer_is_told():
         assert "GitHub" in helps.SETTINGS[name]
     for words in ("同じネットワークの誰でも", "プレイ履歴とログを見られます"):
         assert words in helps.SETTINGS["stream_lan"] and words in STREAM_LAN_TEXT
+    for words in ("同じネットワークの誰でも", "画像にはプレイヤー名が写ります"):
+        assert words in helps.SETTINGS["stream_shots"] and words in STREAM_SHOTS_TEXT
 
 
 def test_reasons_follow_the_monitoring():
@@ -143,12 +146,16 @@ def test_reasons_of_the_stream_page():
 
 
 def test_settings_that_depend_on_others_have_reasons():
-    everything = Form("live", stream=True, stream_keys=True, screenshot=True, save_images_updated=True)
+    everything = Form(
+        "live", stream=True, stream_keys=True, stream_shots=True, screenshot=True, save_images_updated=True)
     assert not any(setting_reasons(everything).values())
     assert setting_help("key_layout", everything) == helps.SETTINGS["key_layout"]
     stream = "「OBS・スマホ用の表示ページを使う」をオンにしてください"
     assert {name: reason for name, reason in setting_reasons(replace(everything, stream=False)).items() if reason} == {
-        "stream_lan": stream, "stream_keys": stream, "key_layout": stream}
+        "stream_lan": stream, "stream_shots": stream, "stream_hide_name": stream, "stream_keys": stream,
+        "key_layout": stream}
+    assert setting_reasons(replace(everything, stream_shots=False))["stream_hide_name"] == (
+        "「リザルト画像も見られるようにする」をオンにしてください")
     assert setting_reasons(replace(everything, stream_keys=False))["key_layout"] == "「入力表示を使用する」をオンにしてください"
     assert setting_help("screenshot_key", Form("live")).endswith(
         "。「キーを押したときにスクリーンショットを保存」をオンにしてください")
@@ -256,7 +263,7 @@ def test_the_real_help_line(monkeypatch):
         window.show_settings(Form("live"))
         dialog = window._dialog
         window._root.update()
-        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 31
+        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 33
         dialog.save.event_generate("<Enter>")
         assert dialog.help.choice.text() == helps.SETTINGS["save"] and dialog.message.cget("text") == ""
         dialog.save.event_generate("<Leave>")

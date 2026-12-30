@@ -343,6 +343,16 @@ def _limit(payload, request_id):
     return limit
 
 
+def _before(payload, request_id):
+    """`recent.request` の `before`。続きを読むときの、この番号より前。省略なら None（一番新しいものから）。"""
+    before = payload.get("before")
+    if before is None:
+        return None
+    if not _is_int(before) or not 1 <= before < 2 ** 63:  # SQLite の整数に入る範囲
+        raise ProtocolError(E_INVALID, "before は 1 以上の整数で指定してください", request_id)
+    return before
+
+
 def _date(payload, request_id, key="date"):
     """`day.request` の `date` と、`tweet.request` の `from`・`to`。省略なら None（使う日はサーバが決める）。
 
@@ -460,7 +470,10 @@ def parse_request(msg):
         raise ProtocolError(E_INVALID, f"未知の要求です: {type_name!r}", request_id)
 
     if type_name == T_RECENT_REQ:
-        return type_name, request_id, {"limit": _limit(payload, request_id)}
+        return type_name, request_id, {
+            "limit": _limit(payload, request_id),
+            "before": _before(payload, request_id),
+        }
 
     if type_name == T_DAY_REQ:
         return type_name, request_id, {

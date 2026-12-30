@@ -46,6 +46,7 @@ from ..program import installed_version, release_date
 from ..recorder import DATABASE
 from ..settings import InputError, read_songs
 from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
+from ..shots import shown_shots
 from ..update_install import (
     Downloading,
     InstallCancelled,
@@ -92,6 +93,11 @@ STREAM_LAN_TEXT = (
     "同一ネットワークからのアクセスを許可\n"
     "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
 )
+STREAM_SHOTS_TEXT = (
+    "リザルト画像も見られるようにする\n"
+    "（アクセスを許可していると、同じネットワークの誰でも画像を見られます。画像にはプレイヤー名が写ります）"
+)
+STREAM_HIDE_NAME_TEXT = "プレイヤー名を隠す"
 BACKUP_FOLDER_TEXT = "バックアップ先フォルダ"
 BACKUP_IMAGES_TEXT = "リザルト画像も含める"
 BACKUP_AUTO_TEXT = "監視を止めたときに自動で書き出す"
@@ -145,6 +151,7 @@ def setting_reasons(form: Form) -> dict[str, str]:
     no_updated = "" if form.save_images_updated else f"「{SAVE_UPDATED_TEXT}」を選んでください"
     no_screenshot = "" if form.screenshot else f"「{SCREENSHOT_TEXT}」をオンにしてください"
     no_stream = "" if form.stream else f"「{STREAM_TEXT}」をオンにしてください"
+    no_shots = "" if form.stream_shots else f"「{STREAM_SHOTS_TEXT.splitlines()[0]}」をオンにしてください"
     no_keys = "" if form.stream_keys else f"「{STREAM_KEYS_TEXT}」をオンにしてください"
     return {
         "save_images_always": no_images,
@@ -154,6 +161,8 @@ def setting_reasons(form: Form) -> dict[str, str]:
         "screenshot_key": no_screenshot,
         "screenshot_sound": no_screenshot,
         "stream_lan": no_stream,
+        "stream_shots": no_stream,
+        "stream_hide_name": no_stream or no_shots,
         "stream_keys": no_stream,
         "key_layout": no_stream or no_keys,
     }
@@ -1154,7 +1163,7 @@ class Presenter:
         """今の設定で表示ページを出す。変わっていなければ、つながっているページを切らない。"""
         settings = self._form.settings()
         self._pages.show(None if settings.stream_port is None else PageSettings(
-            settings.folder / DATABASE, settings.stream_port, settings.stream_lan))
+            settings.folder / DATABASE, settings.stream_port, settings.stream_lan, shown_shots(settings)))
 
     def _take_pages(self) -> None:
         for text in self._pages.take_logs():

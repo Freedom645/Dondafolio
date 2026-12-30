@@ -31,6 +31,7 @@ from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .screenshots import ScreenshotKey, Screenshots
 from .settings import WatchSettings, load_inputs, make_reader
+from .shots import shown_shots
 from .store import Store
 from .streaming import LOG_LINES
 from .teaching import teaching_hint
@@ -508,7 +509,7 @@ def watch(
         stream: WatchFeed | None = None
         if settings.stream_port is not None and connect_pages is None:
             stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server, lan=settings.stream_lan,
-                                keys=settings.stream_keys, open_keyboard=keyboard.open)
+                                keys=settings.stream_keys, open_keyboard=keyboard.open, shots=shown_shots(settings))
         elif settings.stream_port is not None and (pages := connect_pages()):
             stream = WatchFeed(pages, log, keys=settings.stream_keys, open_keyboard=keyboard.open)
         if stream is not None:

@@ -20,6 +20,7 @@ from ..domain.keys import KeyMap
 from ..domain.screen import ScreenState
 from . import protocol
 from .keyboard import Keyboard, OpenKeyboard, open_raw_keyboard
+from .shots import Shots
 from .store import Store
 from .streaming import LiveEvents, RequestHandler
 
@@ -39,9 +40,13 @@ class Server(Protocol):
         ...
 
 
-# ポート、同じネットワークからのアクセスを許可するか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ。関数はサーバのスレッドから呼ばれる
+# プレイの番号と、小さい画像かを受け取り、送る画像を返す。見せられなければ None
+DrawShot = Callable[[int, bool], bytes | None]
+
+# ポート、同じネットワークからのアクセスを許可するか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ、
+# リザルトの画像を作る関数（見せないなら None）。関数はサーバのスレッドから呼ばれる
 OpenServer = Callable[
-    [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object]], Server]
+    [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object], DrawShot | None], Server]
 
 
 def open_stream_server(
@@ -50,6 +55,7 @@ def open_stream_server(
     on_message: Callable[[str], list[dict]],
     snapshot: Callable[[], list[dict]],
     log: Callable[[str], object],
+    draw_shot: DrawShot | None = None,
 ) -> Server:
     """本物のサーバ。まだ始めない。lan でなければ、この PC の中だけで待ち受ける。infra は使うときに読み込む。"""
     from ..infra.netinfo import ANY_HOSTS
@@ -57,7 +63,8 @@ def open_stream_server(
 
     if not websockets_available():
         raise OSError('websockets がありません。pip install -e ".[stream]" で入れてください')
-    return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log)
+    return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log,
+                        draw_shot=draw_shot)
 
 
 class _Logs:
@@ -181,9 +188,13 @@ class StreamPages:
     """
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
-                 open_server: OpenServer = open_stream_server, *, lan: bool = False) -> None:
-        """database は、まだ無くてもよい。clock はローカル時刻で、サーバのスレッドからも呼ばれる。"""
+                 open_server: OpenServer = open_stream_server, *, lan: bool = False, shots: Shots | None = None) -> None:
+        """database は、まだ無くてもよい。clock はローカル時刻で、サーバのスレッドからも呼ばれる。
+
+        shots があれば、リザルトの画像も見せる。
+        """
         self._database = database
+        self._shots = shots
         self._port = port
         self._lan = lan
         self._clock = clock
@@ -206,9 +217,13 @@ class StreamPages:
         try:
             records = self._records = _Records(self._database, self._logs.put)  # 記録用とは別の接続
             events = LiveEvents(self._broadcast, self._clock)
+            shots = self._shots
 
             def handle(message: object) -> list[dict]:
-                return RequestHandler(records.store(), self._clock)(message)
+                return RequestHandler(records.store(), self._clock, shots)(message)
+
+            def draw_shot(play_id: int, small: bool) -> bytes | None:
+                return shots.picture(records.store(), play_id, small) if shots else None
 
             self._server = self._open_server(
                 self._port,
@@ -216,6 +231,7 @@ class StreamPages:
                 lambda text: protocol.answer(text, handle, self._logs.put),
                 lambda: self._snapshot(events, records),
                 self._logs.put,
+                draw_shot if shots else None,
             )
             self._server.start()
             self._events = events
@@ -395,8 +411,8 @@ class LiveStream(WatchFeed):
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
                  open_server: OpenServer = open_stream_server, *, lan: bool = False, keys: str | None = None,
-                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
-        super().__init__(StreamPages(database, port, clock, log, open_server, lan=lan), log,
+                 open_keyboard: OpenKeyboard = open_raw_keyboard, shots: Shots | None = None) -> None:
+        super().__init__(StreamPages(database, port, clock, log, open_server, lan=lan, shots=shots), log,
                          keys=keys, open_keyboard=open_keyboard)
 
     def start(self) -> None:

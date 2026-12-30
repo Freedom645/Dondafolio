@@ -342,6 +342,64 @@
     tbody.appendChild(tr);
   }
 
+  // ------------------------------------------------------------ リザルトの画像
+  //
+  // 番号だけで頼む。見せてよいかと、プレイヤー名を隠すかは、サーバが決める。
+
+  // 画像のあるプレイの行にする。place の先頭に印を付け、行を押すと大きく出す。
+  function shotRow(tr, place, id) {
+    const mark = document.createElement("button");
+    mark.type = "button";
+    mark.className = "df-shot-mark";
+    mark.setAttribute("data-df", "shot-mark");
+    mark.setAttribute("aria-label", "リザルトの画像を開く");
+    mark.textContent = "画像";
+    place.insertBefore(mark, place.firstChild);
+    tr.classList.add("df-has-shot");
+    tr.addEventListener("click", function () { openShot(id); });
+  }
+
+  // 画面いっぱいに出す。長押しで保存できるよう、ふつうの img のままにし、画像を押しても閉じない。
+  function openShot(id) {
+    const base = "/shots/" + Number(id);
+    const box = document.createElement("div");
+    box.className = "df-shot";
+    box.setAttribute("data-df", "shot");
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "リザルトの画像");
+
+    const img = document.createElement("img");
+    img.alt = "リザルトの画像";
+    img.width = 1920;
+    img.height = 1080;
+    img.style.backgroundImage = 'url("' + base + '/small.jpg")';
+    const note = document.createElement("p");
+    note.textContent = "長押しで保存できます";
+    img.addEventListener("error", function () {
+      img.remove();
+      note.textContent = "画像を表示できません";
+    });
+    img.src = base + ".png";
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "df-more";
+    button.textContent = "閉じる";
+
+    function close() {
+      document.removeEventListener("keydown", onKey);
+      box.remove();
+    }
+    function onKey(ev) { if (ev.key === "Escape") close(); }
+    button.addEventListener("click", close);
+    box.addEventListener("click", function (ev) { if (ev.target === box) close(); });
+    document.addEventListener("keydown", onKey);
+
+    box.append(img, note, button);
+    document.body.appendChild(box);
+    button.focus();
+  }
+
   // ------------------------------------------------------------ 接続
 
   function connect(opts) {
@@ -436,5 +494,6 @@
     shortTime: shortTime,
     clockTime: clockTime,
     shortDate: shortDate,
+    shotRow: shotRow,
   };
 })(window);
