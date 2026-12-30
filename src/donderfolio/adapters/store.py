@@ -910,14 +910,27 @@ class Store:
         """全譜面の直近リザルトを新しい順に。"""
         return self._query("ORDER BY p.id DESC LIMIT ?", (limit,))
 
+    def last_date(self):
+        """一番新しいプレイ日。プレイが無ければ None。"""
+        with self.lock:
+            return self.db.execute("SELECT MAX(business_date) FROM play").fetchone()[0]
+
     def last_day(self):
         """一番新しいプレイ日の `DayPlays`。プレイが無ければ None。"""
+        date = self.last_date()
+        return self.plays_between(date, date) if date else None
+
+    def plays_between(self, start, end):
+        """プレイ日が start から end まで（どちらも含む。YYYY-MM-DD）の `DayPlays`。"""
         with self.lock:
-            last = self.db.execute(
-                "SELECT business_date AS date, COUNT(*) AS count FROM play WHERE business_date IS NOT NULL"
-                " GROUP BY business_date ORDER BY business_date DESC LIMIT 1").fetchone()
-            if last is None:
-                return None
+            count = self.db.execute(
+                "SELECT COUNT(*) FROM play WHERE business_date BETWEEN ? AND ?", (start, end)).fetchone()[0]
+            # daily_judge と同じく、play_session から出す
+            notes = self.db.execute(
+                "SELECT COALESCE(SUM(good), 0) AS good, COALESCE(SUM(ok), 0) AS ok,"
+                " COALESCE(SUM(bad), 0) AS bad, COALESCE(SUM(renda), 0) AS renda"
+                " FROM play_session WHERE business_date BETWEEN ? AND ? AND status != ?",
+                (start, end, STATUS_PLAYING)).fetchone()
             rows = self.db.execute(
                 "SELECT p.business_date, p.uid, p.course, p.crown,"
                 " COALESCE(p.star, " + STAR_OF_COURSE.format(c="p.course") + ") AS chart_star"
@@ -925,7 +938,7 @@ class Store:
                 " WHERE p.new_crown = 1 AND p.crown IS NOT NULL ORDER BY p.id").fetchall()
         updates = [CrownUpdate(row["business_date"], row["uid"], row["course"], row["crown"], row["chart_star"] or None)
                    for row in rows]
-        return DayPlays(last["date"], last["count"], self.daily_judge(last["date"])["total"], updates)
+        return DayPlays(end, count, keycount.from_judge(dict(notes))["total"], updates, start)
 
     def day_results(self, date):
         """その日のリザルトを**古い順**に。
