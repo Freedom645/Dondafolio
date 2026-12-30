@@ -31,6 +31,8 @@ class WatchSettings:
     screenshot_key: str | None = None  # 押すとスクリーンショットを残すキー（`F8` など）。None なら受け取らない
     screenshot_sound: bool = True  # スクリーンショットを残したときに音を鳴らす
     shot_rule: ShotRule | None = None  # save_images のとき、どれを更新したら画像を残すか。None なら毎回残す
+    stream_shots: bool = False  # 配信ページで、保存先のリザルトの画像も見せる
+    stream_hide_name: bool = True  # その画像の、称号とプレイヤー名を塗りつぶす
 
 
 def check_settings(settings: WatchSettings) -> None:

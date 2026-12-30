@@ -18,7 +18,7 @@ from donderfolio.infra.server import browser_source_root
 ROOT = browser_source_root()
 
 SOURCES = ("keycount", "now-playing", "song-history", "recent", "today", "today-stats",
-           "input", "scores", "log")
+           "input", "scores", "plays", "log")
 CROWN_SHORT = {0: "failed", 2: "clear", 3: "fc", 4: "dfc"}
 COURSE_SHORT = {0: "easy", 1: "normal", 2: "hard", 3: "oni", 4: "ura"}
 
@@ -144,6 +144,12 @@ class NarrowLists(unittest.TestCase):
         for s in ("recent", "today"):
             self.assertIn("Donderfolio.playRow(", read(s, "app.js"))
 
+    def test_the_pages_for_phones_never_get_wider_than_the_screen(self):
+        for s in ("scores", "plays"):
+            with self.subTest(source=s):
+                self.assertIn("max-width: 100%;", read(s, "style.css"))
+        self.assertIn('class="df-table df-plays"', read("plays", "index.html"))     # 列の幅が決まっている表
+
     def test_every_course_has_a_short_name(self):
         self.assertEqual(len(js_object(read("common.js"), "COURSE_SHORT")), len(COURSES))
 
@@ -163,6 +169,21 @@ class Judges(unittest.TestCase):
         html = read("keycount", "index.html")
         for k in keycount.KEYS + ("total",):
             self.assertIn(f'data-df-val="{k}"', html)
+
+
+class ResultImages(unittest.TestCase):
+
+    def test_the_pages_ask_for_images_only_by_number(self):
+        js = read("common.js")
+        self.assertIn('"/shots/" + Number(id)', js)
+        self.assertIn("長押しで保存できます", js)
+        for s, number in (("plays", "e.id"), ("scores", "e.shot_id")):
+            with self.subTest(source=s):
+                self.assertRegex(read(s, "app.js"), rf"if \(e\.has_shot\) Donderfolio\.shotRow\(tr, \w+, {number}\)")
+
+    def test_a_hidden_button_is_not_shown(self):
+        """display を決めると hidden が効かなくなるので、消し方も決めておく。"""
+        self.assertIn(".df-more[hidden] { display: none; }", read("common.css"))
 
 
 class Snapshot(unittest.TestCase):

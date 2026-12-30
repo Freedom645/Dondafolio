@@ -53,7 +53,7 @@ class App:
         self.calls.append("入れ替え")
         return self.installer.accepts
 
-    def _open(self, port, lan, on_message, snapshot, log):
+    def _open(self, port, lan, on_message, snapshot, log, draw_shot):
         app = self
         assert port == STREAM_PORT
         self.calls.append("作る")
@@ -176,6 +176,16 @@ def test_only_the_settings_of_the_pages_restart_the_server(make, form, tmp_path)
     assert app.lans == [False, True, True, False, False]
     app.close()
     assert app.calls == [*expected, "止める"]
+
+
+def test_showing_the_result_images_takes_effect_when_saved(make, form):
+    app = make(form)
+    app.wait_until_shown()
+    expected = list(STARTED)
+    for values in ({"stream_shots": True}, {"stream_hide_name": False}, {"stream_shots": False}):
+        app.change(**values)
+        expected += ["止める", *STARTED]
+        assert app.calls == expected, values
 
 
 def test_a_server_that_cannot_start_is_tried_again_by_watching(make, form):

@@ -4,6 +4,7 @@
 // ページの一覧の QR コードから開ける。
 //
 // まだ遊んでいない譜面は、★が分かっているものだけを出す。
+// 自己ベストを出したプレイの画像があれば（has_shot）、行を押すと大きく出す。
 //
 //   ?limit=50   1 回に読む件数（1〜200）
 //   ?sort=star  最初の並び（star / score / crown / play_count / title）
@@ -84,6 +85,7 @@
         sub.textContent = e.subtitle;
         title.appendChild(sub);
       }
+      if (e.has_shot) Donderfolio.shotRow(tr, title, e.shot_id);
       Donderfolio.courseCell(Donderfolio.cell(tr, "course"), e);
       Donderfolio.cell(tr, "score", "df-num").textContent = e.played ? Donderfolio.num(e.score) : "—";
       Donderfolio.crownCell(Donderfolio.cell(tr, "crown"), e.played ? e.crown : null);

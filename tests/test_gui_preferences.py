@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from donderfolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, default_preferences
+from donderfolio.adapters.shots import Shots, shown_shots
 from donderfolio.adapters.songs import BUNDLED_SONGS
 from donderfolio.adapters.teaching import teaching_hint
 from donderfolio.domain.shot_rule import ShotRule
@@ -79,6 +80,19 @@ def test_the_chart_table_is_remembered(tmp_path, preferences, monkeypatch):
 def test_other_computers_are_shut_out_when_streaming_is_turned_off():
     assert Form("out", stream=True, stream_lan=True).normalized().stream_lan is True
     assert Form("out", stream=False, stream_lan=True).normalized().stream_lan is False
+
+
+def test_result_images_are_not_shown_until_it_is_chosen(tmp_path, preferences):
+    write(preferences, '{"stream": true, "stream_lan": true}')  # この項目が無かったころの設定
+    assert shown_shots(preferences.load().settings()) is None
+    for hide in (True, False):
+        preferences.save(Form(str(tmp_path), stream=True, stream_shots=True, stream_hide_name=hide))
+        assert shown_shots(preferences.load().settings()) == Shots(tmp_path, hide)
+    # 見せるのをやめたら、次に見せるときは、また名前を隠すところから始める
+    for form in (Form("out", stream=False, stream_shots=True, stream_hide_name=False),
+                 Form("out", stream=True, stream_shots=False, stream_hide_name=False)):
+        form = form.normalized()
+        assert (form.stream_shots, form.stream_hide_name, shown_shots(form.settings())) == (False, True, None)
 
 
 def test_key_input_is_off_until_it_is_chosen(tmp_path, preferences):

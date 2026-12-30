@@ -27,10 +27,12 @@ import logging
 import mimetypes
 import os
 import posixpath
+import re
 import socket
 import sys
 import threading
 import urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 from . import netinfo
 
@@ -41,6 +43,9 @@ WS_PATH = "/v1"
 INDEX = "index.html"
 
 CLOSE_LIMIT = 2.0   # 止めるとき、つながっている相手の後始末を待つ上限（秒）
+# 要求を受けてから送り終えるまでの上限（秒）。websockets の既定の 10 秒では、
+# 電波の弱いスマホに大きい画像を送り終える前に切ってしまう
+SEND_LIMIT = 30.0
 
 # ページを急に閉じられただけでも、websockets は標準エラーに長い例外を出す。それを止める
 _logger = logging.getLogger("donderfolio.stream")
@@ -50,6 +55,11 @@ _logger.addHandler(logging.NullHandler())
 # **`browser_source/` の中に同じ名前を置かないこと**（こちらが先に応える）
 ADDRESSES_PATH = "/addresses.json"      # この PC で開ける URL の一覧
 QR_PATH = "/qr.svg"                     # ?d=<URL> の QR コード
+SHOTS_PATH = "/shots/"                  # リザルトの画像。設定で選んだときだけ
+
+# 受け取るのは、SQLite の整数に収まるプレイの番号だけ
+SHOT = re.compile(SHOTS_PATH + r"([0-9]{1,18})(\.png|/small\.jpg)")
+SHOT_WORKERS = 2    # 同時に作る画像の数
 
 
 def browser_source_root():
@@ -125,10 +135,13 @@ class StreamServer:
     運ぶだけで、メッセージの仕様を知らない。
     `snapshot() -> list[dict]` は接続直後に送る現在値。
     `on_message`・`snapshot`・`log` は、サーバのスレッドからも呼ばれる。
+    `draw_shot(番号, 小さい画像か) -> bytes | None` は、リザルトの画像を返す。
+    時間がかかるので、また別のスレッドから、同時に `SHOT_WORKERS` 個まで呼ぶ。
+    無ければ、画像を見せない。
     """
 
     def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, root=None,
-                 on_message=None, snapshot=None, origins=None, log=None):
+                 on_message=None, snapshot=None, origins=None, log=None, draw_shot=None):
         self.host = host
         self.port = port
         self.root = os.path.abspath(root or browser_source_root())
@@ -138,6 +151,9 @@ class StreamServer:
         self._auto_origins = origins is None
         self.origins = default_origins(host, port) if origins is None else list(origins)
         self.log = log or (lambda msg: None)
+        self.draw_shot = draw_shot
+        self._shot_hosts = frozenset()      # 画像を渡してよい Host。待ち受けるときに決める
+        self._shot_threads = None
         self._loop = None
         self._thread = None
         self._server = None
@@ -166,7 +182,7 @@ class StreamServer:
             self.log(f"  ブラウザソース  {url}")
         if self.lan_urls():
             self.log("  ※ LAN に公開しています。同じネットワークの誰でも"
-                     "プレイ履歴を見られます（認証はありません）")
+                     f"プレイ履歴{'とリザルトの画像' if self.draw_shot else ''}を見られます（認証はありません）")
         return self
 
     # ---------------------------------------------------------------- 案内
@@ -225,13 +241,18 @@ class StreamServer:
             sock = socket.create_server((host, 0))
             self.port = sock.getsockname()[1]
             host, port, kwargs = None, None, {"sock": sock}
+        own = default_origins(self.host, self.port)
         if self._auto_origins:
-            self.origins = default_origins(self.host, self.port)
+            self.origins = own
+        self._shot_hosts = frozenset(
+            origin.removeprefix("http://").lower() for origin in own if origin and origin.startswith("http://"))
+        self._shot_threads = ThreadPoolExecutor(SHOT_WORKERS, "donderfolio-shot")   # スレッドは、使うときにできる
 
         server = await serve(self._handle, host, port,
                              origins=self.origins,
                              process_request=self._http,
                              logger=_logger,
+                             open_timeout=SEND_LIMIT, close_timeout=SEND_LIMIT,
                              ping_interval=20, ping_timeout=20, **kwargs)
         try:
             self._server = server
@@ -239,6 +260,7 @@ class StreamServer:
             await self._wake.wait()   # stop() を待つ
         finally:
             self._server = None
+            self._shot_threads.shutdown(wait=False, cancel_futures=True)
             server.close()
             # 応答しない相手がいても、止めるのを待たせない。残りは asyncio.run が取り消す
             with contextlib.suppress(asyncio.TimeoutError):
@@ -292,13 +314,15 @@ class StreamServer:
     # ------------------------------------------------------------ 静的配信
 
     def _http(self, conn, request):
-        """WebSocket 以外の要求をさばく。None を返すと Upgrade に進む。"""
+        """WebSocket 以外の要求をさばく。None を返すと Upgrade に進む。画像のときはコルーチンを返す。"""
         from websockets.datastructures import Headers
         from websockets.http11 import Response
 
         path, _, query = request.path.partition("?")
         if path == WS_PATH:
             return None
+        if path.startswith(SHOTS_PATH):
+            return self._shot(path, request.headers.get_all("Host"))
         if path == ADDRESSES_PATH:
             return _json(Response, Headers, self.addresses())
         if path == QR_PATH:
@@ -334,6 +358,40 @@ class StreamServer:
             "Content-Length": str(len(body)),
             "Cache-Control": "no-store",
         }), body)
+
+    async def _shot(self, path, hosts):
+        """リザルトの画像。見せられなければ、理由によらず同じ 404 を返す。
+
+        **`Host` を確かめる。** よそのサイトが、自分の名前の向き先をこの PC に
+        変えると、ブラウザは同じサイトの画像とみなして中身を読ませてしまう。
+        """
+        from websockets.datastructures import Headers
+        from websockets.http11 import Response
+
+        if len(hosts) != 1 or hosts[0].strip().lower() not in self._shot_hosts:
+            response = _text(Response, Headers, 403, "Forbidden", "このアドレスでは開けません")
+        elif (body := await self._draw(SHOT.fullmatch(path))) is None:
+            response = _text(Response, Headers, 404, "Not Found", "見つかりません")
+        else:
+            response = Response(200, "OK", Headers({
+                "Content-Type": "image/png" if path.endswith(".png") else "image/jpeg",
+                "Content-Length": str(len(body)),
+            }), body)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
+        return response
+
+    async def _draw(self, found):
+        """`SHOT` に合ったものから画像を作る。作れなければ None。"""
+        if found is None or self.draw_shot is None:
+            return None
+        try:
+            return await asyncio.get_running_loop().run_in_executor(
+                self._shot_threads, self.draw_shot, int(found[1]), found[2] != ".png")
+        except Exception as e:  # noqa: BLE001 - 1 枚の失敗で待ち受けを止めない
+            if not self._stopping.is_set():
+                self.log(f"リザルトの画像を出せません: {type(e).__name__}")
+            return None
 
     def _resolve(self, path):
         """URL パスを `browser_source/` 以下の実ファイルに落とす。

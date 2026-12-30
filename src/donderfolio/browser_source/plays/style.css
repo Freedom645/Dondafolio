@@ -1,0 +1,26 @@
+/* /plays/ — プレイ履歴（スマホ向け）。/scores/ と同じく、普通のページとして読めるようにする */
+html, body {
+  background: #1a1a1a;
+}
+
+.df-history {
+  width: 640px;
+  max-width: 100%;
+  margin: 0 auto;
+  padding: 8px 8px 24px;
+  box-sizing: border-box;
+}
+
+/* 指で押せる高さにする */
+.df-history table.df-plays td {
+  padding: 8px 4px 8px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+/* 曲名の下に、画像の印と日時を小さく添える */
+.df-history-time {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: #999;
+}

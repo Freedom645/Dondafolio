@@ -221,6 +221,76 @@ table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: cen
 .df-bar-row.df-empty .lbl,
 .df-bar-row.df-empty .val { color: #666; }
 
+/* -------------------------------------------------- 一覧の続きを読むボタン（スマホ向けのページ） */
+.df-more {
+  display: block;
+  width: 100%;
+  margin-top: 12px;
+  font: inherit;
+  font-size: 15px;
+  padding: 10px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #333;
+  color: #ddd;
+  cursor: pointer;
+}
+
+.df-more[hidden] { display: none; }
+.df-more:hover { background: #3d3d3d; }
+
+/* -------------------------------------------------- リザルトの画像
+ * 印と、大きく出す画面。common.js の shotRow() と openShot() が作る。
+ */
+.df-has-shot { cursor: pointer; }
+
+.df-shot-mark {
+  margin: 0 6px 0 0;
+  padding: 0 5px;
+  border: 1px solid #66ccff;
+  border-radius: 3px;
+  background: transparent;
+  color: #66ccff;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.df-shot {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 8px;
+  box-sizing: border-box;
+  overflow: auto;
+  background: rgba(0, 0, 0, 0.92);
+}
+
+/* 横に持っても、下の文とボタンまで入る大きさにする。小さい画像を下に敷き、大きい画像が届くまで見せる */
+.df-shot img {
+  width: min(100%, calc((100vh - 110px) * 16 / 9));
+  height: auto;
+  background-size: 100% 100%;
+}
+
+.df-shot p {
+  margin: 0;
+  font-size: 13px;
+  color: #ccc;
+}
+
+.df-shot .df-more {
+  width: auto;
+  margin: 0;
+  padding: 8px 28px;
+}
+
 [data-df="empty-row"] {
   color: #888;
   padding-top: 6px;

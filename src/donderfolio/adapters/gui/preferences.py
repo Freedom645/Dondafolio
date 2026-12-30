@@ -43,6 +43,8 @@ class Form:
     save_images_updated: bool = False  # リザルトの画像を、次の 2 つのうち選んだものを更新したときだけ残す
     save_images_best: bool = True  # ベストスコア
     save_images_crown: bool = True  # 王冠
+    stream_shots: bool = False  # 表示ページで、リザルトの画像も見られるようにする
+    stream_hide_name: bool = True  # その画像の、称号とプレイヤー名を塗りつぶす
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -58,6 +60,9 @@ class Form:
             chart_table=_absolute(self.chart_table),
             stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
             stream_keys=self.stream and self.stream_keys,
+            stream_shots=self.stream and self.stream_shots,
+            # 画像をまた見せるときに、知らないうちに名前を出さない
+            stream_hide_name=self.stream_hide_name or not (self.stream and self.stream_shots),
             key_layout="".join(self.key_layout.split()).upper() or DEFAULT_KEYS,
         )
 
@@ -90,6 +95,8 @@ class Form:
             screenshot_key=self.screenshot_key if self.screenshot else None,
             screenshot_sound=self.screenshot_sound,
             shot_rule=ShotRule(self.save_images_best, self.save_images_crown) if self.save_images_updated else None,
+            stream_shots=self.stream and self.stream_shots,
+            stream_hide_name=self.stream_hide_name,
         )
 
 
