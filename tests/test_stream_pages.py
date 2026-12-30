@@ -70,8 +70,8 @@ class Keeping(NoServer):
 
     made: list["Keeping"] = []
 
-    def __init__(self, port, lan, on_message, snapshot, log, draw_shot):
-        super().__init__(port, lan, on_message, snapshot, log, draw_shot)
+    def __init__(self, port, lan, on_message, snapshot, log, draw_shot, draw_merged):
+        super().__init__(port, lan, on_message, snapshot, log, draw_shot, draw_merged)
         self.sent, self.snapshot = [], snapshot
         self.made.append(self)
 

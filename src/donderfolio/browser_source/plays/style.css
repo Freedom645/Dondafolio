@@ -24,3 +24,42 @@ html, body {
   font-size: 11px;
   color: #999;
 }
+
+.df-history .df-choose { margin: 0 0 8px; }
+
+.df-check {
+  width: 18px;
+  height: 18px;
+  margin: 0 6px 0 0;
+  vertical-align: middle;
+}
+
+/* 選んでいる間、画面の下に残す */
+.df-merge {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 10px 0;
+  border-top: 1px solid #555;
+  background: #1a1a1a;
+  font-size: 14px;
+}
+
+.df-merge[hidden] { display: none; }
+.df-merge label { text-align: right; }
+.df-merge .df-more { margin: 0; }
+.df-merge .df-more:disabled { opacity: 0.45; cursor: default; }
+
+.df-merge select {
+  font: inherit;
+  font-size: 16px;          /* iOS が 16px 未満だと拡大するので下げない */
+  padding: 6px;
+  border: 1px solid #555;
+  border-radius: 6px;
+  background: #262626;
+  color: #fff;
+}

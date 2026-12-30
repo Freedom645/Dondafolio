@@ -350,7 +350,7 @@ def test_a_new_day_is_told_once(out):
 class NoServer:
     """何もしないサーバ。"""
 
-    def __init__(self, port, lan, on_message, snapshot, log, draw_shot):
+    def __init__(self, port, lan, on_message, snapshot, log, draw_shot, draw_merged):
         self.stopped = 0
 
     def start(self):
