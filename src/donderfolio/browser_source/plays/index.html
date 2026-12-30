@@ -10,6 +10,7 @@
 </head>
 <body>
   <div class="df-history" data-df="root" data-df-source="plays">
+    <button type="button" class="df-more df-choose" data-df="choose" hidden>画像を選ぶ</button>
     <table class="df-table df-plays">
       <tbody data-df="plays-list">
         <tr><td colspan="5" data-df="empty-row">読み込んでいます…</td></tr>
@@ -18,6 +19,17 @@
 
     <button type="button" class="df-more" data-df="more" hidden>もっと見る</button>
     <p class="df-status"><span data-df="ws-status">未接続</span></p>
+    <div class="df-merge" data-df="merge-bar" hidden>
+      <span data-df="count" role="status"></span>
+      <label>形
+        <select data-df="layout">
+          <option value="crop">結果だけ</option>
+          <option value="full">画面全体</option>
+        </select>
+      </label>
+      <button type="button" class="df-more" data-df="merge" disabled>1 枚にまとめる</button>
+      <button type="button" class="df-more" data-df="cancel">選択をやめる</button>
+    </div>
   </div>
   <script src="../common.js"></script>
   <script src="app.js"></script>

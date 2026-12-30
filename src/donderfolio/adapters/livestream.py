@@ -42,11 +42,14 @@ class Server(Protocol):
 
 # プレイの番号と、小さい画像かを受け取り、送る画像を返す。見せられなければ None
 DrawShot = Callable[[int, bool], bytes | None]
+# プレイの番号の列と、並べる形を受け取り、1 枚にまとめた画像を返す。見せられなければ None
+DrawMerged = Callable[[Sequence[int], str], bytes | None]
 
 # ポート、同じネットワークからのアクセスを許可するか、届いた 1 通への返事を作る関数、接続直後に送る値を返す関数、ログ、
-# リザルトの画像を作る関数（見せないなら None）。関数はサーバのスレッドから呼ばれる
+# リザルトの画像を作る関数と、まとめた画像を作る関数（見せないなら None）。関数はサーバのスレッドから呼ばれる
 OpenServer = Callable[
-    [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object], DrawShot | None], Server]
+    [int, bool, Callable[[str], list[dict]], Callable[[], list[dict]], Callable[[str], object], DrawShot | None,
+     DrawMerged | None], Server]
 
 
 def open_stream_server(
@@ -56,6 +59,7 @@ def open_stream_server(
     snapshot: Callable[[], list[dict]],
     log: Callable[[str], object],
     draw_shot: DrawShot | None = None,
+    draw_merged: DrawMerged | None = None,
 ) -> Server:
     """本物のサーバ。まだ始めない。lan でなければ、この PC の中だけで待ち受ける。infra は使うときに読み込む。"""
     from ..infra.netinfo import ANY_HOSTS
@@ -64,7 +68,7 @@ def open_stream_server(
     if not websockets_available():
         raise OSError('websockets がありません。pip install -e ".[stream]" で入れてください')
     return StreamServer(ANY_HOSTS[0] if lan else DEFAULT_HOST, port, on_message=on_message, snapshot=snapshot, log=log,
-                        draw_shot=draw_shot)
+                        draw_shot=draw_shot, draw_merged=draw_merged)
 
 
 class _Logs:
@@ -225,6 +229,9 @@ class StreamPages:
             def draw_shot(play_id: int, small: bool) -> bytes | None:
                 return shots.picture(records.store(), play_id, small) if shots else None
 
+            def draw_merged(play_ids: Sequence[int], layout: str) -> bytes | None:
+                return shots.merged(records.store(), play_ids, layout) if shots else None
+
             self._server = self._open_server(
                 self._port,
                 self._lan,
@@ -232,6 +239,7 @@ class StreamPages:
                 lambda: self._snapshot(events, records),
                 self._logs.put,
                 draw_shot if shots else None,
+                draw_merged if shots else None,
             )
             self._server.start()
             self._events = events

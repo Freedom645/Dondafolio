@@ -282,6 +282,13 @@ table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: cen
   background-size: 100% 100%;
 }
 
+/* まとめた画像は、縦横の比が枚数で変わる。文と 2 つのボタンまで入る大きさにする */
+.df-shot img.df-merged {
+  width: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 160px);
+}
+
 .df-shot p {
   margin: 0;
   font-size: 13px;
@@ -292,6 +299,7 @@ table.df-plays .df-new { margin: 1px 0; padding: 0; width: 28px; text-align: cen
   width: auto;
   margin: 0;
   padding: 8px 28px;
+  text-decoration: none;
 }
 
 [data-df="empty-row"] {

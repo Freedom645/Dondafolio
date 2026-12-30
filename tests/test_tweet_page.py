@@ -15,7 +15,7 @@ APP = f"{browser_source_root()}/tweet/app.js"
 
 # 部品は、値と click・change の受け手だけを持つ。script は page を使い、最後に結果を返す
 HARNESS = """
-const [app, now, script] = process.argv.slice(1);
+const [app, now, script, search] = process.argv.slice(1);
 const RealDate = Date;
 globalThis.Date = class extends RealDate {
   constructor(...args) { if (args.length) super(...args); else super(...JSON.parse(now)); }
@@ -37,17 +37,21 @@ const page = {
   },
 };
 globalThis.window = { open(...args) { page.opened.push(args); } };
-globalThis.Donderfolio = { connect(handlers) { page.handlers = handlers; } };
+const asked = new URLSearchParams(search);
+globalThis.Donderfolio = {
+  connect(handlers) { page.handlers = handlers; },
+  query(name, fallback) { return asked.get(name) || fallback; },
+};
 require("node:vm").runInThisContext(require("node:fs").readFileSync(app, "utf8"), app);
 console.log(JSON.stringify(new Function("page", "parts", script)(page, parts)));
 """
 
 
-def run(script, now=(2026, 12, 4, 12, 0)):
+def run(script, now=(2026, 12, 4, 12, 0), search=""):
     if NODE is None:
         pytest.skip("Node.js がありません")
     year, month, *rest = now
-    done = subprocess.run([NODE, "-e", HARNESS, APP, json.dumps([year, month - 1, *rest]), script],
+    done = subprocess.run([NODE, "-e", HARNESS, APP, json.dumps([year, month - 1, *rest]), script, search],
                           capture_output=True, encoding="utf-8", timeout=60)
     assert done.returncode == 0, done.stderr
     return json.loads(done.stdout)
@@ -61,6 +65,13 @@ def test_the_page_opens_with_the_last_day_and_sends_nothing_outside():
         return [page.sent[0].type, Object.keys(page.last()), parts.open.disabled, parts.from.value, parts.text.value, page.opened];
     """)
     assert result == ["tweet.request", ["request_id"], False, "2026-12-04", "文", []]
+
+
+def test_the_page_opens_with_the_dates_in_the_url():
+    script = "page.connect(); return [page.sent.length, page.last().from, page.last().to, parts.from.value, parts.to.value];"
+    assert run(script, search="?from=2026-12-01&to=2026-12-03") == [1, *["2026-12-01", "2026-12-03"] * 2]
+    for search in ("?from=2026-12-01", "?from=x&to=2026-12-03", "?from=2026-12-01&to=2026-12-03x"):
+        assert run(script, search=search) == [1, None, None, "", ""]
 
 
 def test_the_edited_text_is_put_into_the_url():

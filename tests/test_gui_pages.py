@@ -53,7 +53,7 @@ class App:
         self.calls.append("入れ替え")
         return self.installer.accepts
 
-    def _open(self, port, lan, on_message, snapshot, log, draw_shot):
+    def _open(self, port, lan, on_message, snapshot, log, draw_shot, draw_merged):
         app = self
         assert port == STREAM_PORT
         self.calls.append("作る")

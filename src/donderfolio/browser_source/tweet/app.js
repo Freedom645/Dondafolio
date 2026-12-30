@@ -1,12 +1,15 @@
 // /tweet/ — 日付の範囲を選んで、成果のツイート文を作る（スマホ向け）
 //
 // 文はサーバが作る（tweet.request）。開いたときは、一番新しいプレイ日の文を出す。
+// URL に ?from=2026-12-01&to=2026-12-04 があれば、その範囲の文を出す（/plays/ から開くとき）。
 // **「X の投稿画面を開く」を押すまで、外へは何も送らない。** 投稿は、開いた画面で利用者が行う。
 (function () {
   "use strict";
 
   const TWEET_URL = "https://x.com/intent/tweet?text=";
   const DAY_HOUR = 6;  // プレイ日の変わる時刻。domain/keycount.py の BUSINESS_DAY_HOUR と同じ
+
+  const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
   function part(name) {
     return document.querySelector('[data-df="' + name + '"]');
@@ -74,6 +77,14 @@
   openButton.addEventListener("click", function () {
     window.open(TWEET_URL + encodeURIComponent(box.value), "_blank", "noopener,noreferrer");
   });
+
+  const first = Donderfolio.query("from", "");
+  const last = Donderfolio.query("to", "");
+  if (DATE.test(first) && DATE.test(last)) {
+    from.value = first;
+    to.value = last;
+    waiting = { from: first, to: last };
+  }
 
   Donderfolio.connect({
     // 返事の済んだ文は聞き直さない。利用者が直した文が消えてしまう

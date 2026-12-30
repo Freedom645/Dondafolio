@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import functools
 import io
 import json
 import logging
@@ -59,7 +60,9 @@ SHOTS_PATH = "/shots/"                  # リザルトの画像。設定で選�
 
 # 受け取るのは、SQLite の整数に収まるプレイの番号だけ
 SHOT = re.compile(SHOTS_PATH + r"([0-9]{1,18})(\.png|/small\.jpg)")
-SHOT_WORKERS = 2    # 同時に作る画像の数
+MERGED_PATH = SHOTS_PATH + "merged.jpg"  # ?ids=<番号>,<番号>&layout=<形> を 1 枚にまとめた画像
+MERGED_IDS = re.compile(r"[0-9]{1,18}(,[0-9]{1,18})*")
+SHOT_WORKERS = 2   # 同時に作る画像の数
 
 
 def browser_source_root():
@@ -136,12 +139,15 @@ class StreamServer:
     `snapshot() -> list[dict]` は接続直後に送る現在値。
     `on_message`・`snapshot`・`log` は、サーバのスレッドからも呼ばれる。
     `draw_shot(番号, 小さい画像か) -> bytes | None` は、リザルトの画像を返す。
-    時間がかかるので、また別のスレッドから、同時に `SHOT_WORKERS` 個まで呼ぶ。
+    `draw_merged(番号の列, 並べる形) -> bytes | None` は、1 枚にまとめた JPEG を返す。
+    枚数や形が正しいかも、そちらで確かめる。
+    どちらも時間がかかるので、また別のスレッドから、合わせて同時に `SHOT_WORKERS` 個まで呼ぶ。
     無ければ、画像を見せない。
     """
 
     def __init__(self, host=DEFAULT_HOST, port=DEFAULT_PORT, root=None,
-                 on_message=None, snapshot=None, origins=None, log=None, draw_shot=None):
+                 on_message=None, snapshot=None, origins=None, log=None, draw_shot=None,
+                 draw_merged=None):
         self.host = host
         self.port = port
         self.root = os.path.abspath(root or browser_source_root())
@@ -152,6 +158,7 @@ class StreamServer:
         self.origins = default_origins(host, port) if origins is None else list(origins)
         self.log = log or (lambda msg: None)
         self.draw_shot = draw_shot
+        self.draw_merged = draw_merged
         self._shot_hosts = frozenset()      # 画像を渡してよい Host。待ち受けるときに決める
         self._shot_threads = None
         self._loop = None
@@ -322,7 +329,7 @@ class StreamServer:
         if path == WS_PATH:
             return None
         if path.startswith(SHOTS_PATH):
-            return self._shot(path, request.headers.get_all("Host"))
+            return self._shot(path, query, request.headers.get_all("Host"))
         if path == ADDRESSES_PATH:
             return _json(Response, Headers, self.addresses())
         if path == QR_PATH:
@@ -359,7 +366,7 @@ class StreamServer:
             "Cache-Control": "no-store",
         }), body)
 
-    async def _shot(self, path, hosts):
+    async def _shot(self, path, query, hosts):
         """リザルトの画像。見せられなければ、理由によらず同じ 404 を返す。
 
         **`Host` を確かめる。** よそのサイトが、自分の名前の向き先をこの PC に
@@ -370,7 +377,7 @@ class StreamServer:
 
         if len(hosts) != 1 or hosts[0].strip().lower() not in self._shot_hosts:
             response = _text(Response, Headers, 403, "Forbidden", "このアドレスでは開けません")
-        elif (body := await self._draw(SHOT.fullmatch(path))) is None:
+        elif (body := await self._draw(self._drawing(path, query))) is None:
             response = _text(Response, Headers, 404, "Not Found", "見つかりません")
         else:
             response = Response(200, "OK", Headers({
@@ -381,13 +388,25 @@ class StreamServer:
         response.headers["Cross-Origin-Resource-Policy"] = "same-origin"
         return response
 
-    async def _draw(self, found):
-        """`SHOT` に合ったものから画像を作る。作れなければ None。"""
-        if found is None or self.draw_shot is None:
+    def _drawing(self, path, query):
+        """要求された画像を作る関数。要求の書き方が違うか、見せない設定なら None。"""
+        if path == MERGED_PATH:
+            values = urllib.parse.parse_qs(query, keep_blank_values=True)
+            ids, layout = values.get("ids", []), values.get("layout", ["crop"])
+            if self.draw_merged is None or len(ids) != 1 or len(layout) != 1 or not MERGED_IDS.fullmatch(ids[0]):
+                return None
+            return functools.partial(self.draw_merged, [int(text) for text in ids[0].split(",")], layout[0])
+        found = SHOT.fullmatch(path)
+        if self.draw_shot is None or found is None:
+            return None
+        return functools.partial(self.draw_shot, int(found[1]), found[2] != ".png")
+
+    async def _draw(self, drawing):
+        """`_drawing` の関数を、別のスレッドで呼ぶ。作れなければ None。"""
+        if drawing is None:
             return None
         try:
-            return await asyncio.get_running_loop().run_in_executor(
-                self._shot_threads, self.draw_shot, int(found[1]), found[2] != ".png")
+            return await asyncio.get_running_loop().run_in_executor(self._shot_threads, drawing)
         except Exception as e:  # noqa: BLE001 - 1 枚の失敗で待ち受けを止めない
             if not self._stopping.is_set():
                 self.log(f"リザルトの画像を出せません: {type(e).__name__}")

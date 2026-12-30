@@ -359,9 +359,18 @@
     tr.addEventListener("click", function () { openShot(id); });
   }
 
-  // 画面いっぱいに出す。長押しで保存できるよう、ふつうの img のままにし、画像を押しても閉じない。
   function openShot(id) {
     const base = "/shots/" + Number(id);
+    const img = openImage(base + ".png", { note: "長押しで保存できます", failed: "画像を表示できません" });
+    img.width = 1920;
+    img.height = 1080;
+    img.style.backgroundImage = 'url("' + base + '/small.jpg")';
+  }
+
+  // 画面いっぱいに出す。長押しで保存できるよう、ふつうの img のままにし、画像を押しても閉じない。
+  // words は、下に出す文。loading（届くまで。省ける）、note（届いたら）、failed（届かないとき）。
+  // extra は、画像が届いたら文の下に出す部品（省ける）。
+  function openImage(src, words, extra) {
     const box = document.createElement("div");
     box.className = "df-shot";
     box.setAttribute("data-df", "shot");
@@ -370,16 +379,18 @@
 
     const img = document.createElement("img");
     img.alt = "リザルトの画像";
-    img.width = 1920;
-    img.height = 1080;
-    img.style.backgroundImage = 'url("' + base + '/small.jpg")';
     const note = document.createElement("p");
-    note.textContent = "長押しで保存できます";
+    note.textContent = words.loading || words.note;
+    if (extra) extra.hidden = true;
+    img.addEventListener("load", function () {
+      note.textContent = words.note;
+      if (extra) extra.hidden = false;
+    });
     img.addEventListener("error", function () {
       img.remove();
-      note.textContent = "画像を表示できません";
+      note.textContent = words.failed;
     });
-    img.src = base + ".png";
+    img.src = src;
 
     const button = document.createElement("button");
     button.type = "button";
@@ -395,9 +406,12 @@
     box.addEventListener("click", function (ev) { if (ev.target === box) close(); });
     document.addEventListener("keydown", onKey);
 
-    box.append(img, note, button);
+    box.append(img, note);
+    if (extra) box.appendChild(extra);
+    box.appendChild(button);
     document.body.appendChild(box);
     button.focus();
+    return img;
   }
 
   // ------------------------------------------------------------ 接続
@@ -495,5 +509,6 @@
     clockTime: clockTime,
     shortDate: shortDate,
     shotRow: shotRow,
+    openImage: openImage,
   };
 })(window);
