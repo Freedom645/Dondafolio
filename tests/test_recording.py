@@ -27,16 +27,27 @@ class World:
     時計は frames の番号を秒にしたもの。知らせは (出来事, 秒, 結果, 画像の番号) で残す。
     """
 
-    def __init__(self, *frames):
+    def __init__(self, *frames, presses=(), hint=""):
+        """presses は、何番の画像を取り込む直前に、キーを押すか。"""
         self.frames = frames
+        self.presses = presses
         self.now = -1
         self.events, self.logs, self.read_frames, self.calls = [], [], [], []
-        self.recorder = PlayRecorder(self, self, lambda: START + timedelta(seconds=self.now), self.logs.append)
-        self.watcher = ScreenWatcher(self, self, self.change, self.logs.append, self.observe)
+        self.recorder = PlayRecorder(self, self, lambda: START + timedelta(seconds=self.now), self.logs.append, hint)
+        self.watcher = ScreenWatcher(self, self, self.change, self.logs.append, self.observe, take_image=self.take)
+
+    def take(self, image, state, at):
+        if state is RESULT:
+            self.recorder.request_record(image)
+
+    def is_foreground(self):
+        return True
 
     def run(self):
         for index, frame in enumerate(self.frames):
             self.now = index
+            for _ in range(list(self.presses).count(index)):
+                self.watcher.request_image(START)
             if frame is STOP:
                 self.recorder.close()
             else:
@@ -87,6 +98,12 @@ class World:
 
     def play_ended_without_result(self, at):
         self.events.append(("結果なし", self._seconds(at)))
+
+    checkable = True  # 前の記録と比べられるか
+
+    def unseen_result_decided(self, result, at, image):
+        self.events.append(("頼まれて決まった", self._seconds(at), result, int(image[0, 0])))
+        return self.checkable
 
     @staticmethod
     def _seconds(at):
@@ -209,6 +226,58 @@ def test_result_is_not_reported_twice_when_the_listener_fails():
         world.run()
     world.recorder.close()
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("completed", [[FULL] * 6, [FULL, NO_CROWN, *[FULL] * 4], [FULL, FULL]])
+@pytest.mark.parametrize("presses", [[3], [5], [7], range(1, 14), [6, 6, 6]])
+def test_pressing_does_not_change_the_automatic_report(completed, presses):
+    frames = [*twice(PLAYING), *twice(INCOMPLETE), *completed, *twice(SELECT)]
+    assert World(*frames, presses=presses).run().events == World(*frames).run().events
+
+
+@pytest.mark.parametrize("presses", [[2], [2, 2, 3, 4], range(1, 12)])
+def test_an_unseen_result_is_reported_once_after_the_press(presses):
+    world = World(*[FULL] * 10, *twice(SELECT), presses=presses).run()
+    first = max(presses[0], 1)  # 1 番の画像で `プレイ終了` に確定する
+    assert world.events == [("頼まれて決まった", first, FULL, first)]
+    after = [press for press in presses if first + 2 <= press < 10]  # 3 枚目を見たところで記録が決まる
+    assert ["記録済み" in line for line in world.logs] == [False] + [True] * len(after)
+
+
+def test_the_hint_is_added_to_the_skip():
+    world = World(*[FULL] * 3, hint="（案内）").run()
+    assert len(world.logs) == 1 and world.logs[0].endswith("記録をスキップ（案内）")
+
+
+@pytest.mark.parametrize("leave", [twice(SELECT), [CLOSED], twice(PLAYING), [STOP]])
+@pytest.mark.parametrize(("frames", "expected"), [
+    ([FULL, FULL], [("頼まれて決まった", 2, PlayResult(), 2)]),
+    ([NO_CROWN, FULL, NO_CROWN], [("頼まれて決まった", 2, NO_CROWN, 3)]),
+    ([INCOMPLETE, INCOMPLETE], []),
+])
+def test_leaving_an_unseen_result_reports_what_is_known(leave, frames, expected):
+    world = World(*twice(INCOMPLETE), *frames, *leave, presses=[2]).run()
+    assert [event for event in world.events if event[0] != "始まった"] == expected
+    assert ("確かめられなかった" in world.logs[-1]) == (not expected)
+    assert len(world.logs) == (1 if expected else 2)
+
+
+def test_each_unseen_result_can_be_reported():
+    second = replace(FULL, score=900000)
+    world = World(*[FULL] * 6, *twice(SELECT), *[second] * 6, *twice(SELECT), presses=[2, 10]).run()
+    assert [event[2] for event in world.events] == [FULL, second]
+
+
+def test_a_result_that_could_not_be_compared_can_be_tried_again():
+    world = World(*[FULL] * 12, presses=[2, 6])
+    world.checkable = False
+    assert world.run().names == ["頼まれて決まった"] * 2
+
+
+def test_presses_on_other_screens_report_nothing():
+    world = World(*twice(SELECT), *twice(PLAYING), *twice(SELECT), None, presses=range(7)).run()
+    assert world.names == ["始まった", "結果なし"]
+    assert world.logs == []
 
 
 def test_watcher_passes_only_result_images_after_the_notification():

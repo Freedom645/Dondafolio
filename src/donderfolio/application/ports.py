@@ -65,6 +65,13 @@ class PlayListener(Protocol):
         """完成したリザルト画面を見ないまま終わった。"""
         ...
 
+    def unseen_result_decided(self, result: PlayResult, at: datetime, image: np.ndarray) -> bool:
+        """利用者に頼まれて確かめた、演奏を見ていないリザルト。始まりは知らせていない。引数は result_decided と同じ。
+
+        前の記録と同じなら記録しない。前の記録を読めず、記録しなかったときだけ False。
+        """
+        ...
+
 
 class CaptureSource(Protocol):
     """見つけたウィンドウ 1 つの取り込み元。取り込めなくなったら、どのメソッドも OSError を出してよい。"""

@@ -797,6 +797,12 @@ class Store:
             out.append(d)
         return out
 
+    def last_result(self):
+        """一番新しい履歴の `(PlayResult, 曲名)`。履歴が無ければ None。"""
+        with self.lock:
+            row = self.db.execute("SELECT * FROM play ORDER BY id DESC LIMIT 1").fetchone()
+        return (_result(row), row["title"]) if row else None
+
     def best_shots(self, uid, course, score_type, score):
         """自己ベストの対象になる履歴のうち、スコアが `score` のものの画像の場所。古い順。"""
         if score is None:
