@@ -136,6 +136,13 @@ figcaption { margin-top: 0.5rem; font-size: 0.9rem; }
 table { border-collapse: collapse; width: 100%; line-height: 1.7; }
 th, td { padding: 0.6rem 1rem 0.6rem 0; border-bottom: 1px solid #d5dbec; text-align: left; vertical-align: top; }
 tbody th { min-width: 9em; font-weight: 700; }
+/* 設定の表。タブの名前は帯にして項目と区別し、上の項目に付く細かい設定は字下げする */
+.settings { min-width: 38rem; }
+.settings .group th { padding: 0.5rem 0.9rem; background: var(--lane); color: #fff; }
+.settings tr:not(.group) > :first-child { padding-left: 0.9rem; }
+.settings .sub > th:first-child { padding-left: 2.4rem; font-weight: 400; }
+.settings .sub > th::before { content: "└"; content: "└" / ""; margin-left: -1.3em; margin-right: 0.3em; }
+.settings :is(th, td):nth-child(3) { min-width: 7.5em; }
 
 code { font-family: Consolas, "BIZ UDGothic", monospace; font-size: 0.95em; background: var(--mist); padding: 0.1em 0.35em; }
 pre { overflow-x: auto; margin: 1rem 0; padding: 1rem 1.25rem; background: var(--mist); line-height: 1.6; }
@@ -143,13 +150,6 @@ pre code { padding: 0; background: none; white-space: pre-wrap; }
 
 /* スマホで撮った画像は、実物に近い大きさにする */
 .phones img { max-width: min(100%, 18rem); }
-
-/* 連携で指定するフォルダの図 */
-.tree { max-width: 26em; padding: 1rem; border: 1px solid #b9c1da; border-radius: 0.4rem; line-height: 1.6; overflow-wrap: anywhere; }
-.tree ul { list-style: none; margin: 0.25rem 0 0; padding-left: 1.25rem; }
-.tree li { margin: 0; padding: 0.1rem 0.6rem; }
-.tree .pick { border-left: 4px solid var(--don); background: #fdeeea; font-weight: 700; }
-.tree .pick ul { font-weight: 400; }
 
 /* 注意書き。色だけに頼らず、始めに「重要」か「注意」と書く */
 .caution { margin: 1.5rem 0; padding: 1rem 1.25rem; border-left: 5px solid var(--don); background: #fdeeea; max-width: 44em; }
