@@ -56,12 +56,17 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    # id-token と attestations は、zip をこのワークフローで作ったことの証明に使う
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v8
         with: {name: Donderfolio}
       - run: sha256sum --check Donderfolio.zip.sha256
+      - uses: actions/attest@v4
+        with: {subject-path: Donderfolio.zip}
       - run: >-
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --draft
           --title "Donderfolio $GITHUB_REF_NAME" --generate-notes Donderfolio.zip Donderfolio.zip.sha256
