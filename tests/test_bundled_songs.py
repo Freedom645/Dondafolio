@@ -1,4 +1,4 @@
-"""標準の楽曲リストの形と、`--songs` だけで使えること。中身の曲名はここに書かない。"""
+"""標準の楽曲リストの形と、文書の曲数と、`--songs` だけで使えること。中身の曲名はここに書かない。"""
 import tomllib
 from pathlib import Path
 
@@ -7,6 +7,7 @@ import pytest
 from donderfolio.adapters import cli, settings
 from donderfolio.adapters.songs import BUNDLED_SONGS, load_songs
 from donderfolio.adapters.store import Store
+from donderfolio.domain.song_match import match_song, normalize
 from tests.synthetic import playing_screen, result_screen, song_list_screen
 from tests.test_watch import FakeDesktop
 from tests.test_watch_record import FULL, Recording
@@ -22,9 +23,35 @@ def test_bundled_list_is_loadable_and_clean():
     assert header.split("\t") == ["title", "subtitle", "genre"]
     for row in rows:
         cells = row.split("\t")
-        assert len(cells) == 3 and all(cell == cell.strip() for cell in cells) and cells[2], row
+        assert len(cells) == 3 and all(cell == cell.strip() for cell in cells), row
         # ふりがなや印の消し忘れ
         assert "<" not in row and "\u200b" not in row, row
+
+
+def test_the_documents_tell_the_right_numbers():
+    """空のジャンルの数も文書と比べるので、書き忘れたジャンルにも気付く。"""
+    songs = load_songs(BUNDLED_SONGS).songs
+    genres = [row.split("\t")[2] for row in BUNDLED_SONGS.read_text(encoding="utf-8").splitlines()[1:]]
+    total, blank = len(songs), genres.count("")
+    subtitled = sum(bool(music.subtitle) for music in songs)
+    root = Path(__file__).resolve().parents[1]
+    guide = (root / "docs" / "song-list.md").read_text(encoding="utf-8")
+    terms = (root / "DATA-TERMS.md").read_text(encoding="utf-8")
+    assert f"公式ニュースから足した {blank} 曲は空）だけの {total} 曲。" in guide
+    kinds = len(set(genres) - {""})
+    assert f"{total} 曲の曲名、副題（{subtitled} 曲）、ジャンル（{kinds} 種類。{blank} 曲は空）" in terms
+
+
+def test_the_last_titles_are_not_taken_for_other_songs():
+    """新しい曲は最後に足す。そのまま読めれば自分に決まり、1 字抜けても、ほかの曲には決まらない。"""
+    songs = load_songs(BUNDLED_SONGS).songs
+    for title in [music.title for music in songs[-5:]]:
+        found = match_song(title, songs)
+        assert found is not None and found.exact and found.title == title and found.music is not None
+        form = normalize(title)
+        for i in range(len(form)):
+            found = match_song(form[:i] + form[i + 1:], songs)
+            assert found is None or found.title == title
 
 
 def test_bundled_list_can_be_registered_twice(tmp_path):
