@@ -145,3 +145,11 @@ def test_a_late_answer_to_an_older_request_is_ignored():
         page.answer("tweet.response", { request_id: old, text: "古い文", from: "2026-12-01", to: "2026-12-01" });
         return [parts.text.value, parts.from.value, parts.open.disabled];
     """) == ["", "2026-12-04", True]
+
+
+def test_the_date_fields_follow_the_width_of_the_page_on_ios():
+    """iOS の Safari は、独自の部品として描く日付欄の幅を、width どおりにしないことがある。"""
+    with open(f"{browser_source_root()}/tweet/style.css", encoding="utf-8") as file:
+        rule = re.search(r"\n\.df-tweet input \{(.*?)\}", file.read(), re.S)[1]
+    assert {"-webkit-appearance: none;", "appearance: none;", "min-width: 0;", "max-width: 100%;"} <= {
+        line.strip() for line in rule.splitlines()}
