@@ -38,6 +38,10 @@
 - Windows 専用の import は関数の中で行い、Linux でもテストが通るようにする
 - 画像は BGR の `numpy.ndarray`、1920×1080 に正規化してから扱う
 
+## Issue
+
+Issue を作る前に `docs/maintainer/issues.md` を読み、マイルストーン、ラベル、親の Issue をそろえる
+
 ## 確認
 
 ```
