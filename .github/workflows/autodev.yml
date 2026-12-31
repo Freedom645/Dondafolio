@@ -6,6 +6,10 @@ on:
     # 2026-12-28 だけ 1 時間ごとに動かす。毎年この日に動くので、終わったら消す
     - cron: "17 5-7,9-11,13-14 28 12 *"
   workflow_dispatch:
+    inputs:
+      issue:
+        description: 進める Issue の番号。空なら、順番どおりに選ぶ
+        default: ""
   issues:
     types: [labeled]
 
@@ -22,7 +26,7 @@ env:
   AUTODEV_MODEL: ${{ vars.AUTODEV_MODEL }}
   # 人間が頼んだ回（所有者がラベルを付けたか、手動の実行）。使用率と回数の上限を当てはめない
   HUMAN: ${{ github.event_name != 'schedule' }}
-  REQUESTED: ${{ github.event.issue.number }}
+  REQUESTED: ${{ github.event.issue.number || inputs.issue }}
 
 jobs:
   gate:

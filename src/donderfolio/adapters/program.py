@@ -9,6 +9,8 @@ GUI_EXE = "Donderfolio.exe"
 CLI_EXE = "Donderfolio-cli.exe"
 RELEASE_DATE = "release-date.txt"  # 同梱した `donderfolio` フォルダの中の、この版の日付。release/build.py が書く
 
+BUILD_COMMIT = "build-commit.txt"  # 同じ場所の、公開前の確認用 zip を作ったコミット。公開する zip には無い
+
 
 def app_root() -> Path | None:
     """配布したアプリのフォルダ。Python から動かしているときは None。"""
@@ -32,6 +34,17 @@ def release_date() -> str | None:
         return date.fromisoformat(text).isoformat()
     except (OSError, ValueError):
         return None
+
+
+def build_commit() -> str | None:
+    """公開前の確認用のアプリを作ったコミットの、初めの 7 文字。公開したアプリと、Python から動かしているときは None。"""
+    if app_root() is None:
+        return None
+    try:
+        text = (Path(__file__).resolve().parents[1] / BUILD_COMMIT).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return None
+    return text[:7] or None
 
 
 def command() -> str:

@@ -4,6 +4,7 @@ python release/build.py [<タグ>]    タグを渡すと、pyproject.toml の版
 """
 import hashlib
 import importlib.metadata
+import os
 import re
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ import zipfile
 from datetime import date
 from pathlib import Path
 
-from donderfolio.adapters.program import RELEASE_DATE
+from donderfolio.adapters.program import BUILD_COMMIT, RELEASE_DATE
 from donderfolio.adapters.update_apply import MANIFEST
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -45,7 +46,10 @@ def main(arguments: list[str]) -> int:
     collect_licenses(APP / "licenses")
     released = release_date((ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), version)
     write_release_date(PACKED, released)
-    check_contents(dated=released is not None)
+    commit = os.environ.get("BUILD_COMMIT", "")  # 公開前の確認用のときだけ、release.yml が渡す
+    if commit:
+        (PACKED / BUILD_COMMIT).write_text(commit + "\n", encoding="utf-8", newline="\n")
+    check_contents(dated=released is not None, trial=bool(commit))
     write_manifest()
     ZIP.unlink(missing_ok=True)
     with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -105,14 +109,17 @@ def license_files(distribution: importlib.metadata.Distribution) -> list[Path]:
         if ".dist-info" in file.parts[0] and any(word in file.name.lower() for word in LICENSE_WORDS)]
 
 
-def check_data(packed: Path, source: Path, *, dated: bool = False) -> None:
+def check_data(packed: Path, source: Path, *, dated: bool = False, trial: bool = False) -> None:
     """同梱した `donderfolio` フォルダ packed に、足りないか余計なファイルがあれば RuntimeError。
 
-    source はリポジトリの `donderfolio` フォルダ。dated は、リリース日のファイルを書いたか。
+    source はリポジトリの `donderfolio` フォルダ。dated は、リリース日のファイルを、
+    trial は、確認用のコミットのファイルを書いたか。
     """
     expected = OWN_DATA | {f"browser_source/{name}" for name in files_in(source / "browser_source")}
     if dated:
         expected.add(RELEASE_DATE)
+    if trial:
+        expected.add(BUILD_COMMIT)
     actual = files_in(packed)
     if actual != expected:
         raise RuntimeError(
@@ -123,9 +130,9 @@ def files_in(folder: Path) -> set[str]:
     return {path.relative_to(folder).as_posix() for path in folder.rglob("*") if path.is_file()}
 
 
-def check_contents(*, dated: bool) -> None:
+def check_contents(*, dated: bool, trial: bool) -> None:
     """足りないものがあるか、入れてはいけないものが混ざっていれば RuntimeError。"""
-    check_data(PACKED, ROOT / "src" / "donderfolio", dated=dated)
+    check_data(PACKED, ROOT / "src" / "donderfolio", dated=dated, trial=trial)
     if mixed := [name for name in USER_FILES if (APP / name).exists()]:
         raise RuntimeError(f"利用者のデータが混ざっています: {mixed}")
     here = str(ROOT).encode()

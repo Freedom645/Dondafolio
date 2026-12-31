@@ -42,7 +42,7 @@ from ..naming import (
     undo_import,
 )
 from ..pages import PageKeeper, PageSettings
-from ..program import installed_version, release_date
+from ..program import build_commit, installed_version, release_date
 from ..recorder import DATABASE
 from ..settings import InputError, read_songs
 from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
@@ -797,7 +797,9 @@ class Presenter:
     def open_about(self) -> None:
         version, released = installed_version(), release_date()
         lines = ["Donderfolio", f"バージョン {version or '不明'}"]
-        if released:
+        if commit := build_commit():
+            lines.append(f"公開前の確認用 {commit}")
+        elif released:
             lines.append(f"リリース日 {released}")
         self._window.show_about(AboutView(tuple(lines), notes=version is not None))
 

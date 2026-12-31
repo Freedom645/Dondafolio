@@ -6,11 +6,11 @@
 
 太鼓の達人 ドンダフルフェスティバル（Steam 版）のスコア自動記録・配信支援ツール（非公式）
 
-[![最新のバージョン](https://img.shields.io/github/v/release/Freedom645/Donderfolio?include_prereleases)](https://github.com/Freedom645/Donderfolio/releases)
+[![最新のバージョン](https://img.shields.io/github/v/release/Freedom645/Donderfolio)](https://github.com/Freedom645/Donderfolio/releases/latest)
 [![対応 OS: Windows 10 / 11](https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6)](#動作環境)
 [![コードのライセンス: MIT](https://img.shields.io/badge/code-MIT-green)](LICENSE)
 
-**[ダウンロード](https://github.com/Freedom645/Donderfolio/releases)** ｜ **[使い方のページ](https://freedom645.github.io/Donderfolio/)**
+**[ダウンロード](https://github.com/Freedom645/Donderfolio/releases/latest)** ｜ **[使い方のページ](https://freedom645.github.io/Donderfolio/)**
 
 </div>
 
@@ -79,7 +79,7 @@ OBS が別の PC でも使えます。出し方は[使い方のページ](https:
 
 ## ダウンロード
 
-[ダウンロードページ](https://github.com/Freedom645/Donderfolio/releases)を開き、一番新しいバージョンの `Donderfolio.zip` を選んでください。
+[ダウンロードページ](https://github.com/Freedom645/Donderfolio/releases/latest)を開き、`Donderfolio.zip` を選んでください。
 
 ## 始め方
 

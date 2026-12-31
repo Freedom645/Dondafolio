@@ -217,6 +217,9 @@
 
 zip は Windows でしか作れない。**Windows での zip の作成と確認は、Actions の `release` を手動で動かして行う**
 （「Run workflow」で、確かめるブランチを選ぶ）。タグを付けずに動かすと、Releases に下書きを置かない。
+公開の前に実機で確かめる zip は、機能がそろうと Actions が作り、Releases の `preview` に置く（[仕組み](maintainer/autodev.md#実機でまとめて確かめる)）。
+タグを付けずに作った zip では、アプリの「バージョン情報」に、リリース日の代わりに「公開前の確認用」とコミットが出る。
+
 できた zip は、その実行のページの Artifacts から 7 日間ダウンロードできる。Pull Request で自動で作った zip は 1 日で消える。
 
 Windows の PC があれば、手元でも作れる。

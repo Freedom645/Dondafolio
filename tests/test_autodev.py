@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from autodev import agent, flow, guard, usage
+from autodev import agent, flow, guard, human, usage
 
 
 def check(path, status="M", added=(), lines=1, binary=()):
@@ -393,3 +393,178 @@ def test_moved_main_never_merges(repo, monkeypatch):
     monkeypatch.setenv("BASE_SHA", "0" * 40)
     flow.publish()
     assert hub.writes == []
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("OK", ("OK", "")), (" ｏｋ。\n", ("OK", "")), ("ok 問題なし", ("OK", "問題なし")), ("OK\n1 だけ失敗", ("OK", "1 だけ失敗")),
+    ("NG 字が切れる", ("NG", "字が切れる")), ("b", ("B", "")), ("A、ただし初期値はオフ", ("A", "ただし初期値はオフ")),
+    ("OKではない", ("", "")), ("Aではなく", ("", "")), ("ngrok", ("", "")), ("G", ("", "")), ("どういう意味?", ("", "")), ("", ("", ""))])
+def test_replies_are_not_guessed(text, expected):
+    assert human.parse(text) == expected
+
+
+class Talk:
+    """返信を受ける側から見た GitHub。"""
+
+    def __init__(self, monkeypatch, comment, *names, pulls=(), mergeable=True):
+        self.issue = issue(7, flow.BOT, "autodev", *(names or ("autodev:needs-human",)))
+        self.pulls, self.writes, self.commands, self.out = list(pulls), [], [], {}
+        self.mergeable, self.parents = mergeable, ["main", "head"]
+        for k, v in {"ISSUE": "7", "COMMENT": comment, "GITHUB_REPOSITORY": "OWNER/repo", "GITHUB_REPOSITORY_OWNER": "OWNER",
+                     "GITHUB_SERVER_URL": "https://example.com", "GITHUB_RUN_ID": "1", "PULL": "9", "HEAD": "head",
+                     "MERGED": "both", "VERIFY": "success"}.items():
+            monkeypatch.setenv(k, v)
+        monkeypatch.setattr(flow, "api", self.api)
+        monkeypatch.setattr(flow, "run", lambda *a, **k: self.commands.append(a) or "")
+        monkeypatch.setattr(flow, "summary", lambda text: None)
+        monkeypatch.setattr(flow, "output", lambda **values: self.out.update(values))
+        monkeypatch.setattr(flow.time, "sleep", lambda s: None)
+
+    def api(self, path, **fields):
+        if fields:
+            return self.writes.append((path, fields.get("method", "POST")))
+        return {"issues/7": self.issue, "pulls?state=open&per_page=100": self.pulls,
+                "pulls/9": {**pull(), "mergeable": self.mergeable, "merge_commit_sha": "both"},
+                "git/commits/both": {"parents": [{"sha": s} for s in self.parents]},
+                "git/ref/heads/main": {"object": {"sha": "main"}}}[path]
+
+
+def pull(ref="autodev/7-1", user=flow.BOT, repo="OWNER/repo"):
+    return {"number": 9, "user": {"login": user}, "head": {"ref": ref, "sha": "head", "repo": {"full_name": repo}}}
+
+
+UNLABEL = ("issues/7/labels/autodev%3Aneeds-human", "DELETE")
+START = ("gh", "workflow", "run", "autodev.yml", "--repo", "OWNER/repo", "-f", "issue=7")
+
+
+@pytest.mark.parametrize("comment, resumed", [("A", True), ("OK 終わった", True), ("NG", False), ("どういう意味?", False)])
+def test_a_reply_to_a_question_resumes_the_issue(monkeypatch, comment, resumed):
+    talk = Talk(monkeypatch, comment)
+    human.answer()
+    assert (talk.writes, talk.commands) == (([UNLABEL], [START]) if resumed else ([], []))
+    assert talk.out == {"merged": ""}
+
+
+@pytest.mark.parametrize("names", [("bug",), ("autodev:needs-human", "autodev:check")])
+def test_replies_to_other_issues_do_nothing(monkeypatch, names):
+    talk = Talk(monkeypatch, "OK", *names, pulls=[pull()])
+    human.answer()
+    assert talk.writes == talk.commands == [] and talk.out == {"merged": ""}
+
+
+def test_ok_sends_the_combined_commit_to_be_tested(monkeypatch):
+    talk = Talk(monkeypatch, "OK", pulls=[pull(), pull("autodev/77-1"), pull(user="stranger"), pull(repo="stranger/repo")])
+    human.answer()
+    assert talk.out == {"merged": "both", "head": "head", "pull": 9} and talk.writes == []
+
+
+@pytest.mark.parametrize("comment, mergeable", [("OK 色だけ直して", True), ("NG", True), ("OK", False), ("OK", None)])
+def test_unclear_replies_and_conflicts_are_asked_again(monkeypatch, comment, mergeable):
+    talk = Talk(monkeypatch, comment, pulls=[pull()], mergeable=mergeable)
+    human.answer()
+    assert talk.writes == [("issues/7/comments", "POST")] and talk.out == {"merged": ""}
+
+
+def test_ng_closes_the_pull_request_and_starts_over(monkeypatch):
+    talk = Talk(monkeypatch, "NG 字が切れる", pulls=[pull()])
+    human.answer()
+    assert talk.writes == [("pulls/9", "PATCH"), ("git/refs/heads/autodev/7-1", "DELETE"), UNLABEL]
+    assert talk.commands == [START]
+
+
+@pytest.mark.parametrize("verify, parents, merged", [
+    ("success", ["main", "head"], True), ("failure", ["main", "head"], False), ("cancelled", ["main", "head"], False),
+    ("success", ["old", "head"], False), ("success", ["main", "other"], False)])
+def test_only_the_tested_combination_is_merged(monkeypatch, verify, parents, merged):
+    talk = Talk(monkeypatch, "OK")
+    talk.parents = parents
+    monkeypatch.setenv("VERIFY", verify)
+    human.merge()
+    assert talk.writes == ([("pulls/9/merge", "PUT"), ("git/refs/heads/autodev/7-1", "DELETE"), ("issues/7", "PATCH")]
+                           if merged else [("issues/7/comments", "POST")])
+
+
+@pytest.fixture
+def milestone(monkeypatch):
+    """公開用の Issue 20 と、同じマイルストーンの 1（完了）、2（見送り）、3（開いているか完了）。"""
+    def go(last="closed", body="b", comments=()):
+        def member(number, state, reason="completed"):
+            return {**issue(number, "OWNER"), "state": state, "state_reason": reason}
+
+        release = {**issue(20, "OWNER", "autodev:check"), "milestone": {"number": 5}, "body": body}
+        bodies = [("Closes #1\n\n## 実機で確かめてもらうこと\n\n- [ ] 開く\n2. 閉じる\n   - 続き\n\n## AI レビュー\n\n- x", "OWNER", "t"),
+                  ("Closes #3", flow.BOT, "t"), ("Closes #1\n\n## 実機で確かめてもらうこと\n- 却下", "OWNER", None),
+                  ("Closes #1\n\n## 実機で確かめてもらうこと\n- 他人", "stranger", "t")]
+        answers = {
+            "issues?state=open&per_page=100": [release],
+            "issues?milestone=5&state=all&per_page=100": [
+                release, member(1, "closed"), member(2, "closed", "not_planned"), member(3, last)],
+            "issues/20/comments?per_page=100": [{"user": {"login": u}, "body": b} for u, b in comments], "issues/20": release,
+            "pulls?state=closed&per_page=100": [
+                {"number": 30 + i, "body": b, "user": {"login": u}, "merged_at": at} for i, (b, u, at) in enumerate(bodies)],
+            "git/ref/heads/main": {"object": {"sha": "0123456789"}}}
+        writes, commands, out = [], [], {}
+        monkeypatch.setattr(flow, "api", lambda path, **f: writes.append((path, f)) if f else answers[path])
+        monkeypatch.setattr(flow, "run", lambda *a, **k: commands.append(a) or "")
+        monkeypatch.setattr(flow, "summary", lambda text: None)
+        monkeypatch.setattr(flow, "output", lambda **values: out.update(values))
+        for k, v in {"GITHUB_REPOSITORY_OWNER": "OWNER", "GITHUB_REPOSITORY": "OWNER/repo", "ISSUE": "20", "SHA": "0123456789",
+                     "GITHUB_SERVER_URL": "https://example.com"}.items():
+            monkeypatch.setenv(k, v)
+        human.checkpoint()
+        return writes, commands, out
+
+    return go
+
+
+@pytest.mark.parametrize("args, ready", [
+    ({}, True), ({"last": "open"}, False), ({"body": "<!-- autodev:checkpoint:1,3 -->"}, False),
+    ({"comments": [(flow.BOT, "<!-- autodev:checkpoint:1,3 -->")]}, False),
+    ({"comments": [("stranger", "<!-- autodev:checkpoint:1,3 -->")]}, True),
+    ({"comments": [(flow.BOT, "<!-- autodev:checkpoint:1 -->")]}, True)])
+def test_the_check_is_asked_once_when_a_milestone_is_finished(milestone, args, ready):
+    assert milestone(**args)[2] == ({"number": 20, "sha": "0123456789"} if ready else {"number": ""})
+
+
+def test_the_request_has_the_link_and_only_what_to_check(milestone):
+    writes, commands, _ = milestone()
+    human.announce()
+    assert [c[1:4] for c in commands] == [("release", "delete", "preview"), ("release", "create", "preview")]
+    assert commands[1][commands[1].index("--target") + 1] == "0123456789" and "--prerelease" in commands[1]
+    text = writes[0][1]["body"]
+    assert "https://example.com/OWNER/repo/releases/download/preview/Donderfolio.zip" in text and text.startswith("@OWNER ")
+    assert "### #1\n\n- [ ] 開く\n- [ ] 閉じる\n   - 続き\n\n### #3\n\n- [ ] 手順の記載なし。変更は #31\n" in text
+    assert "却下" not in text and "他人" not in text and "#2" not in text
+    assert "<!-- autodev:checkpoint:1,3 -->" in text
+    assert writes[1:] == [("issues/20/labels", {"labels": ["autodev:needs-human"]}), ("issues/20/assignees", {"assignees": ["OWNER"]})]
+
+
+def test_a_later_request_lists_only_the_new_ones(milestone):
+    writes, _, _ = milestone(comments=[(flow.BOT, "<!-- autodev:checkpoint:1 -->")])
+    human.announce()
+    assert "### #3" in writes[0][1]["body"] and "### #1" not in writes[0][1]["body"]
+
+
+def test_questions_can_be_answered_with_a_letter():
+    text = flow.request({"summary": "背景", "question": "色は?", "options": ["赤", "青"]})
+    assert text.startswith("**色は?**") and "- `A`: 赤\n- `B`: 青\n" in text and text.endswith("背景")
+    assert "`OK 結果`" in flow.request({"summary": "背景"})
+
+
+def test_checks_reach_the_pull_request_in_the_form_that_is_collected(repo):
+    hub = repo()
+    made = json.loads((flow.WORK / "implement.json").read_text())
+    (flow.WORK / "implement.json").write_text(json.dumps({**made, "checks": ["押す\n→ 開く"]}))
+    flow.publish()
+    body = next(f["body"] for p, f in hub.writes if p == "pulls")
+    assert human.SECTION.search(body)[1].strip() == "- [ ] 押す → 開く"
+
+
+def test_no_plan_is_made_while_a_check_is_waiting(tmp_path, monkeypatch):
+    monkeypatch.setattr(flow, "api", lambda path: [] if path.startswith("pulls") else [
+        issue(3, "OWNER", "autodev:check", "autodev:needs-human")])
+    for k, v in {"GITHUB_REPOSITORY_OWNER": "OWNER", "AUTODEV_ENABLED": "true", "HAS_TOKEN": "true", "HUMAN": "true",
+                 "REQUESTED": "", "GITHUB_OUTPUT": str(tmp_path / "out"), "GITHUB_STEP_SUMMARY": str(tmp_path / "sum")}.items():
+        monkeypatch.setenv(k, v)
+    flow.gate()
+    assert (tmp_path / "out").read_text() == "go=true\nplan=false\n"

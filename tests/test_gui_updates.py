@@ -262,6 +262,20 @@ def test_the_version_and_its_date_are_shown(tmp_path, monkeypatch, version, rele
     assert app.desktop.releases == ([version] if version else [])
 
 
+def test_a_trial_build_shows_its_commit_instead_of_the_date(tmp_path, monkeypatch):
+    monkeypatch.setattr(program, "__file__", str(tmp_path / "adapters" / "program.py"))
+    (tmp_path / program.BUILD_COMMIT).write_text("0123456789abcdef\n", encoding="utf-8")
+    assert program.build_commit() is None  # Python から動かしている
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(presenter, "installed_version", lambda: "0.1.0")
+    monkeypatch.setattr(presenter, "release_date", lambda: "2026-01-02")
+    app = App(tmp_path, {"updates_asked": True})
+    app.actions.open_about()
+    assert app.window.about.lines == ("Donderfolio", "バージョン 0.1.0", "公開前の確認用 0123456")
+    (tmp_path / program.BUILD_COMMIT).unlink()
+    assert program.build_commit() is None
+
+
 @pytest.mark.parametrize(("text", "shown"), [
     ("2026-01-02\n", "2026-01-02"), ("", None), ("未公開\n", None), ("2026-13-02\n", None), (None, None)])
 def test_the_date_is_read_only_from_the_distributed_app(tmp_path, monkeypatch, text, shown):
