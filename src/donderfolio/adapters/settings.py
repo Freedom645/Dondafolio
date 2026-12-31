@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..domain.keys import KeyScene
 from ..domain.shot_rule import ShotRule
 from .songs import SongList, SongListError, load_songs
 from .vision.feature_reader import FeatureResultReader, Features, load_features
@@ -33,6 +34,7 @@ class WatchSettings:
     shot_rule: ShotRule | None = None  # save_images のとき、どれを更新したら画像を残すか。None なら毎回残す
     stream_shots: bool = False  # 配信ページで、保存先のリザルトの画像も見せる
     stream_hide_name: bool = True  # その画像の、称号とプレイヤー名を塗りつぶす
+    stream_keys_when: KeyScene = KeyScene.PLAYING  # 入力表示に、叩いたことを送る場面
 
 
 def check_settings(settings: WatchSettings) -> None:

@@ -9,7 +9,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
 
-from ...domain.keys import SCREENSHOT_KEYS
+from ...domain.keys import SCREENSHOT_KEYS, KeyScene
 from ...domain.records import course_name
 from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
@@ -89,6 +89,12 @@ SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保�
 SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
 STREAM_TEXT = "OBS・スマホ用の表示ページを使う"
 STREAM_KEYS_TEXT = "入力表示を使用する"
+# 入力表示を出す場面の文言。この順に並べる
+STREAM_KEYS_SCENES = {
+    KeyScene.PLAYING: "演奏中だけ",
+    KeyScene.FRONT: "ゲームが前面にある間",
+    KeyScene.ALWAYS: "常に\n（ほかのアプリで打った字のうち、割り当てたキーと同じものも、表示ページに出ます）",
+}
 STREAM_LAN_TEXT = (
     "同一ネットワークからのアクセスを許可\n"
     "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
@@ -164,6 +170,7 @@ def setting_reasons(form: Form) -> dict[str, str]:
         "stream_shots": no_stream,
         "stream_hide_name": no_stream or no_shots,
         "stream_keys": no_stream,
+        "stream_keys_when": no_stream or no_keys,
         "key_layout": no_stream or no_keys,
     }
 

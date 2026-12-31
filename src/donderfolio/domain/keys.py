@@ -12,6 +12,8 @@
 """
 from __future__ import annotations
 
+from enum import StrEnum
+
 # 打ち分け。左から順
 KA_LEFT, DON_LEFT, DON_RIGHT, KA_RIGHT = "kl", "dl", "dr", "kr"
 SIDES = (KA_LEFT, DON_LEFT, DON_RIGHT, KA_RIGHT)
@@ -22,6 +24,14 @@ DEFAULT_KEYS = "DFJK"
 # スクリーンショットに選べるキーと、仮想キーコード。F12 は、Steam のスクリーンショットの初期設定と重なるので入れない
 SCREENSHOT_KEYS = {f"F{number}": 0x6F + number for number in range(1, 12)}
 DEFAULT_SCREENSHOT_KEY = "F8"
+
+
+class KeyScene(StrEnum):
+    """叩いたことを表示ページに送る場面。値は設定ファイルに書くので変えない。"""
+
+    PLAYING = "playing"  # 演奏中だけ
+    FRONT = "front"  # ゲームのウィンドウが前面にある間
+    ALWAYS = "always"  # 監視している間はいつも
 
 
 class SingleKey:

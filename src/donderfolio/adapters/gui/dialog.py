@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from tkinter import filedialog, ttk
 
+from ...domain.keys import KeyScene
 from ..program import installed_version
 from .help_line import HelpLine
 from .hint_entry import HintEntry
@@ -22,6 +23,7 @@ from .presenter import (
     SCREENSHOT_SOUND_TEXT,
     SCREENSHOT_TEXT,
     STREAM_HIDE_NAME_TEXT,
+    STREAM_KEYS_SCENES,
     STREAM_KEYS_TEXT,
     STREAM_LAN_TEXT,
     STREAM_SHOTS_TEXT,
@@ -112,6 +114,7 @@ class SettingsDialog(Dialog):
         self._stream_shots = tkinter.BooleanVar(window, form.stream_shots)
         self._stream_hide_name = tkinter.BooleanVar(window, form.stream_hide_name)
         self._stream_keys = tkinter.BooleanVar(window, form.stream_keys)
+        self._stream_keys_when = tkinter.StringVar(window, form.stream_keys_when)
         self._key_layout = tkinter.StringVar(window, form.key_layout)
         self._screenshot = tkinter.BooleanVar(window, form.screenshot)
         self._screenshot_key = tkinter.StringVar(window, form.screenshot_key)
@@ -226,6 +229,12 @@ class SettingsDialog(Dialog):
         self.keys = ttk.Checkbutton(
             page, text=STREAM_KEYS_TEXT, variable=self._stream_keys, command=self._show_stream)
         self.keys.pack(anchor="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.scenes = {
+            scene: ttk.Radiobutton(page, text=text, variable=self._stream_keys_when, value=scene.value)
+            for scene, text in STREAM_KEYS_SCENES.items()}
+        for part in self.scenes.values():
+            part.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
+            self._explain(part, "stream_keys_when")
         layout = ttk.Frame(page)
         layout.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
         ttk.Label(layout, text="キー（左から カッ・ドン・ドン・カッ）").pack(side="left")
@@ -264,7 +273,8 @@ class SettingsDialog(Dialog):
             templates=self._templates.get(), songs=self._songs.get(),
             chart_table=self._chart_table.get(), check_updates=self._check_updates.get(),
             stream=self._stream.get(), stream_lan=self._stream_lan.get(),
-            stream_keys=self._stream_keys.get(), key_layout=self._key_layout.get(),
+            stream_keys=self._stream_keys.get(), stream_keys_when=self._stream_keys_when.get(),
+            key_layout=self._key_layout.get(),
             screenshot=self._screenshot.get(), screenshot_key=self._screenshot_key.get(),
             screenshot_sound=self._screenshot_sound.get(),
             save_images_updated=self._save_images_updated.get(), save_images_best=self._save_images_best.get(),
@@ -281,14 +291,16 @@ class SettingsDialog(Dialog):
             "screenshot_key": self.screenshot_key, "screenshot_sound": self.screenshot_sound,
             "stream_lan": self.lan, "stream_shots": self.shots, "stream_hide_name": self.hide_name, "stream_keys": self.keys, "key_layout": self.layout,
         }
+        parts = {name: [part] for name, part in choices.items()} | {"stream_keys_when": list(self.scenes.values())}
         for name, reason in setting_reasons(self.form()).items():
-            choices[name].state(["disabled" if reason else "!disabled"])
+            for part in parts[name]:
+                part.state(["disabled" if reason else "!disabled"])
         self.help.refresh()
 
     def _show_stream(self) -> None:
         """表示ページを使わないときは、アクセスの許可、画像、入力表示を選べなくし、選んであれば外す。
 
-        画像を見せないときは、名前を隠すほうに戻す。
+        画像を見せないときは名前を隠すほうに、入力表示を使わないときは出す場面を「演奏中だけ」に戻す。
         """
         if not self._stream.get():
             self._stream_lan.set(False)
@@ -296,6 +308,8 @@ class SettingsDialog(Dialog):
             self._stream_keys.set(False)
         if not self._stream_shots.get():
             self._stream_hide_name.set(True)
+        if not self._stream_keys.get():
+            self._stream_keys_when.set(KeyScene.PLAYING.value)
         self._show_choices()
 
     def _place(self, page: ttk.Widget, row: int, name: str, text: str, field: ttk.Widget, button: ttk.Button,

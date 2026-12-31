@@ -16,7 +16,7 @@ from typing import Protocol
 
 from ..application.selecting import Selection
 from ..domain import keycount
-from ..domain.keys import KeyMap
+from ..domain.keys import KeyMap, KeyScene
 from ..domain.screen import ScreenState
 from . import protocol
 from .keyboard import Keyboard, OpenKeyboard, open_raw_keyboard
@@ -315,12 +315,18 @@ class WatchFeed:
     """
 
     def __init__(self, pages: StreamPages, log: Callable[[str], object], *, keys: str | None = None,
-                 open_keyboard: OpenKeyboard = open_raw_keyboard) -> None:
-        """keys は、演奏中に叩いたことを送る 4 つのキー。None なら、キー入力を受け取らない。"""
+                 open_keyboard: OpenKeyboard = open_raw_keyboard, scene: KeyScene = KeyScene.PLAYING,
+                 is_foreground: Callable[[], bool] = lambda: False) -> None:
+        """keys は、叩いたことを送る 4 つのキー。None なら、キー入力を受け取らない。scene は、送る場面。
+
+        is_foreground は、ゲームが前面にあるか。scene が FRONT のとき、1 打ごとにキーのスレッドから呼ぶので、軽い処理だけにする。
+        """
         self._pages = pages
         self._logs = _Logs(log)
         self._keys = keys
         self._open_keyboard = open_keyboard
+        self._scene = scene
+        self._is_foreground = is_foreground
         self._keyboard: Keyboard | None = None
         self._playing = False
         self._selected: Selection | None = None  # 選曲画面で最後に選んでいたもの
@@ -337,8 +343,7 @@ class WatchFeed:
 
             def on_key(vkey: int, pressed: bool) -> None:
                 side = key_map.feed(vkey, pressed)
-                # ほかのアプリで打った字のことを送らないよう、演奏中だけにする
-                if side is not None and self._playing:
+                if side is not None and self._may_send():
                     self._pages.tell(lambda events: events.key_hit(side))
 
             self._keyboard = self._open_keyboard(key_map.map.keys(), on_key)
@@ -346,6 +351,17 @@ class WatchFeed:
         except Exception as error:  # 何が起きても、記録と監視は続ける
             self._logs.put(f"入力表示を使えません（監視は続けます）: {error or type(error).__name__}")
             self._stop_keyboard()
+
+    def _may_send(self) -> bool:
+        """いまの 1 打を送ってよいか。ほかのアプリで打った字のことを送らないよう、ALWAYS でなければ、確かなときだけにする。"""
+        if self._scene is KeyScene.ALWAYS:
+            return True
+        if self._scene is KeyScene.PLAYING:
+            return self._playing
+        try:
+            return self._is_foreground()
+        except Exception:  # 前面のウィンドウのことは、ログにも残さない
+            return False
 
     def _stop_keyboard(self) -> None:
         self._playing = False
@@ -419,9 +435,10 @@ class LiveStream(WatchFeed):
 
     def __init__(self, database: Path, port: int, clock: Callable[[], datetime], log: Callable[[str], object],
                  open_server: OpenServer = open_stream_server, *, lan: bool = False, keys: str | None = None,
-                 open_keyboard: OpenKeyboard = open_raw_keyboard, shots: Shots | None = None) -> None:
+                 open_keyboard: OpenKeyboard = open_raw_keyboard, shots: Shots | None = None,
+                 scene: KeyScene = KeyScene.PLAYING, is_foreground: Callable[[], bool] = lambda: False) -> None:
         super().__init__(StreamPages(database, port, clock, log, open_server, lan=lan, shots=shots), log,
-                         keys=keys, open_keyboard=open_keyboard)
+                         keys=keys, open_keyboard=open_keyboard, scene=scene, is_foreground=is_foreground)
 
     def start(self) -> None:
         self._pages.start()

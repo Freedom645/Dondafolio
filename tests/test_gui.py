@@ -44,6 +44,7 @@ from donderfolio.adapters.songs import BUNDLED_SONGS
 from donderfolio.adapters.vision.feature_reader import BUNDLED_FEATURES
 from donderfolio.adapters.watch import open_windows_ocr
 from donderfolio.application import watching
+from donderfolio.domain.keys import KeyScene
 from donderfolio.domain.release import Version
 from donderfolio.infra import github
 from tests.synthetic import playing_screen, song_list_screen
@@ -1121,6 +1122,42 @@ def test_the_condition_for_images_is_chosen_only_when_used(tmp_path, preferences
         saved = preferences.load()
         assert (saved.save_images, saved.save_images_updated, saved.save_images_best, saved.save_images_crown) == (
             True, True, False, True)
+    finally:
+        window.close()
+        del window
+        gc.collect()  # Tcl は作ったスレッドで片付ける
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_the_scene_for_keys_is_chosen_only_when_used(tmp_path, preferences):
+    from donderfolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        # 表示ページをオンにして保存するので、FakePages を渡す。省くと本物のサーバのスレッドが残り、pytest が終わらない
+        presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: NOW, preferences,
+                              FakeUpdates(), FakeInstaller(), pages=FakePages())
+        presenter.open(replace(preferences.default, updates_asked=True))
+        window._settings.invoke()
+        dialog = window._dialog
+
+        def usable():
+            return [part.instate(["!disabled"]) for part in dialog.scenes.values()]
+
+        assert usable() == [False] * 3
+        dialog.stream.invoke()
+        assert usable() == [False] * 3
+        dialog.keys.invoke()
+        assert usable() == [True] * 3 and dialog.form().stream_keys_when == KeyScene.PLAYING
+        dialog.scenes[KeyScene.ALWAYS].invoke()
+        assert dialog.form().stream_keys_when == KeyScene.ALWAYS
+        dialog.keys.invoke()  # 外すと「演奏中だけ」に戻る
+        assert usable() == [False] * 3 and dialog.form().stream_keys_when == KeyScene.PLAYING
+        dialog.keys.invoke()
+        dialog.scenes[KeyScene.FRONT].invoke()
+        dialog.save.invoke()
+        assert not dialog.is_open()
+        assert preferences.load().settings().stream_keys_when is KeyScene.FRONT
     finally:
         window.close()
         del window

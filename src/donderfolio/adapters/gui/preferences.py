@@ -4,7 +4,7 @@ from collections.abc import Callable
 from dataclasses import asdict, dataclass, fields, replace
 from pathlib import Path
 
-from ...domain.keys import DEFAULT_KEYS, DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, parse_keys
+from ...domain.keys import DEFAULT_KEYS, DEFAULT_SCREENSHOT_KEY, SCREENSHOT_KEYS, KeyScene, parse_keys
 from ...domain.shot_rule import ShotRule
 from ..backup import BackupPlan, check_target
 from ..files import write_bytes_atomic
@@ -31,7 +31,7 @@ class Form:
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
     stream: bool = False  # OBS・スマホ用の表示ページを使う
     stream_lan: bool = False  # 表示ページを、同じネットワークのほかの機器からも開けるようにする
-    stream_keys: bool = False  # 表示ページに、演奏中に叩いたキーも送る
+    stream_keys: bool = False  # 表示ページに、叩いたキーも送る
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー
     import_bests: bool = True  # 難易度を選ぶ画面に出る、ゲームの自己ベストを取り込む
     chart_table: str = ""  # 難易度表のファイル。空なら使わない
@@ -49,6 +49,7 @@ class Form:
     backup_folder: str = ""  # 記録の写しを書き出すフォルダ。空なら書き出さない
     backup_images: bool = True  # リザルトの画像も書き出す
     backup_auto: bool = True  # 監視を止めたときに書き出す
+    stream_keys_when: str = KeyScene.PLAYING.value  # 叩いたキーを送る場面。KeyScene の値
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -65,6 +66,8 @@ class Form:
             backup_folder=_absolute(self.backup_folder),
             stream_lan=self.stream and self.stream_lan,  # 配信を入れ直したときに、知らないうちに公開しない
             stream_keys=self.stream and self.stream_keys,
+            # 入力表示をまた使うときに、知らないうちにほかのアプリで打った字を送らない
+            stream_keys_when=self.stream_keys_when if self.stream and self.stream_keys else KeyScene.PLAYING.value,
             stream_shots=self.stream and self.stream_shots,
             # 画像をまた見せるときに、知らないうちに名前を出さない
             stream_hide_name=self.stream_hide_name or not (self.stream and self.stream_shots),
@@ -76,6 +79,8 @@ class Form:
         self.check_images()
         if self.stream_keys:
             parse_keys(self.key_layout)
+        if self.stream_keys_when not in list(KeyScene):  # ダイアログでは選ぶだけなので、設定ファイルを書き換えたときだけ
+            raise ValueError(f"入力表示を出す場面は {'・'.join(KeyScene)} から選んでください: {self.stream_keys_when}")
         if self.screenshot_key not in SCREENSHOT_KEYS:  # ダイアログでは一覧から選ぶので、設定ファイルを書き換えたときだけ
             raise ValueError(f"スクリーンショットのキーは F1〜F11 から選んでください: {self.screenshot_key}")
 
@@ -116,6 +121,7 @@ class Form:
             shot_rule=ShotRule(self.save_images_best, self.save_images_crown) if self.save_images_updated else None,
             stream_shots=self.stream and self.stream_shots,
             stream_hide_name=self.stream_hide_name,
+            stream_keys_when=KeyScene(self.stream_keys_when),
         )
 
 

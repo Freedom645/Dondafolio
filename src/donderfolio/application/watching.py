@@ -53,6 +53,7 @@ class ScreenWatcher:
         self._image_missed = image_missed
         self._now = now
         self._window: CaptureSource | None = None  # 最後に見つけたウィンドウ。取り込みに失敗しても、閉じるまでは覚えておく
+        self._target: CaptureSource | None = None  # _window と同じ。ただし、探し直しに失敗したら忘れる
         self._requests: queue.SimpleQueue[datetime] = queue.SimpleQueue()  # 別のスレッドから頼まれた時刻
         self._waiting: list[tuple[datetime, float]] = []  # 画像を待っている、頼まれた時刻と、あきらめる時刻
 
@@ -69,6 +70,17 @@ class ScreenWatcher:
             return
         self._requests.put(at)
 
+    def is_foreground(self) -> bool:
+        """監視しているウィンドウが、確かに前面にあるか。分からなければ False。ウィンドウを探し直さない。
+
+        どのスレッドから呼んでもよく、すぐに戻る。
+        """
+        target = self._target
+        try:
+            return target is not None and target.is_foreground()
+        except Exception:  # 前面か分からない
+            return False
+
     def run(self, should_stop: Callable[[], bool], wait: Callable[[float], object]) -> None:
         """should_stop が真になるまで step を繰り返す。wait には待つ秒数を渡す。"""
         try:
@@ -83,7 +95,7 @@ class ScreenWatcher:
         # OSError を受けるのは取り込みの部分だけ。判定や知らせる先の OSError は隠さない
         try:
             if self._source is None:
-                self._source = self._window = self._finder.find()
+                self._source = self._window = self._target = self._find()
             closed = self._source is None or self._source.is_closed()
             image = None if closed else self._source.latest()
         except OSError as error:
@@ -96,7 +108,7 @@ class ScreenWatcher:
             if self._source is not None:
                 self._logged.clear()
                 self.close()
-            self._window = None
+            self._window = self._target = None
             self._give_up(len(self._waiting), "ゲームのウィンドウがありません")
             self._notify_change(self._tracker.window_missing())
             return SEARCH_INTERVAL
@@ -121,6 +133,13 @@ class ScreenWatcher:
         for at, _ in waiting:
             self._take_image(image, shown, at)
         return CAPTURE_INTERVAL
+
+    def _find(self) -> CaptureSource | None:
+        try:
+            return self._finder.find()
+        except OSError:
+            self._target = None  # 同じ名前のウィンドウが 2 つ以上あるときなど、どれか分からない
+            raise
 
     def close(self) -> None:
         """取り込み元があれば後始末する。確定した状態は保つ。"""

@@ -16,7 +16,7 @@ import pytest
 from websockets.sync.client import connect
 
 from donderfolio.adapters.cli import main
-from donderfolio.adapters.livestream import LiveStream, open_stream_server
+from donderfolio.adapters.livestream import LiveStream, StreamPages, open_stream_server
 from donderfolio.adapters.monitor import Failed, Logged, StateChanged
 from donderfolio.adapters.recorder import DATABASE
 from donderfolio.adapters.settings import STREAM_PORT, InputError, WatchSettings, check_settings
@@ -27,6 +27,7 @@ from donderfolio.adapters.vision.title import extract_title
 from donderfolio.adapters.vision.title_features import average_cells, load_title_features, write_titles
 from donderfolio.adapters.watch import watch
 from donderfolio.application import watching
+from donderfolio.domain.keys import KeyScene
 from donderfolio.domain.screen import ScreenState
 from donderfolio.infra.server import DEFAULT_PORT
 from tests.synthetic import (
@@ -38,7 +39,7 @@ from tests.synthetic import (
     song_list_screen,
 )
 from tests.test_monitor import LIMIT, watched  # noqa: F401
-from tests.test_watch import TITLE, FakeDesktop, Source
+from tests.test_watch import CLOSED, TITLE, FakeDesktop, Source
 from tests.test_watch_output import FakeOutput, Stopping, one_play
 from tests.test_watch_record import FULL, START, completed, templates  # noqa: F401
 from tests.test_watch_songs import DRUM, SONGS, FakeOcr
@@ -438,6 +439,125 @@ def test_watching_passes_the_chosen_keys(out, keyboards):
           lambda: START, FakeOutput(), should_stop=lambda: True, open_server=NoServer)
     assert (keyboards[0].vkeys, keyboards[0].running) == ({ord(c) for c in "XCNM"}, False)
     assert any("入力表示: オン" in line for line in log_lines(out))
+
+
+class Unsure(Source):
+    """前面かを調べると、思いがけない例外が出る。"""
+
+    def is_foreground(self):
+        raise RuntimeError("わざと")
+
+
+class Breaking(Source):
+    """画像を出し終わると、取り込みに失敗する。"""
+
+    def latest(self):
+        if not self.images:
+            raise OSError("取り込めない")
+        return super().latest()
+
+
+class ManyWindows(FakeDesktop):
+    """found の後は、同じ名前のウィンドウが 2 つ以上ある。"""
+
+    def find(self):
+        if source := super().find():
+            return source
+        raise OSError("2 個あるため、対象を特定できません")
+
+
+def hits_while_watching(out, scene, source=None, desktop=None, steps=3, before=lambda step: None):
+    """画面を 1 回見るたびに、割り当てていない A と、割り当てた F を 1 打ずつ叩く。何回目の F を送ったかと、出力を返す。"""
+    count, hits, output = [0], [], FakeOutput()
+
+    class Keeping(NoServer):
+        def broadcast(self, message):
+            if message["type"] == "input.hit":
+                hits.append(count[0])
+
+    def wait(seconds):
+        count[0] += 1
+        before(count[0])
+        for key in "AF":
+            FakeKeyboard.made[-1].hit(key)
+
+    watch(WatchSettings(out, TITLE, record=True, stream_port=0, stream_keys="DFJK", stream_keys_when=scene),
+          desktop or FakeDesktop(*([source] if source else [])), wait, lambda: START, output,
+          should_stop=lambda: count[0] >= steps, open_server=Keeping)
+    assert count[0] == steps  # 監視は続いた
+    return hits, output
+
+
+PLAYING, FRONT, ALWAYS = KeyScene
+
+
+@pytest.mark.parametrize(("scene", "screen", "front", "expected"), [
+    (PLAYING, "演奏", True, [2, 3]), (PLAYING, "選曲", True, []), (PLAYING, "演奏", False, [2, 3]), (PLAYING, None, True, []),
+    (FRONT, "演奏", True, [1, 2, 3]), (FRONT, "選曲", True, [1, 2, 3]), (FRONT, "演奏", False, []),
+    (FRONT, "選曲", False, []), (FRONT, None, True, []),
+    (ALWAYS, "演奏", True, [1, 2, 3]), (ALWAYS, "選曲", True, [1, 2, 3]), (ALWAYS, "選曲", False, [1, 2, 3]),
+    (ALWAYS, None, True, [1, 2, 3]),
+])
+def test_hits_are_sent_only_in_the_chosen_scene(out, screens, keyboards, scene, screen, front, expected):
+    source = None
+    if screen:
+        source = Source(*[screens[screen]] * 3)
+        source.front = front
+    assert hits_while_watching(out, scene, source)[0] == expected  # 演奏中と分かるのは 2 枚目から
+
+
+def test_the_first_hit_after_leaving_the_game_is_not_sent(out, screens, keyboards):
+    source = Source(*[screens["選曲"]] * 4)
+
+    def switch(step):  # 画面を見た後、叩く直前に切り替える
+        source.front = step not in (2, 3)
+
+    assert hits_while_watching(out, FRONT, source, steps=4, before=switch)[0] == [1, 4]
+
+
+def test_a_failing_check_of_the_front_window_only_stops_the_hits(out, screens, keyboards):
+    hits, output = hits_while_watching(out, FRONT, Unsure(*[screens["演奏"]] * 3))
+    assert hits == []
+    assert ScreenState.PLAYING in output.of("状態")
+    assert not any("わざと" in line for line in log_lines(out))
+
+
+@pytest.mark.parametrize(("scene", "expected"), [(PLAYING, []), (FRONT, ["dl"]), (ALWAYS, ["dl"] * 2)])
+def test_the_scene_also_works_on_the_pages_of_the_app(out, screens, keyboards, scene, expected):
+    """アプリでは、監視とは別に動いているページにつなぐ。"""
+    hits, waits, source = [], [], Source(*[screens["選曲"]] * 2)
+
+    class Keeping(NoServer):
+        def broadcast(self, message):
+            if message["type"] == "input.hit":
+                hits.append(message["payload"]["side"])
+
+    def wait(seconds):
+        waits.append(seconds)
+        source.front = len(waits) == 1
+        keyboards[0].hit("F")
+
+    out.mkdir()
+    Store(out / DATABASE).close()
+    pages = StreamPages(out / DATABASE, 0, lambda: START, print, Keeping)
+    pages.start()
+    try:
+        watch(WatchSettings(out, TITLE, record=True, stream_port=0, stream_keys="DFJK", stream_keys_when=scene),
+              FakeDesktop(source), wait, lambda: START, FakeOutput(), should_stop=lambda: len(waits) >= 2,
+              connect_pages=lambda: pages)
+    finally:
+        pages.close()
+    assert hits == expected
+
+
+def test_a_closed_window_is_not_in_front(out, screens, keyboards):
+    assert hits_while_watching(out, FRONT, Source(screens["選曲"], CLOSED))[0] == [1]
+
+
+def test_nothing_is_sent_when_the_window_cannot_be_decided(out, screens, keyboards):
+    # 2 回目は取り込みに失敗しただけで、前面のまま。3 回目からは、探し直しても 1 つに決まらない
+    desktop = ManyWindows(Breaking(screens["選曲"]))
+    assert hits_while_watching(out, FRONT, desktop=desktop, steps=4)[0] == [1, 2]
 
 
 class NeverReady(NoServer):
