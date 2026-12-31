@@ -36,7 +36,9 @@ def main(arguments: list[str]) -> int:
     if arguments and arguments[0] != f"v{version}":
         return fail(f"タグ {arguments[0]} と pyproject.toml の版 {version} が違います")
     if importlib.metadata.version("donderfolio") != version:
-        return fail('版が古いままです。python -m pip install -e ".[dev,release]" をやり直してください')
+        return fail('版が古いままです。python -m pip install -e ".[dev,release]" -c release/requirements.txt をやり直してください')
+    if different := [f"{name} {pinned}" for name, pinned in pins().items() if installed(name) != pinned]:
+        return fail(f"部品の版が release/requirements.txt と違います: {different}")
     subprocess.run(
         [sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean", "--distpath", str(DIST),
          "--workpath", str(ROOT / "build"), str(ROOT / "release" / "donderfolio.spec")],
@@ -60,6 +62,19 @@ def main(arguments: list[str]) -> int:
     (DIST / "Donderfolio.zip.sha256").write_text(f"{digest}  {ZIP.name}\n", encoding="ascii", newline="\n")
     print(f"{ZIP}（{version}、リリース日 {released or 'なし'}、{ZIP.stat().st_size / 2**20:.0f} MB）\nSHA-256 {digest}")
     return 0
+
+
+def pins() -> dict[str, str]:
+    """release/requirements.txt で決めた、部品の名前と版。"""
+    lines = (ROOT / "release/requirements.txt").read_text(encoding="utf-8").splitlines()
+    return dict(line.split("==") for line in lines if line and not line.startswith("#"))
+
+
+def installed(name: str) -> str | None:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
 
 
 def release_date(changelog: str, version: str) -> str | None:

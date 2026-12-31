@@ -1,0 +1,11 @@
+# 配布する zip の部品を、月に 1 回、1 つの Pull Request でまとめて上げる。扱いは docs/release.md の「部品の版」
+version: 2
+updates:
+  - package-ecosystem: pip
+    directory: /release
+    schedule:
+      interval: monthly
+      timezone: Asia/Tokyo
+    groups:
+      zip:
+        patterns: ["*"]

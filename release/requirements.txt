@@ -1,0 +1,27 @@
+# 配布する zip を作るときに使う部品の版。Windows の Python 3.12 用。
+# 範囲は pyproject.toml、ここでは 1 つに決める。直し方は docs/release.md の「部品の版」
+altgraph==0.17.5
+numpy==2.6.0
+opencv-python-headless==5.1.0.95
+packaging==26.4
+pefile==2024.8.26
+pyinstaller==6.22.3
+pyinstaller-hooks-contrib==2026.11
+pywin32-ctypes==0.2.3
+segno==1.6.6
+setuptools==84.2.1
+typing_extensions==4.16.0
+websockets==17.4
+winrt-runtime==4.2.1
+winrt-Windows.Foundation==4!10.0.28000.3231
+winrt-Windows.Foundation.Collections==4!10.0.28000.3231
+winrt-Windows.Globalization==4!10.0.28000.3231
+winrt-Windows.Graphics==4!10.0.28000.3231
+winrt-Windows.Graphics.Capture==4!10.0.28000.3231
+winrt-Windows.Graphics.Capture.Interop==4.0.0
+winrt-Windows.Graphics.DirectX==4!10.0.28000.3231
+winrt-Windows.Graphics.DirectX.Direct3D11==4!10.0.28000.3231
+winrt-Windows.Graphics.DirectX.Direct3D11.Interop==4.1.0
+winrt-Windows.Graphics.Imaging==4!10.0.28000.3231
+winrt-Windows.Media.Ocr==4!10.0.28000.3231
+winrt-Windows.Storage.Streams==4!10.0.28000.3231

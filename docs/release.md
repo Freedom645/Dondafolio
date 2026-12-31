@@ -220,6 +220,18 @@
 
 正式版として作る。試用版にするときは、公開する前に「Set as a pre-release」を選ぶ。
 
+## 部品の版
+
+`pyproject.toml` には動く範囲を書き、配布する zip に使う版は [`release/requirements.txt`](../release/requirements.txt) で 1 つに決める。
+いつ作っても同じ部品が入り、脆弱性の知らせ（Dependabot alerts）も、配っている版に対して届くようにするため。
+
+- Dependabot が月に 1 回、まとめて上げる Pull Request を作る。`release/` が変わるので、Actions の `release` が zip を作って動くかを確かめる
+- マージする前に、大きく上がる部品（特に OpenCV、NumPy、winrt）の変更点を読む。画面の読み取りに関わるものが上がったら、次の公開の前に実機で確かめる
+- 放っておくと、古い部品を配り続けることになる。見送るときは、理由を書いて閉じる
+- `pyproject.toml` に部品を足したら、ここにも足す。足し忘れはテストで分かる。その部品が使う部品も、`pip list` で調べて足す
+- 開発用の `pytest` と `ruff` は決めない。普段の CI（`ci`）は範囲の中の新しい版を使うので、zip とは違うことがある。
+  タグを付けたときは、zip と同じ部品で全テストを動かす
+
 ## zip の作成と確認
 
 zip は Windows でしか作れない。**Windows での zip の作成と確認は、Actions の `release` を手動で動かして行う**
@@ -232,7 +244,7 @@ zip は Windows でしか作れない。**Windows での zip の作成と確認�
 Windows の PC があれば、手元でも作れる。
 
 ```
-python -m pip install -e ".[dev,release]"
+python -m pip install -e ".[dev,release]" -c release/requirements.txt
 python release/build.py
 python release/smoke.py
 ```

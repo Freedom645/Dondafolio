@@ -20,6 +20,7 @@ from release.build import (
     check_data,
     license_files,
     needs_license,
+    pins,
     release_date,
     write_release_date,
 )
@@ -37,6 +38,15 @@ def test_the_changelog_starts_with_the_unreleased_changes_and_the_current_versio
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
     unreleased, current = re.findall(r"^## (.+)$", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)[:2]
     assert unreleased == "未公開" and re.fullmatch(rf"{re.escape(version)}（\d{{4}}-\d\d-\d\d）", current)
+
+
+def test_every_part_in_the_zip_has_one_version():
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    extra = project["optional-dependencies"]
+    needed = {re.match(r"[\w.-]+", part)[0] for part in project["dependencies"] + extra["stream"] + extra["release"]}
+    assert needed <= pins().keys()
+    workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    assert "-c release/requirements.txt" in workflow
 
 
 def test_only_the_draft_job_can_write():

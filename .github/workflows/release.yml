@@ -30,7 +30,7 @@ jobs:
         with: {persist-credentials: false, ref: "${{ inputs.ref }}"}
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
-      - run: python -m pip install -q -e ".[dev,release]"
+      - run: python -m pip install -q -e ".[dev,release]" -c release/requirements.txt
       - if: github.ref_type == 'tag'
         run: python scripts/check.py
         # 理由は ci.yml
