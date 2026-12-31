@@ -234,6 +234,28 @@ class ResultImages(unittest.TestCase):
         self.assertIn(".df-more[hidden] { display: none; }", read("common.css"))
 
 
+class InputDrawing(unittest.TestCase):
+    """キー入力の毎コマの処理は、部品を貼るだけにする。動かして確かめるのは test_input_page.py。"""
+
+    def test_a_frame_only_pastes_sprites(self):
+        js = re.sub(r"//.*", "", read("input", "app.js"))
+        allowed = {
+            "frame": {"updateRate", "anyNote", "anyLit", "draw", "requestAnimationFrame"},
+            "draw": {"ctx.clearRect", "ctx.drawImage", "drawNote", "Math.min"},
+            "drawNote": {"ctx.drawImage", "noteSpriteName", "snap"},
+        }
+        for name, calls in allowed.items():
+            with self.subTest(function=name):
+                body = re.search(rf"^  function {name}\([^)]*\) \{{\n(.*?)^  \}}", js, re.S | re.M).group(1)
+                found = set(re.findall(r"([\w.\])]+)\s*\(", body)) - {"if", "for", "while", "return"}
+                self.assertEqual(found, calls)
+
+    def test_the_note_is_chosen_by_one_function(self):
+        js = read("input", "app.js")
+        self.assertIn("NOTE_SPRITES[noteSpriteName(n.kind, n.side, n.big, SPLIT)]", js)
+        self.assertRegex(js, r"const FAINT_ALPHA = 0\.3;")
+
+
 class Snapshot(unittest.TestCase):
     """接続直後のスナップショットだけで絵が作れること。"""
 
