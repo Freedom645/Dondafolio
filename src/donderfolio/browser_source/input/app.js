@@ -20,6 +20,9 @@
 //   ?w=400&h=140    大きさ（CSS ピクセル）
 //   ?speed=400      音符の流れる速さ（px/秒）
 //   ?dir=left       音符を左へ流す（太鼓は右に置く）
+//   ?split=1        音符を左右別に出す。叩いた側の半分は濃く、反対の半分は半透明にする。
+//                   大音符は全体を濃く描く。左右は手の左右で、?dir=left でも入れ替えない。
+//                   左右別の部品は、指定したときだけ起動時に作る
 //   ?bg=1           背景を塗る（既定は透明）
 //   ?status=0       接続状態の行を消す
 (function () {
@@ -29,6 +32,7 @@
   const H = clamp(Donderfolio.intQuery("h", 140), 80, 600);
   const SPEED = clamp(Donderfolio.intQuery("speed", 400), 60, 4000);
   const LEFTWARD = Donderfolio.query("dir", "right") === "left";
+  const SPLIT = Donderfolio.query("split", "0") === "1";
   const BG = Donderfolio.query("bg", "0") === "1";
   if (Donderfolio.query("status", "1") === "0") {
     document.querySelector('[data-df="root"]').classList.add("df-no-status");
@@ -38,6 +42,8 @@
   const BIG_WINDOW = 40;       // ms。左右がこの間に揃えば大音符
   const FLASH_MS = 140;
   const RATE_WINDOW = 1000;    // 打/秒を数える幅
+
+  const FAINT_ALPHA = 0.3;     // ?split=1 で、叩いていない側の半分の不透明度
 
   const COLOR_DON = "#ff4a32";
   const COLOR_KA = "#2eb4e6";
@@ -118,6 +124,37 @@
     don: noteSprite("don", false), donBig: noteSprite("don", true),
     ka: noteSprite("ka", false), kaBig: noteSprite("ka", true),
   };
+
+  // 叩いた側の半分だけが濃い音符。円ごとに薄くすると下の円が透けるので、描き上がった絵を半分ずつ写す
+  function splitSprite(whole, left) {
+    const img = whole.img;
+    const size = (whole.r + 3) * 2 + 2;              // noteSprite と同じ大きさ
+    const mid = Math.round(size / 2 * dpr);          // 継ぎ目が出ないよう、デバイスピクセルの境目で分ける
+    const s = sprite(size, size, function (g) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = left ? 1 : FAINT_ALPHA;
+      g.drawImage(img, 0, 0, mid, img.height, 0, 0, mid, img.height);
+      g.globalAlpha = left ? FAINT_ALPHA : 1;
+      g.drawImage(img, mid, 0, img.width - mid, img.height, mid, 0, img.width - mid, img.height);
+    });
+    s.r = whole.r;
+    return s;
+  }
+  if (SPLIT) {
+    NOTE_SPRITES.donLeft = splitSprite(NOTE_SPRITES.don, true);
+    NOTE_SPRITES.donRight = splitSprite(NOTE_SPRITES.don, false);
+    NOTE_SPRITES.kaLeft = splitSprite(NOTE_SPRITES.ka, true);
+    NOTE_SPRITES.kaRight = splitSprite(NOTE_SPRITES.ka, false);
+  }
+
+  // 音符に使う部品の名前。side は先に叩いた側（kl / dl / dr / kr）
+  function noteSpriteName(kind, side, big, split) {
+    const don = kind === "don";
+    if (big) return don ? "donBig" : "kaBig";
+    if (!split) return don ? "don" : "ka";
+    if (side === "dl" || side === "kl") return don ? "donLeft" : "kaLeft";
+    return don ? "donRight" : "kaRight";
+  }
 
   // 太鼓の光る部分（片側の面か縁）。太鼓と同じ大きさの正方形に描き、太鼓に重ねて貼る
   const DRUM_BOX = drumR * 2 + 4;
@@ -209,7 +246,7 @@
 
   // 音符を 1 つ貼る。画面の外へ出たら false（使い終わり）
   function drawNote(n, now) {
-    const s = NOTE_SPRITES[n.kind === "don" ? (n.big ? "donBig" : "don") : (n.big ? "kaBig" : "ka")];
+    const s = NOTE_SPRITES[noteSpriteName(n.kind, n.side, n.big, SPLIT)];
     const x = judgeX + (LEFTWARD ? -1 : 1) * (now - n.t0) / 1000 * SPEED;
     if ((LEFTWARD && x < -s.w) || (!LEFTWARD && x > W + s.w)) {
       n.alive = false;
