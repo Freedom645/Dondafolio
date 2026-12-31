@@ -120,6 +120,13 @@ def test_the_date_is_packed_only_when_known(packed, monkeypatch):
     assert program.release_date() == "2026-01-02"  # 書いたものを、アプリが読める
 
 
+def test_the_commit_is_packed_only_in_trial_builds(packed):
+    (packed / program.BUILD_COMMIT).write_text("0123456\n", encoding="utf-8")
+    check_data(packed, SOURCE, trial=True)
+    with pytest.raises(RuntimeError, match="余計 .*'build-commit.txt'"):
+        check_data(packed, SOURCE)
+
+
 def test_the_data_is_kept_out_of_the_code_license():
     code, data = ((ROOT / name).read_text(encoding="utf-8") for name in ("LICENSE", "DATA-TERMS.md"))
     assert code.startswith("MIT License\n") and "データ" not in code

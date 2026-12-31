@@ -20,7 +20,16 @@
     "properties": {
       "status": {"enum": ["done", "needs_human", "failed"]},
       "title": {"type": "string", "description": "変更を表す 1 行（日本語）"},
-      "summary": {"type": "string"}
+      "summary": {"type": "string"},
+      "question": {"type": "string", "description": "needs_human のとき、人間に決めてほしいことか、してほしいこと。スマホで読める 1〜2 文"},
+      "options": {
+        "type": "array", "maxItems": 6, "items": {"type": "string"},
+        "description": "question の選択肢。決めてもらうときだけ。お勧めを先頭にし、理由を短く添える"
+      },
+      "checks": {
+        "type": "array", "items": {"type": "string"},
+        "description": "done のとき、人間が実機で確かめること。1 件に、操作と期待する結果を書く。無ければ空"
+      }
     },
     "required": ["status", "title", "summary"]
   },
@@ -29,6 +38,7 @@
     "properties": {
       "approve": {"type": "boolean"},
       "human_required": {"type": "boolean"},
+      "decision": {"type": "string", "description": "human_required のとき、人間が何を判断すればよいか。スマホで読める 1〜2 文"},
       "findings": {"type": "array", "items": {"type": "string"}},
       "summary": {"type": "string"}
     },

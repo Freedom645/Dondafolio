@@ -18,9 +18,11 @@ from autodev import guard
 WORK = Path(".autodev")
 READY, HUMAN, BLOCKED, IDLE = "autodev", "autodev:needs-human", "autodev:blocked", "autodev:goals-done"
 HIGH, LOW = "autodev:high", "autodev:low"
+CHECK = "autodev:check"  # 公開の前に、実機でまとめて確かめる Issue
 BOT = "github-actions[bot]"
 MAX_ATTEMPTS = 3
 FAILED_MARK = "<!-- autodev:failed -->"
+CHECKS_HEADING = "## 実機で確かめてもらうこと"  # PR の本文の見出し。human.py が集める
 CLOSES = re.compile(r"\b(?:close[sd]?|fix(?:es|ed)?|resolve[sd]?):?\s+#(\d+)\b", re.IGNORECASE)  # GitHub が Issue を閉じる書き方
 # 行の全体が「Depends on #1, #2」のものだけ。文の途中に出てくるものは数えない
 DEPENDS = re.compile(r"^[ \t]*(?:[-*][ \t]+)?depends on:?[ \t]+(#\d+(?:[ \t]*[,、][ \t]*#\d+)*)[ \t]*\r?$",
@@ -180,6 +182,9 @@ def gate() -> None:
             plan = False
         else:
             api(f"issues/{idle['number']}", method="PATCH", state="closed")
+    if plan and (checking := [i["number"] for i in issues if {CHECK, HUMAN} <= labels(i)]):
+        summary("、".join(f"#{n}" for n in checking) + " の実機での確認を待っているので、新しい計画は立てません")
+        plan = False
     if plan:
         WORK.mkdir(exist_ok=True)
         known = [{"number": i["number"], "title": i["title"], "state": i["state"], "labels": sorted(labels(i)),
@@ -252,6 +257,17 @@ def ask_human(number: str, body: str) -> None:
     api(f"issues/{number}/assignees", assignees=[owner()])
 
 
+def request(made: dict) -> str:
+    """人間への依頼の文。答え方は human.py が読む形に合わせる。"""
+    head = f"**{made.get('question') or '人間の作業が必要です。'}**\n\n"
+    if options := made.get("options"):
+        head += "".join(f"- `{chr(ord('A') + i)}`: {text}\n" for i, text in enumerate(options))
+        head += "\n`A` のように、記号を返信してください。条件があれば、`A 条件` のように続けて書けます。返信すると再開します。"
+    else:
+        head += "終わったら、`OK 結果` のように返信してください。返信すると再開します。"
+    return f"{head}\n\n---\n\n{made['summary']}"
+
+
 def fail(number: str, reason: str) -> None:
     before = [c for c in api(f"issues/{number}/comments?per_page=100")
               if c["user"]["login"] == BOT and FAILED_MARK in c["body"]]
@@ -282,8 +298,7 @@ def publish() -> None:
     if not made:
         return summary("実装の AI が動きませんでした。回数には数えません（利用枠の残りが少ないときなど）")
     if made["status"] == "needs_human":
-        return ask_human(number, f"人間の作業が必要です。終わったら結果をコメントに書き、"
-                                 f"ラベル `{HUMAN}` を外してください。\n\n{made['summary']}")
+        return ask_human(number, request(made))
     if made["status"] == "failed" or os.environ["CHANGED"] != "true":
         return fail(number, made["summary"])
     if os.environ["VERIFY"] != "success":
@@ -306,7 +321,9 @@ def publish() -> None:
 
     human = verdict.human + (["レビューの AI が人間の確認を求めています"] if review["human_required"] else [])
     title, branch = made["title"].splitlines()[0][:100], f"autodev/{number}-{os.environ['GITHUB_RUN_ID']}"
-    body = f"Closes #{number}\n\n{made['summary']}\n\n## AI レビュー\n\n{review['summary']}\n"
+    checks = "".join(f"- [ ] {' '.join(c.split())}\n" for c in made.get("checks") or [])
+    body = f"Closes #{number}\n\n{made['summary']}\n\n" + (f"{CHECKS_HEADING}\n\n{checks}\n" if checks else "")
+    body += f"## AI レビュー\n\n{review['summary']}\n"
     body += "".join(f"- {f}\n" for f in review["findings"])
     if human:
         body += "\n## 人間の確認が必要な理由\n\n" + "".join(f"- {h}\n" for h in human)
@@ -317,7 +334,9 @@ def publish() -> None:
     run("git", "push", "origin", branch)
     pr = api("pulls", title=title, head=branch, base="main", body=body)["number"]
     if human:
-        ask_human(number, f"#{pr} の確認をお願いします。よければマージ、違えば閉じてください。\n\n"
+        ask_human(number, f"**{review.get('decision') or title}**\n\n#{pr} をマージしてよいか、このコメントに返信してください。\n\n"
+                          "- `OK`: 今の main と合わせてテストし、通ればマージします\n"
+                          "- `NG 理由`: PR を閉じ、理由を読んで作り直します\n\n確認が必要な理由:\n\n"
                           + "\n".join(f"- {h}" for h in human))
         return summary(f"#{pr}: 人間の確認待ち")
     if reason := merge(pr, run("git", "rev-parse", "HEAD").strip()):

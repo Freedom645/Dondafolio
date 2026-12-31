@@ -7,6 +7,12 @@ on:
   pull_request:
     paths: ["release/**", "pyproject.toml", ".github/workflows/release.yml"]
   workflow_dispatch:
+  # 実機で確かめるための zip を、autodev-human.yml から作る
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -17,9 +23,11 @@ jobs:
     timeout-minutes: 20
     env:
       PYTHONUTF8: "1"
+      # タグの無い zip は、どのコミットのものかをアプリに出す
+      BUILD_COMMIT: ${{ github.ref_type != 'tag' && (inputs.ref || github.sha) || '' }}
     steps:
       - uses: actions/checkout@v7
-        with: {persist-credentials: false}
+        with: {persist-credentials: false, ref: "${{ inputs.ref }}"}
       - uses: actions/setup-python@v7
         with: {python-version: "3.12"}
       - run: python -m pip install -q -e ".[dev,release]"
