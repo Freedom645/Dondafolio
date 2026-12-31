@@ -9,6 +9,7 @@ import json
 import os
 import re
 import unittest
+from pathlib import Path
 
 from donderfolio.domain import keycount
 from donderfolio.domain.play import CROWN_NAMES
@@ -19,6 +20,10 @@ ROOT = browser_source_root()
 
 SOURCES = ("keycount", "now-playing", "song-history", "recent", "today", "today-stats",
            "input", "scores", "plays", "log", "tweet")
+# 使い方のページと同じ呼び名
+PAGE_NAMES = {"song-history": "選曲譜面の履歴", "now-playing": "プレイ中楽曲", "recent": "直近プレイ",
+              "keycount": "打数", "scores": "自己ベスト一覧"}
+OLD_NAMES = re.compile("選んでい[るた]曲|選曲中の譜面の履歴|いまの曲|現在のプレイ楽曲|直近のプレイ|直近の履歴|打鍵|自己ベストの一覧")
 CROWN_SHORT = {0: "failed", 2: "clear", 3: "fc", 4: "dfc"}
 COURSE_SHORT = {0: "easy", 1: "normal", 2: "hard", 3: "oni", 4: "ura"}
 
@@ -93,6 +98,35 @@ class Files(unittest.TestCase):
                     self.assertNotRegex(text, r'(src|href)="https?://')
                     self.assertNotRegex(text, r"@import|url\(\s*['\"]?https?:")
                     self.assertNotRegex(text, r"fetch\(\s*['\"]https?:")
+
+
+class Names(unittest.TestCase):
+    """表示ページの呼び名を、ページ、アプリ、文書でそろえる。"""
+
+    def test_each_title_is_the_name_of_the_page(self):
+        for s, name in PAGE_NAMES.items():
+            with self.subTest(source=s):
+                self.assertIn(f"<title>Donderfolio - {name}</title>", read(s, "index.html"))
+
+    def test_the_link_index_calls_each_page_by_its_name(self):
+        items = re.findall(r"<li>(.*?)</li>", read("index.html"), re.S)
+        for s, name in PAGE_NAMES.items():
+            with self.subTest(source=s):
+                item = next(item for item in items if f'href="./{s}/"' in item)
+                self.assertRegex(item, rf'<span class="desc">(<strong>)?{name}[（。]')
+
+    def test_the_old_names_are_gone_from_what_users_read(self):
+        texts = {"index.html": read("index.html")}
+        for s in SOURCES:
+            texts[f"{s}/index.html"] = read(s, "index.html")
+            texts[f"{s}/app.js"] = re.sub(r"^\s*//.*$", "", read(s, "app.js"), flags=re.M)      # コメントは見ない
+        repository = Path(__file__).resolve().parents[1]
+        for path in ("src/donderfolio/adapters/gui/helps.py", "release/README.txt",
+                     "docs/stream.md", "docs/gui.md", "docs/README.md"):
+            texts[path] = (repository / path).read_text(encoding="utf-8")
+        for path, text in texts.items():
+            with self.subTest(file=path):
+                self.assertEqual(OLD_NAMES.findall(text), [])
 
 
 class Crowns(unittest.TestCase):
