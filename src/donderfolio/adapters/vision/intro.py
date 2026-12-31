@@ -26,7 +26,19 @@ WHITE_MIN = 235
 TITLE_SCALE = 1 / 1.25
 MARGIN = 5  # 端の字の周りも OCR に渡せるよう、曲名を探す領域より広く切り出す幅。縮めると MARGIN_SMALL になる
 MARGIN_SMALL = 4
-CENTER_SHIFT = 8  # 縮めた後の、曲名の中心の許すずれ。字の形による差で、実測では最大 5
+CENTER_SHIFT = 8  # 縮めた後の、曲名の中心の許すずれ。普通の字の形による差で、実測では最大 5
+
+# ここからは、縮めた後の曲名の、枠の中で片寄る字（全角の「！」「」」「。」など）のための値。
+# ゲームは 1 字の枠ごと中央に置くので、端の字の外側に余白 m が残ると、見える字の中心は m / 2 ずれる
+CELL = 48  # 全角の 1 字の枠の幅
+# 余白が一番大きいのは、枠の片側に寄る「。」「、」で 32 ほど。その半分までずれる（「！」は余白 20 で、ずれは 10 ほど）
+OFFSET_MAX = 16
+# 片寄る字と、外側の余白と、隣の字とのすき間を合わせた幅の上限。隣も「！」のことがあるので、隣の字の余白を枠の半分まで見込む
+OFFSET_REACH = CELL + CELL // 2
+OUTLINES_GAP = 9  # 曲名とキャラクターの白との間の下限。両方の縁の黒が入るため
+LONE_WIDTH_MAX = 28  # 離れた小さな白とみなす幅の上限。これより広い白は、足すと中心が大きく動き、ずれで除ける
+STROKE_HEIGHT_MIN = 24  # 「は」の左の線のように、離れていても字の一部とみなす高さの下限。枠の半分
+STROKE_RATIO_MIN = 1.2  # 同じく、幅に対する高さの下限。丸い白を字の一部とみなさないため
 
 SUBTITLE_DARK_MAX = 120  # 副題の字があるとみなす暗さ。BGR のどれもがこれ以下。背景の柄は、どれかの色が明るい
 
@@ -45,7 +57,8 @@ class IntroTitleCutter:
                           interpolation=cv2.INTER_AREA)
         height, width = band.shape[:2]
         letters = find_letters(band, (MARGIN_SMALL, MARGIN_SMALL, width - 1 - MARGIN_SMALL, height - 1 - MARGIN_SMALL))
-        area = None if letters is None else _centered(letters, (INTRO_TITLE_CENTER - x0 + MARGIN) * TITLE_SCALE)
+        center = (INTRO_TITLE_CENTER - x0 + MARGIN) * TITLE_SCALE
+        area = None if letters is None else _centered(letters, center, offset=True)
         return None if area is None else ResultTitle(band, area)
 
     def cut_subtitle(self, image: np.ndarray) -> list[OcrInput] | None:
@@ -76,8 +89,12 @@ def is_intro(image: np.ndarray) -> bool:
     return bool((screen[y0 : y1 + 1, x0 : x1 + 1].min(axis=2) >= WHITE_MIN).mean() >= HINT_WHITE_MIN)
 
 
-def _centered(letters: TitleArea, center: float) -> TitleArea | None:
-    """中央揃えになる一番広い範囲だけを残す。曲名の左右で動くキャラクターの、縁のある白を除くため。"""
+def _centered(letters: TitleArea, center: float, *, offset: bool = False) -> TitleArea | None:
+    """中央揃えになる一番広い範囲だけを残す。曲名の左右で動くキャラクターの、縁のある白を除くため。
+
+    offset なら、枠の中で片寄る字が端にあると説明できる範囲に限り、OFFSET_MAX までのずれも許す。
+    副題は字の枠が小さく、ずれも小さいので使わない。
+    """
     filled = np.flatnonzero(letters.mask.any(axis=0))
     breaks = np.flatnonzero(np.diff(filled) > 1)
     starts = filled[np.concatenate(([0], breaks + 1))]
@@ -91,7 +108,11 @@ def _centered(letters: TitleArea, center: float) -> TitleArea | None:
         return None
     starts, ends = starts[groups == near[0]], ends[groups == near[0]]
     centers = letters.x + (starts[:, None] + ends[None, :]) / 2
-    widths = np.where(abs(centers - center) <= CENTER_SHIFT, ends[None, :] - starts[:, None] + 1, 0)
+    shifts = centers - center
+    allowed = abs(shifts) <= CENTER_SHIFT
+    if offset:
+        allowed |= _offset_ranges(letters.mask, starts, ends, shifts)
+    widths = np.where(allowed, ends[None, :] - starts[:, None] + 1, 0)
     if widths.max() <= 0:
         return None
     first, last = np.unravel_index(widths.argmax(), widths.shape)
@@ -100,3 +121,33 @@ def _centered(letters: TitleArea, center: float) -> TitleArea | None:
     rows = np.flatnonzero(part.any(axis=1))
     top, bottom = int(rows[0]), int(rows[-1])
     return TitleArea(part[top : bottom + 1].copy(), letters.x + left, letters.y + top)
+
+
+def _offset_ranges(mask: np.ndarray, starts: np.ndarray, ends: np.ndarray, shifts: np.ndarray) -> np.ndarray:
+    """CENTER_SHIFT を超えるずれを、端の片寄る字で説明できる範囲。shifts と同じく [最初, 最後] のかたまりの番号で引く。
+
+    左へずれていれば、右端が片寄る字のはず。このとき左端は、離れた小さな白であってはならない。
+    左端も片寄る字なら、余白が打ち消し合ってこれほどずれないので、その白はキャラクターとみなす。右へずれたときは逆。
+    """
+    sizes = ends - starts + 1
+    gaps = starts[1:] - ends[:-1] - 1
+    rows = [np.flatnonzero(mask[:, a : b + 1].any(axis=1)) for a, b in zip(starts, ends, strict=True)]
+    heights = np.array([r[-1] - r[0] + 1 for r in rows])
+    # 隣と合わせて 1 字の枠に収まらなければ、隣とは別の字か、字でない白
+    separate = sizes[:-1] + gaps + sizes[1:] > CELL
+    small, apart = sizes <= LONE_WIDTH_MAX, gaps >= OUTLINES_GAP
+    stroke = heights >= np.maximum(STROKE_HEIGHT_MIN, sizes * STROKE_RATIO_MIN)
+    lone_first = small[:-1] & apart & (~stroke[:-1] | separate)
+    lone_last = small[1:] & apart & (~stroke[1:] | separate)
+
+    result = np.zeros(shifts.shape, bool)
+    for first, last in np.argwhere((abs(shifts) > CENTER_SHIFT) & (abs(shifts) <= OFFSET_MAX)):
+        if first >= last:
+            continue
+        blank = 2 * abs(shifts[first, last])  # 片寄る字の外側に、少なくともこれだけの余白がある
+        if shifts[first, last] < 0:
+            size, gap, lone = sizes[last], gaps[last - 1], lone_first[first]
+        else:
+            size, gap, lone = sizes[first], gaps[first], lone_last[last - 1]
+        result[first, last] = size + blank <= CELL and size + gap + blank <= OFFSET_REACH and not lone
+    return result
