@@ -45,6 +45,20 @@ def test_only_the_draft_job_can_write():
     assert "write" not in before and "--draft" in draft and "if: github.ref_type == 'tag'" in draft
 
 
+def test_the_zip_is_attested_before_it_is_drafted():
+    draft = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8").split("\n  draft:\n")[1]
+    assert 0 < draft.index("actions/attest@") < draft.index("gh release create")
+
+
+def test_the_caller_grants_what_the_draft_job_asks_for():
+    """足りないと、draft が動かない回でも、呼び出す側のワークフローが始まらない。"""
+    draft = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8").split("\n  draft:\n")[1]
+    asked = set(re.findall(r"^      ([\w-]+: write)$", draft, re.M))
+    caller = (ROOT / ".github/workflows/autodev-human.yml").read_text(encoding="utf-8")
+    granted = re.search(r"permissions: \{(.+)\}\n    uses: \./\.github/workflows/release\.yml", caller)[1]
+    assert asked and asked <= set(granted.split(", "))
+
+
 # ---- zip に入れるもの ----
 
 @pytest.fixture

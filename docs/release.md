@@ -25,6 +25,8 @@
 - Python から動かすときの置き場所は変えない（[`gui.md`](gui.md#設定)）
 - 対象の解像度は 1920×1080 だけ
 - 署名はしない。初めて開くときに Windows の警告が出るので、開き方を `README.txt` に書く
+- 公開する zip には、このリポジトリの Actions で作ったことの証明（artifact attestation）を付ける。
+  確かめ方は [`SECURITY.md`](../SECURITY.md)。`preview` の zip には付けない
 
 ### 利用条件
 
@@ -206,7 +208,7 @@
    git push origin v1.1.0
    ```
 
-4. Actions の `release` が、全テスト、zip の作成、展開して動くかの確認をし、Releases に**下書き**を置く
+4. Actions の `release` が、全テスト、zip の作成、展開して動くかの確認をし、作った場所の証明を付けて、Releases に**下書き**を置く
 5. 下書きの zip を試す
 6. 下書きの本文を、[リリースノートの型](#リリースノートの型)で書いたものに**すべて置き換える**。
    - `CHANGELOG.md` のその版の欄を、同じ名前の見出しの下に写す
