@@ -506,12 +506,19 @@ def watch(
                 store.link_intro,
             )
         keyboard = SharedKeyboard()
+        watcher: ScreenWatcher | None = None  # 配信を始めた後に作る
+
+        def is_foreground() -> bool:
+            return watcher is not None and watcher.is_foreground()
+
         stream: WatchFeed | None = None
         if settings.stream_port is not None and connect_pages is None:
             stream = LiveStream(folder / DATABASE, settings.stream_port, clock, log, open_server, lan=settings.stream_lan,
-                                keys=settings.stream_keys, open_keyboard=keyboard.open, shots=shown_shots(settings))
+                                keys=settings.stream_keys, open_keyboard=keyboard.open, shots=shown_shots(settings),
+                                scene=settings.stream_keys_when, is_foreground=is_foreground)
         elif settings.stream_port is not None and (pages := connect_pages()):
-            stream = WatchFeed(pages, log, keys=settings.stream_keys, open_keyboard=keyboard.open)
+            stream = WatchFeed(pages, log, keys=settings.stream_keys, open_keyboard=keyboard.open,
+                               scene=settings.stream_keys_when, is_foreground=is_foreground)
         if stream is not None:
             # 起動の途中で止められても片付ける。止めるときの最後の結果と `待機` も送れるよう、記録の片付けより先に積む
             cleanup.callback(clean_up, stream.close)

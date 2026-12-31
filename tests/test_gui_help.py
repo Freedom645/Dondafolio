@@ -12,6 +12,7 @@ from donderfolio.adapters.gui.presenter import (
     CLOSING_REASON,
     INSTALLING_REASON,
     STOPPING_REASON,
+    STREAM_KEYS_SCENES,
     STREAM_LAN_TEXT,
     STREAM_SHOTS_TEXT,
     Controls,
@@ -26,6 +27,7 @@ from donderfolio.adapters.gui.presenter import (
 from donderfolio.adapters.gui.records import Records
 from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
 from donderfolio.adapters.update_install import InstallCancelled
+from donderfolio.domain.keys import KeyScene
 from donderfolio.domain.release import Release, Version
 from tests.test_gui import ALL_OFF, NOW, FakeInstaller, FakeMonitor, FakePages, FakeUpdates, FakeWindow
 
@@ -85,6 +87,9 @@ def test_what_leaves_this_computer_is_told():
         assert words in helps.SETTINGS["stream_lan"] and words in STREAM_LAN_TEXT
     for words in ("同じネットワークの誰でも", "画像にはプレイヤー名が写ります"):
         assert words in helps.SETTINGS["stream_shots"] and words in STREAM_SHOTS_TEXT
+    assert list(STREAM_KEYS_SCENES) == list(KeyScene)
+    for words in ("ほかのアプリで打った字", "割り当てたキーと同じ"):
+        assert words in helps.SETTINGS["stream_keys_when"] and words in STREAM_KEYS_SCENES[KeyScene.ALWAYS]
 
 
 def test_reasons_follow_the_monitoring():
@@ -153,10 +158,11 @@ def test_settings_that_depend_on_others_have_reasons():
     stream = "「OBS・スマホ用の表示ページを使う」をオンにしてください"
     assert {name: reason for name, reason in setting_reasons(replace(everything, stream=False)).items() if reason} == {
         "stream_lan": stream, "stream_shots": stream, "stream_hide_name": stream, "stream_keys": stream,
-        "key_layout": stream}
+        "stream_keys_when": stream, "key_layout": stream}
     assert setting_reasons(replace(everything, stream_shots=False))["stream_hide_name"] == (
         "「リザルト画像も見られるようにする」をオンにしてください")
-    assert setting_reasons(replace(everything, stream_keys=False))["key_layout"] == "「入力表示を使用する」をオンにしてください"
+    for name in ("stream_keys_when", "key_layout"):
+        assert setting_reasons(replace(everything, stream_keys=False))[name] == "「入力表示を使用する」をオンにしてください"
     assert setting_help("screenshot_key", Form("live")).endswith(
         "。「キーを押したときにスクリーンショットを保存」をオンにしてください")
     no_images, always = "「リザルトを画像保存」をオンにしてください", "「更新したときだけ」を選んでください"
@@ -263,7 +269,7 @@ def test_the_real_help_line(monkeypatch):
         window.show_settings(Form("live"))
         dialog = window._dialog
         window._root.update()
-        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 33
+        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 36
         dialog.save.event_generate("<Enter>")
         assert dialog.help.choice.text() == helps.SETTINGS["save"] and dialog.message.cget("text") == ""
         dialog.save.event_generate("<Leave>")

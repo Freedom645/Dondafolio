@@ -1,6 +1,7 @@
 """GUI の設定の保存を、一時フォルダで確かめる。"""
 import json
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,6 +10,7 @@ from donderfolio.adapters.gui.preferences import GAME_TITLE, Form, Preferences, 
 from donderfolio.adapters.shots import Shots, shown_shots
 from donderfolio.adapters.songs import BUNDLED_SONGS
 from donderfolio.adapters.teaching import teaching_hint
+from donderfolio.domain.keys import KeyScene
 from donderfolio.domain.shot_rule import ShotRule
 
 
@@ -40,6 +42,7 @@ def test_settings_of_the_previous_version_are_read(tmp_path, preferences):
     write(preferences, json.dumps(values))
     form = preferences.load()
     assert form == Form(**values)
+    assert form.settings().stream_keys_when is KeyScene.PLAYING  # この項目が無かったころと同じ
     preferences.save(form)
     assert json.loads(preferences._path.read_text(encoding="utf-8")) == values
 
@@ -103,6 +106,22 @@ def test_key_input_is_off_until_it_is_chosen(tmp_path, preferences):
     assert Form("out", stream=False, stream_keys=True).normalized().stream_keys is False
     assert Form("out", stream_keys=True).settings().stream_keys is None
     assert Form("out", key_layout=" ").normalized().key_layout == "DFJK"
+
+
+@pytest.mark.parametrize("scene", KeyScene)
+def test_the_scene_for_keys_is_remembered_while_used(tmp_path, preferences, scene):
+    form = Form(str(tmp_path), stream=True, stream_keys=True, stream_keys_when=scene.value)
+    preferences.save(form)
+    assert preferences.load() == form and form.settings().stream_keys_when is scene
+    # 使うのをやめたら、次に使うときは、また「演奏中だけ」から始める
+    for off in ({"stream": False}, {"stream_keys": False}):
+        assert replace(form, **off).normalized().stream_keys_when == KeyScene.PLAYING
+
+
+def test_an_unknown_scene_in_the_file_is_refused(preferences):
+    write(preferences, '{"stream": true, "stream_keys": true, "stream_keys_when": "sometimes"}')
+    with pytest.raises(ValueError, match="sometimes"):
+        preferences.load()
 
 
 def test_unusable_keys_in_the_file_are_refused(preferences):
