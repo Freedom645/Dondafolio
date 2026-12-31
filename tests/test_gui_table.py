@@ -149,3 +149,53 @@ def test_a_column_is_widened_by_its_edge(table):
     table.event_generate("<B1-Motion>", x=400, y=5)
     table.event_generate("<ButtonRelease-1>", x=400, y=5)
     assert table.itemcget(first, "text") == "とても長い架空の曲名のうた" and table.selected is None
+
+
+@pytest.fixture
+def window():
+    from donderfolio.adapters.gui.window import TkWindow
+
+    made = TkWindow()
+    yield made
+    made.close()
+    del made
+    gc.collect()
+
+
+def assert_aligned(shown):
+    """表、スクロールバー、タブの中の端がそろい、ボタンがすべて見えている。"""
+    from tkinter import ttk
+
+    page, table = shown._page, shown.table
+    page.update()
+    bars = {str(bar.cget("orient")): bar for bar in page.winfo_children() if isinstance(bar, ttk.Scrollbar)}
+    down, across = bars["vertical"], bars["horizontal"]
+    assert table.winfo_ismapped() and table.winfo_x() == 0
+    assert table.winfo_width() == down.winfo_x()
+    assert down.winfo_width() == down.winfo_reqwidth()
+    assert down.winfo_x() + down.winfo_width() == page.winfo_width()
+    assert (across.winfo_x(), across.winfo_width()) == (table.winfo_x(), table.winfo_width())
+    note_end = shown.note.winfo_rootx() + shown.note.winfo_width()
+    for button in shown._buttons.winfo_children():
+        assert button.winfo_ismapped() and button.winfo_width() >= button.winfo_reqwidth()
+        assert note_end <= button.winfo_rootx()
+        assert button.winfo_rootx() + button.winfo_width() <= page.winfo_rootx() + page.winfo_width()
+
+
+@pytest.mark.parametrize("name", ["_bests", "_plays", "_intros", "_charts"])
+def test_the_scrollbars_touch_the_table_and_the_edge_of_the_tab(window, name):
+    shown = getattr(window, name)
+    shown._tabs.select(shown._page)
+    assert_aligned(shown)
+    root, before = window._root, shown._page.winfo_width()
+    width, height = root.winfo_width(), root.winfo_height()
+    root.geometry(f"{width + 40}x{height}")  # 狭い画面（幅 1024）にも入る幅
+    assert_aligned(shown)
+    assert shown._page.winfo_width() == before + 40
+    root.geometry(f"{width}x{height}")
+    assert_aligned(shown)
+    assert shown._page.winfo_width() == before
+    shown.note.configure(text="とても長い架空の説明の文。" * 50)
+    assert_aligned(shown)
+    shown.add_button("後から足した、文言の長いボタン")
+    assert_aligned(shown)

@@ -58,19 +58,22 @@ class RecordTable:
         page.grid_propagate(False)  # すべての列が入る幅まで、ウィンドウを広げない
         page.columnconfigure(0, weight=1)
         page.rowconfigure(1, weight=1)
-        self.note = ttk.Label(page)
-        self.note.grid(row=0, column=0, sticky="w", padx=PAD, pady=PAD)
-        self._buttons = ttk.Frame(page)
-        self._buttons.grid(row=0, column=1, columnspan=2)
+        # ボタンの幅でスクロールバーの列が広がらないよう、文と 1 つの枠にまとめて全部の列にまたがらせる
+        top = ttk.Frame(page)
+        top.grid(row=0, column=0, columnspan=2, sticky="ew")
+        self.note = ttk.Label(top)
+        self._buttons = ttk.Frame(top)
+        self._buttons.pack(side="right")  # 先に置いたほうが場所を取る。文が長くても、ボタンは隠れない
+        self.note.pack(side="left", padx=PAD, pady=PAD)
         self.table = Table(page, [
             Column(name, TEXT_WIDTHS.get(name) or max(70, len(name) * 13 + 20), name in TEXT_WIDTHS) for name in columns])
         down = ttk.Scrollbar(page, command=self.table.yview)
         across = ttk.Scrollbar(page, orient="horizontal", command=self.table.xview)
         self.table.report_yview(down.set)
         self.table.configure(xscrollcommand=across.set)
-        self.table.grid(row=1, column=0, columnspan=2, sticky="nsew")
-        down.grid(row=1, column=2, sticky="ns")
-        across.grid(row=2, column=0, columnspan=2, sticky="ew")
+        self.table.grid(row=1, column=0, sticky="nsew")
+        down.grid(row=1, column=1, sticky="ns")
+        across.grid(row=2, column=0, sticky="ew")
 
     def add_button(self, text: str) -> ttk.Button:
         """表の右上に足す。"""
