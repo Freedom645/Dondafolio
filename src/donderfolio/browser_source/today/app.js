@@ -33,7 +33,7 @@
   function renderTiles(s, gain) {
     tiles.textContent = "";
     Donderfolio.tile(tiles, "プレイ", Donderfolio.num(s.plays), "回");
-    Donderfolio.tile(tiles, "打鍵", Donderfolio.num((s.notes || {}).total));
+    Donderfolio.tile(tiles, "打数", Donderfolio.num((s.notes || {}).total));
     Donderfolio.tile(tiles, "平均スコア", Donderfolio.num(s.average_score));
     Donderfolio.tile(tiles, "クリア", Donderfolio.num(s.cleared) + " / " + Donderfolio.num(s.results));
     Donderfolio.tile(tiles, "自己ベスト", Donderfolio.num(s.new_bests), "譜面");

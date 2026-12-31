@@ -22,7 +22,7 @@ python scripts/check.py
 |---|---|
 | [watch.md](watch.md) | 画面を見続けて `state.txt` を書き、リザルトを記録する |
 | [gui.md](gui.md) | ウィンドウのボタンで監視を始めて止め、自己ベストとプレイ履歴を表で見る |
-| [stream.md](stream.md) | いまの曲、直近の履歴、本日の成果などを OBS に出す |
+| [stream.md](stream.md) | プレイ中楽曲、直近プレイ、本日の成果などを OBS に出す |
 | [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む |
 
 ## データと画像認識
