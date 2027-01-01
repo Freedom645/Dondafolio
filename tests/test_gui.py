@@ -35,6 +35,7 @@ from donderfolio.adapters.monitor import (
     Monitor,
     MonitorStatus,
     PlayStarted,
+    StateChanged,
     StatusChanged,
 )
 from donderfolio.adapters.pages import PageSettings
@@ -46,6 +47,7 @@ from donderfolio.adapters.watch import open_windows_ocr
 from donderfolio.application import watching
 from donderfolio.domain.keys import KeyScene
 from donderfolio.domain.release import Version
+from donderfolio.domain.screen import ScreenState
 from donderfolio.infra import github
 from tests.synthetic import playing_screen, song_list_screen
 from tests.test_watch import TITLE, FakeDesktop, Source
@@ -102,11 +104,12 @@ class FakeWindow:
     def show_controls(self, controls):
         self.controls = controls
 
-    def show_status(self, text):
-        self.status = text
+    def show_status(self, text, color):
+        self.status, self.status_color = text, color
 
-    def show_state(self, text):
+    def show_state(self, text, color):
         self.states.append(text)
+        self.state_color = color
 
     def show_notice(self, text):
         self.notice = text
@@ -335,6 +338,52 @@ def test_start_and_stop(tmp_path, monitoring):
     assert [line for line in window.log if "状態: " in line] == [f"{STAMP}状態: {state}" for state in window.states[1:]]
     assert (tmp_path / "state.txt").read_text(encoding="utf-8") == "待機"
     assert window.closed == 0
+
+
+def test_the_color_changes_with_the_word():
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", TITLE))
+    assert (window.status, window.status_color) == ("停止中", gui.RED)
+    assert (window.states[-1], window.state_color) == ("待機", gui.GRAY)
+    for status, color in (("開始中", gui.ORANGE), ("監視中", gui.GREEN), ("停止処理中", gui.ORANGE), ("停止中", gui.RED),
+                          ("監視中", gui.GREEN)):
+        monitor.events = [StatusChanged(MonitorStatus(status))]
+        window.tick()
+        assert (window.status, window.status_color) == (status, color)
+    for state, color in (("選曲画面", gui.BLUE), ("プレイ中", gui.GREEN), ("プレイ終了", gui.ORANGE), ("待機", gui.GRAY)):
+        monitor.events = [StateChanged(ScreenState(state))]
+        window.tick()
+        assert (window.states[-1], window.state_color) == (state, color)
+    window.actions.close()
+    assert (window.status, window.status_color) == (CLOSING, gui.ORANGE)
+
+
+def test_every_word_has_a_readable_color():
+    def luminance(color):
+        parts = [int(color[at:at + 2], 16) / 255 for at in (1, 3, 5)]
+        red, green, blue = [part / 12.92 if part <= 0.04045 else ((part + 0.055) / 1.055) ** 2.4 for part in parts]
+        return 0.2126 * red + 0.7152 * green + 0.0722 * blue
+
+    assert set(gui.STATUS_COLORS) == {*MonitorStatus, CLOSING}
+    assert set(gui.STATE_COLORS) == set(ScreenState)
+    for color in (*gui.STATUS_COLORS.values(), *gui.STATE_COLORS.values()):
+        assert (luminance("#f0f0f0") + 0.05) / (luminance(color) + 0.05) >= 4.5, color
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_the_window_shows_the_word_in_its_color():
+    from donderfolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    try:
+        for show, label in ((window.show_status, window._status), (window.show_state, window._state)):
+            for text, color in (("語 1", gui.RED), ("語 2", gui.BLUE)):
+                show(text, color)
+                assert (str(label.cget("text")), str(label.cget("foreground"))) == (text, color)
+    finally:
+        window.close()
+        del window, show, label
+        gc.collect()  # Tcl は作ったスレッドで片付ける
 
 
 def test_a_result_is_logged_in_one_line(tmp_path, monitoring):

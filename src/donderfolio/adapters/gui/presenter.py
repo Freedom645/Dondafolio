@@ -86,6 +86,21 @@ PLAY_LIMIT = 500  # プレイ履歴に出す件数
 POLL_MS = 100  # 監視で起きたことを取りに行く間隔（ミリ秒）
 INTRO_TAB = "曲名の手動登録"  # タブの名前。行があれば、後ろに件数を付ける
 CLOSING = "終了処理中…（完了後に閉じます）"
+# 字の色。Windows のウィンドウの背景（#f0f0f0）に対して、コントラスト比 4.5:1 以上にする
+RED, ORANGE, GREEN, GRAY, BLUE = "#b00020", "#a04000", "#17702a", "#5f5f5f", "#0b57b0"
+STATUS_COLORS = {
+    MonitorStatus.STOPPED: RED,
+    MonitorStatus.STARTING: ORANGE,
+    MonitorStatus.RUNNING: GREEN,
+    MonitorStatus.STOPPING: ORANGE,
+    CLOSING: ORANGE,
+}
+STATE_COLORS = {
+    ScreenState.IDLE: GRAY,
+    ScreenState.SELECT: BLUE,
+    ScreenState.PLAYING: GREEN,
+    ScreenState.RESULT: ORANGE,
+}
 CLOSING_REASON = "終了処理中です"
 STOPPING_REASON = "停止処理中です"
 INSTALLING_REASON = "更新の途中です"
@@ -526,9 +541,9 @@ class Window(Protocol):
         """ボタンと、メニューの項目（menus）に反映する。"""
         ...
 
-    def show_status(self, text: str) -> None: ...
+    def show_status(self, text: str, color: str) -> None: ...
 
-    def show_state(self, text: str) -> None: ...
+    def show_state(self, text: str, color: str) -> None: ...
 
     def show_notice(self, text: str) -> None:
         """見落とすと困る知らせを、言語の設定を開くボタンと一緒に出し続ける。空なら消す。"""
@@ -666,7 +681,7 @@ class Presenter:
         """form の設定で始め、知らせを取りに行き始める。監視は始めない。notice は最初にログへ出す文。"""
         self._form = form
         self._window.connect(self)
-        self._window.show_state(ScreenState.IDLE)
+        self._window.show_state(ScreenState.IDLE, STATE_COLORS[ScreenState.IDLE])
         self._refresh()
         if notice:
             self._log(notice)
@@ -1376,7 +1391,7 @@ class Presenter:
                     self._window.show_notice("")
                 self._refresh()
             case StateChanged(state):
-                self._window.show_state(state)
+                self._window.show_state(state, STATE_COLORS[state])
                 self._log(f"状態: {state}")
             case PlayStarted(payload):
                 if payload["music"]["title"] is not None:
@@ -1395,7 +1410,8 @@ class Presenter:
 
     def _refresh(self) -> None:
         self._pages_running = self._pages.running
-        self._window.show_status(CLOSING if self._closing else self._status)
+        status = CLOSING if self._closing else self._status
+        self._window.show_status(status, STATUS_COLORS[status])
         self._window.show_controls(self._controls())
 
     def _is_editable(self) -> bool:

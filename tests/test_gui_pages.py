@@ -327,7 +327,7 @@ class Window:
         return lambda *arguments: None
     def connect(self, actions):
         self.actions = actions
-    def show_status(self, text):
+    def show_status(self, text, color):
         self.status = text
     def call_later(self, milliseconds, callback):
         self.later = callback
