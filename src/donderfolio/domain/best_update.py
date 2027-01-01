@@ -153,7 +153,7 @@ def forget(
     plays・imported・seen は rejudge と同じ。元の自己ベストが分からなければ ValueError。
     """
     if imported or current != _replay(chart, plays, seen)[0]:
-        raise ValueError("`scores.tsv` からインポートした値などが混ざっているため、取り消した後の自己ベストが分かりません")
+        raise ValueError("`scores.tsv` からインポートした値などが混ざっているため、削除した後の自己ベストが分かりません")
     return _replay(chart, plays, left)
 
 

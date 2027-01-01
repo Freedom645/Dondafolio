@@ -198,13 +198,11 @@ class TkWindow:
         bar.pack(side="right", fill="y")
         self._log.pack(side="left", fill="both", expand=True)
         self._bests = RecordTable(tabs, "自己ベスト", BEST_COLUMNS)
-        self._undo = self._bests.add_button("取り込んだ値を取り消す")
         self._plays = RecordTable(tabs, "プレイ履歴", PLAY_COLUMNS)
         self._name = self._plays.add_button("曲名を入力")
         self._intros = RecordTable(tabs, INTRO_TAB, INTRO_COLUMNS)
         self._name_intro = self._intros.add_button("曲名を入力")
         self._charts = RecordTable(tabs, "難易度表", CHART_COLUMNS)
-        self._explain(self._undo, "undo")
         self._explain(self._name, "name")
         self._explain(self._name_intro, "name_intro")
         self.help.attach_tabs(tabs, lambda index: main_help(TAB_HELPS[index], self._controls))
@@ -286,7 +284,6 @@ class TkWindow:
         self._stop.configure(command=actions.stop)
         self._settings.configure(command=actions.open_settings)
         self._open_language.configure(command=actions.open_language_settings)
-        self._undo.configure(command=actions.open_undo)
         self._bests.table.on_select = actions.select_best
         self._name.configure(command=actions.open_naming)
         self._plays.table.on_select = actions.select_play
@@ -370,7 +367,7 @@ class TkWindow:
     def show_controls(self, controls: Controls) -> None:
         for enabled, button in [
             (controls.start, self._start), (controls.stop, self._stop), (controls.settings, self._settings),
-            (controls.undo, self._undo), (controls.name, self._name), (controls.name_intro, self._name_intro),
+            (controls.name, self._name), (controls.name_intro, self._name_intro),
         ]:
             button.state(["!disabled" if enabled else "disabled"])
         self._name.configure(text="曲名を修正" if controls.rename else "曲名を入力")

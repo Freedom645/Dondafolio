@@ -166,8 +166,10 @@ NAMING_INTRO = (
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
 )
 UNDO = (
-    "別の曲の値が誤って入ったときに使います。選曲画面から取り込んだ、この譜面のこの種類の値と「ゲームの王冠」を消し、"
-    "残った記録から自己ベストを求め直します。プレイ履歴は消えません。ほかに記録が無ければ、この行は消えます。\n"
+    "別の曲の値が誤って入ったときに使います。\n"
+    "・消えるもの: 選曲画面から取り込んだ、この譜面のこの種類の値と「ゲームの王冠」\n"
+    "・残るもの: プレイ履歴と、もう一方の種類で取り込んだ値\n"
+    "残った記録から自己ベストを求め直します。ほかに記録が無ければ、この行は消えます。\n"
     "元に戻すボタンはありませんが、選曲画面でこの譜面を選ぶと、もう一度取り込まれます。"
 )
 SHARING = (
@@ -275,7 +277,7 @@ class Controls:
     rename: bool = False  # そのボタンを「曲名を修正」にするか
     tweet: bool = False  # 「成果をツイート」
     share: bool = False  # 「曲名認識の改善に協力する」
-    undo: bool = False  # 「自己ベスト」の「取り込んだ値を取り消す」
+    undo: bool = False  # 「自己ベスト」の行のメニューの「削除」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
     stream: bool = False  # 「OBS・スマホ向けページを開く」
     backup: bool = False  # 「今すぐバックアップ」
@@ -321,7 +323,7 @@ class NamingView:
 
 @dataclass(frozen=True)
 class UndoView:
-    """取り込んだ値を取り消す前に見せるもの。"""
+    """取り込んだ値を削除する前に見せるもの。"""
 
     summary: str  # どの値か
     explanation: str
@@ -420,11 +422,11 @@ class Actions(Protocol):
         ...
 
     def open_undo(self) -> None:
-        """「取り込んだ値を取り消す」を押した。"""
+        """自己ベストの行のメニューの「削除」を選んだ。対象は選んでいる行。"""
         ...
 
     def undo_import(self) -> None:
-        """確かめるダイアログで「取り消す」を押した。"""
+        """確かめるダイアログで「削除」を押した。"""
         ...
 
     def open_tweet(self) -> None:
@@ -628,7 +630,7 @@ class Window(Protocol):
     def close_naming(self) -> None: ...
 
     def show_undo(self, view: UndoView) -> None:
-        """取り込んだ値を取り消してよいかを尋ねる。"""
+        """取り込んだ値を削除してよいかを尋ねる。"""
         ...
 
     def show_undo_message(self, text: str) -> None:
@@ -672,7 +674,7 @@ class Presenter:
         self._records = Records()  # 表に出しているもの
         self._selected: int | None = None  # プレイ履歴で選んでいる位置
         self._selected_best: int | None = None  # 自己ベストで選んでいる位置
-        self._undoing: tuple[Path, ImportedChart, str] | None = None  # 取り消すか尋ねている値と、その保存先と曲名
+        self._undoing: tuple[Path, ImportedChart, str] | None = None  # 削除するか尋ねている値と、その保存先と曲名
         self._selected_intro: int | None = None  # 曲名の手動登録で選んでいる位置
         # 曲名を入力しているプレイか演奏の前の画面と、その保存先
         self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
@@ -1009,17 +1011,19 @@ class Presenter:
         controls = self._controls()
         return [
             self._image_item(self._play_image(), "この記録の画像がありません"),
-            _naming_item("曲名を修正" if controls.rename else "曲名を入力", self.open_naming, "name", controls)]
+            _row_item("曲名を修正" if controls.rename else "曲名を入力", self.open_naming, "name", controls)]
 
     def best_menu(self) -> list[MenuItem]:
         if self._selected_best is None:
             return []
-        return [self._image_item(self._best_image(), "このスコアを出したプレイの画像がありません")]
+        return [  # 両方とも選べないことがある。2 つの理由が、ヘルプ欄の 1 行に入る長さにする
+            self._image_item(self._best_image(), "このスコアの画像がありません"),
+            _row_item("削除", self.open_undo, "undo", self._controls())]
 
     def intro_menu(self) -> list[MenuItem]:
         if self._selected_intro is None:
             return []
-        return [_naming_item("曲名を入力", self.open_intro_naming, "name_intro", self._controls())]
+        return [_row_item("曲名を入力", self.open_intro_naming, "name_intro", self._controls())]
 
     def open_play_image(self) -> None:
         if path := self._play_image():
@@ -1068,17 +1072,17 @@ class Presenter:
         if self._undoing is None:
             return
         if not self._is_editable():
-            self._window.show_undo_message("監視中は取り消せません")
+            self._window.show_undo_message("監視中は削除できません")
             return
         folder, chart, title = self._undoing
         try:
             undo_import(folder, chart)
         except InputError as error:
-            self._log(f"取り込んだ値を取り消せません: {error}")
-            self._window.show_undo_message(f"取り消せませんでした。{error}")
+            self._log(f"取り込んだ値を削除できません: {error}")
+            self._window.show_undo_message(f"削除できませんでした。{error}")
             return
         self._undoing = None
-        self._log(f"取り込んだ値を取り消し: {title}  {course_name(chart.course)}  {chart.score_type}")
+        self._log(f"取り込んだ値を削除: {title}  {course_name(chart.course)}  {chart.score_type}")
         self._window.close_undo()
         self.reload_records()
 
@@ -1158,11 +1162,11 @@ class Presenter:
             "プレイ履歴で行を選んでください" if self._selected is None else "")
 
     def _why_not_undo(self) -> str:
-        if busy := self._why_busy("監視中は取り消せません"):
+        if busy := self._why_busy("監視中は削除できません"):
             return busy
         if self._selected_best is None:
             return "「自己ベスト」で行を選んでください"
-        return "" if self._records.imports[self._selected_best] else "この行には、選曲画面から取り込んだ値がありません"
+        return "" if self._records.imports[self._selected_best] else "取り込んだ値がありません"
 
     def _why_not_name_intro(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
@@ -1463,8 +1467,8 @@ def _has_title(target: PlayToName | UnreadIntro) -> bool:
     return isinstance(target, PlayToName) and target.title is not None
 
 
-def _naming_item(text: str, act: Callable[[], None], name: str, controls: Controls) -> MenuItem:
-    """押せるかと理由を、同じことをするボタンに合わせる。name は Controls のもの。"""
+def _row_item(text: str, act: Callable[[], None], name: str, controls: Controls) -> MenuItem:
+    """行のメニューの項目。押せるかと理由を controls に合わせる。name は Controls のもの。"""
     reason = controls.reasons[name]
     return MenuItem(text, act, main_help(name, controls), not reason, reason=reason)
 

@@ -106,7 +106,7 @@ def test_reasons_follow_the_monitoring():
         assert app.reasons() == {
             "start": "すでに監視しています", "settings": "監視中は変更できません", "share": "監視中は選べません",
             "name": "監視中は曲名を入力できません", "name_intro": "監視中は曲名を入力できません",
-            "undo": "監視中は取り消せません", "backup": "監視中はバックアップできません",
+            "undo": "監視中は削除できません", "backup": "監視中はバックアップできません",
             "tweet": stopped["tweet"], "stream": stopped["stream"]}
     app.change(MonitorStatus.STOPPING)
     assert {name for name, reason in app.reasons().items() if reason == STOPPING_REASON} == {
@@ -122,7 +122,7 @@ def test_reasons_go_when_rows_are_chosen_and_records_exist():
         replace(PLAYS, targets=[None], intros=[("1", "")], bests=[("1",), ("2",)], imports=[None, object()]), "", "", "")
     assert set(app.reasons()) == {"stop", "undo", "name", "name_intro", "stream"}
     app.window.actions.select_best(0)
-    assert app.reasons()["undo"] == "この行には、選曲画面から取り込んだ値がありません"
+    assert app.reasons()["undo"] == "取り込んだ値がありません"
     app.window.actions.select_best(1)
     app.window.actions.select_play(0)
     assert set(app.reasons()) == {"stop", "name_intro", "stream"}
@@ -253,7 +253,7 @@ def test_the_real_help_line(monkeypatch):
                   FakeUpdates(), FakeInstaller(), pages=FakePages()).open(Form("live", updates_asked=True))
         window._root.update()
         line = window.help
-        assert check_descriptions(line, everything_in(window._root)) == 7
+        assert check_descriptions(line, everything_in(window._root)) == 6
         size = window._root.winfo_reqwidth(), window._root.winfo_reqheight()
 
         window._settings.event_generate("<Enter>")
