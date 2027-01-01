@@ -7,7 +7,7 @@ from enum import StrEnum
 
 from ..application.ports import TextReader
 from ..domain.screen import ScreenState
-from .livestream import StreamPages
+from .livestream import ShownSong, StreamPages
 from .settings import InputError, WatchSettings
 from .watch import Desktop, WindowsDesktop, open_windows_ocr, watch
 
@@ -34,6 +34,13 @@ class StateChanged:
     """ゲームの状態が変わった。監視が始まったときの `待機` も届く。"""
 
     state: ScreenState
+
+
+@dataclass(frozen=True)
+class SongChanged:
+    """今の曲。選曲画面で選んだとき、プレイが始まるとき、結果を残したときに届く。監視が止まったときは届かない。"""
+
+    song: ShownSong
 
 
 @dataclass(frozen=True)
@@ -76,7 +83,8 @@ class Failed:
     reason: str
 
 
-MonitorEvent = StatusChanged | StateChanged | PlayStarted | ResultRecorded | BestImported | OcrMissing | Logged | Failed
+MonitorEvent = (
+    StatusChanged | StateChanged | SongChanged | PlayStarted | ResultRecorded | BestImported | OcrMissing | Logged | Failed)
 
 
 class Monitor:
@@ -152,7 +160,8 @@ class Monitor:
         try:
             # ウィンドウを探すもの、取り込み元、OCR、SQLite は、すべて watch の中で作られて片付けられる
             watch(settings, self._desktop, stop.wait, self._clock, self, self._open_ocr, stop.is_set,
-                  title_hint=TITLE_HINT, connect_pages=self._connect_pages)
+                  title_hint=TITLE_HINT, connect_pages=self._connect_pages,
+                  show_song=lambda song: self._add(SongChanged(song)))
         except (InputError, OSError) as error:
             self._add(Failed(str(error) or type(error).__name__))
         except BaseException as error:  # 何が起きても、黙って消えずに理由を届ける

@@ -2,9 +2,12 @@
 import json
 import threading
 import time
+from contextlib import closing
 
 import pytest
 
+from donderfolio.adapters.gui.preferences import Form
+from donderfolio.adapters.livestream import CurrentSong, ShownSong
 from donderfolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
@@ -13,14 +16,28 @@ from donderfolio.adapters.monitor import (
     MonitorStatus,
     PlayStarted,
     ResultRecorded,
+    SongChanged,
     StateChanged,
     StatusChanged,
 )
+from donderfolio.adapters.recorder import DATABASE
 from donderfolio.adapters.settings import WatchSettings
+from donderfolio.adapters.store import Store
 from donderfolio.adapters.vision.screen_reader import LayoutScreenReader
 from donderfolio.application import watching
+from donderfolio.application.selecting import Selection
+from donderfolio.application.song_identifying import IdentifiedSong
+from donderfolio.domain.records import Music
 from donderfolio.domain.screen import ScreenState
-from tests.synthetic import playing_screen, result_screen, song_list_screen
+from tests.synthetic import (
+    course_select_screen,
+    draw_best,
+    draw_select_song,
+    intro_screen,
+    playing_screen,
+    result_screen,
+    song_list_screen,
+)
 from tests.test_watch import TITLE, FakeDesktop, Source
 from tests.test_watch_record import FULL, completed, templates  # noqa: F401
 from tests.test_watch_songs import DRUM, SONGS, FakeOcr
@@ -279,3 +296,81 @@ def test_everything_outside_is_used_only_in_the_monitoring_thread(out, tmp_path,
     assert run.of(Logged) == [] and run.of(Failed) == []
     [recorded] = run.of(ResultRecorded)
     assert recorded.payload["music"]["title"] == DRUM
+
+
+# ---- 今の曲 ----
+
+PLACE = min(FULL.course, 3)
+STARS = (3, 5, 7, 8)
+SUBTITLE = "架空の副題"
+
+
+def selected(chosen):
+    """曲の一覧か、自己ベストも出ている難易度の選択。"""
+    ura = FULL.course == 4
+    if not chosen:
+        return draw_select_song(song_list_screen(), "Drum gji", stars=STARS, ura=ura)
+    image = draw_select_song(course_select_screen((PLACE,)), "Drum gji", stars=STARS, ura=ura, place=PLACE)
+    return draw_best(image, PLACE, (900000, 300, 40, 5, 200, 60), 2)
+
+
+def test_the_song_is_shown_without_the_pages_and_without_importing(out, tmp_path, watched, templates):  # noqa: F811
+    songs = tmp_path / "songs.tsv"
+    songs.write_text(SONGS, encoding="utf-8")
+    settings = Form(str(out), TITLE, templates=str(templates), songs=str(songs), stream=False, import_bests=False).settings()
+    assert settings.stream_port is None and not settings.import_bests
+    result = result_screen(FULL, balloon="normal", title="Drum gji")
+    images = [*[selected(False)] * 5, *[selected(True)] * 5, *[intro_screen("Drum gji")] * 5,
+              *[playing_screen()] * 2, *[result] * 5, *[selected(False)] * 5]
+    run = watched(FakeDesktop(Source(*images)), open_ocr=FakeOcr)
+    run.monitor.start(settings)
+    # 一覧、難易度の選択、プレイの開始、結果、戻った一覧
+    listed = SongChanged(ShownSong(DRUM, SUBTITLE))
+    decided = SongChanged(ShownSong(DRUM, SUBTITLE, FULL.course, STARS[PLACE]))
+    deadline = time.monotonic() + LIMIT
+    while len(run.of(SongChanged)) < 5:
+        assert time.monotonic() < deadline, run.events
+        run.events += run.monitor.take_events()
+        time.sleep(0.002)
+    run.stop()
+    assert run.of(Failed) == []
+    assert run.of(SongChanged) == [listed, decided, decided, decided, listed]
+    [started], [recorded] = run.of(PlayStarted), run.of(ResultRecorded)
+    assert run.events[run.events.index(started) - 1] == run.events[run.events.index(recorded) - 1] == decided
+    assert started.payload["course"] is None  # 難易度を補うのは、ウィンドウに出すものだけ
+    with closing(Store(out / DATABASE, existing=True)) as store:
+        assert [(row["score"], row["game_crown_name"]) for row in store.bests() if row["play_count"]] == [(FULL.score, None)]
+        assert len(store.bests()) == 1
+
+
+CHOSEN = Selection(IdentifiedSong(DRUM, Music(1, "", DRUM, SUBTITLE)), 3, (1, 2, 3, 4, None))
+
+
+def payload(title, subtitle=None, course=None):
+    return {"stamp": None, "music": {"title": title, "subtitle": subtitle, "star": None}, "course": course}
+
+
+@pytest.mark.parametrize(("selection", "title", "subtitle", "expected"), [
+    (CHOSEN, DRUM, SUBTITLE, ShownSong(DRUM, SUBTITLE, 3, 4)),
+    (CHOSEN, "別の曲", None, ShownSong("別の曲")),
+    (CHOSEN, DRUM, "別の副題", ShownSong(DRUM, "別の副題")),
+    (CHOSEN, None, None, ShownSong()),
+    (Selection(CHOSEN.song, None, CHOSEN.stars), DRUM, SUBTITLE, ShownSong(DRUM, SUBTITLE)),
+    (Selection(None, 3, CHOSEN.stars), DRUM, SUBTITLE, ShownSong(DRUM, SUBTITLE)),
+])
+def test_the_selected_course_is_kept_only_for_the_same_song(selection, title, subtitle, expected):
+    shown = []
+    current = CurrentSong(shown.append, None)
+    current.select_changed(selection)
+    current.play_started(payload(title, subtitle))
+    assert shown[1:] == [expected]
+
+
+def test_unknown_values_do_not_keep_the_previous_song():
+    shown = []
+    current = CurrentSong(shown.append, None)
+    current.select_changed(CHOSEN)
+    current.select_changed(Selection(None, 2, (None,) * 5))
+    current.select_changed(Selection(IdentifiedSong(DRUM, None), None, CHOSEN.stars))  # 副題だけが違う曲がある
+    current.result_recorded(payload(None, course=1))
+    assert shown == [ShownSong(DRUM, SUBTITLE, 3, 4), ShownSong(course=2), ShownSong(DRUM), ShownSong(course=1)]

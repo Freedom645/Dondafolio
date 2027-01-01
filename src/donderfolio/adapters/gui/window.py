@@ -7,7 +7,7 @@ import sys
 import tkinter
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from tkinter import ttk
+from tkinter import font, ttk
 
 from ...domain.release import Release, Version
 from .about_dialog import AboutDialog
@@ -33,7 +33,7 @@ from .presenter import (
 )
 from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, ChartView, Records, Row
 from .sharing_dialog import SharingDialog
-from .table import Column, Table
+from .table import Column, Table, shorten
 from .undo_dialog import UndoDialog
 from .update_dialog import InstallDialog, SwitchDialog, UpdateCheckDialog, UpdateDialog, UpdateQuestion
 
@@ -90,6 +90,35 @@ class RecordTable:
         self._tabs.tab(self._page, text=name)
 
 
+class SongLine(ttk.Frame):
+    """今の曲の 1 行。中の文が求める幅を親に伝えないので、長い曲名でもウィンドウは広がらない。"""
+
+    def __init__(self, parent: tkinter.Misc) -> None:
+        super().__init__(parent, width=1)
+        self._font = font.nametofont("TkDefaultFont", self)
+        self._name = ""
+        self._heading = ttk.Label(self, text="楽曲:", font=self._font)
+        self.name = ttk.Label(self, font=self._font)
+        self.level = ttk.Label(self, font=self._font)
+        for part in (self._heading, self.name, self.level):
+            part.pack(side="left", padx=PAD)
+        self.configure(height=self._heading.winfo_reqheight())
+        self.pack_propagate(False)
+        self.bind("<Configure>", lambda event: self._fit())
+
+    def show(self, name: str, level: str) -> None:
+        self._name = name
+        self.level.configure(text=level)
+        self._fit()
+
+    def _fit(self) -> None:
+        """難易度と★が隠れないよう、残りの幅に曲名を縮める。"""
+        heading = self._heading.winfo_reqwidth()
+        edge = heading - self._font.measure(str(self._heading.cget("text")))  # ラベルの、字の外側の幅
+        used = heading + self.level.winfo_reqwidth() + edge + PAD * 6
+        self.name.configure(text=shorten(self._name, self.winfo_width() - used, self._font.measure))
+
+
 class TkWindow:
     def __init__(self) -> None:
         """ウィンドウを開けなければ OSError。"""
@@ -125,8 +154,12 @@ class TkWindow:
         self._root.update()
 
     def _build_monitoring(self, page: ttk.Frame) -> None:
-        row = ttk.Frame(page)
-        row.grid(row=0, column=0, sticky="ew", pady=(0, PAD * 2))
+        top = ttk.Frame(page)
+        top.grid(row=0, column=0, sticky="ew", pady=(0, PAD * 2))
+        row = ttk.Frame(top)
+        row.pack(fill="x")
+        self._song = SongLine(top)
+        self._song.pack(fill="x", pady=(PAD, 0))
         self._start = ttk.Button(row, text="開始")
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
@@ -350,6 +383,9 @@ class TkWindow:
 
     def show_state(self, text: str, color: str) -> None:
         self._state.configure(text=str(text), foreground=color)
+
+    def show_song(self, name: str, level: str) -> None:
+        self._song.show(name, level)
 
     def show_notice(self, text: str) -> None:
         self._notice_text.configure(text=text)

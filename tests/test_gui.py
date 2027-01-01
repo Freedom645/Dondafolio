@@ -28,6 +28,7 @@ from donderfolio.adapters.gui.presenter import (
     menus,
 )
 from donderfolio.adapters.gui.records import BEST_COLUMNS, CHART_COLUMNS, PLAY_COLUMNS, ChartView, Records
+from donderfolio.adapters.livestream import ShownSong
 from donderfolio.adapters.monitor import (
     THREAD_NAME,
     Failed,
@@ -35,6 +36,7 @@ from donderfolio.adapters.monitor import (
     Monitor,
     MonitorStatus,
     PlayStarted,
+    SongChanged,
     StateChanged,
     StatusChanged,
 )
@@ -110,6 +112,9 @@ class FakeWindow:
     def show_state(self, text, color):
         self.states.append(text)
         self.state_color = color
+
+    def show_song(self, name, level):
+        self.song = name, level
 
     def show_notice(self, text):
         self.notice = text
@@ -356,6 +361,64 @@ def test_the_color_changes_with_the_word():
         assert (window.states[-1], window.state_color) == (state, color)
     window.actions.close()
     assert (window.status, window.status_color) == (CLOSING, gui.ORANGE)
+
+
+@pytest.mark.parametrize(("song", "texts"), [
+    (ShownSong("架空の曲", "架空の副題", 3, 8), ("架空の曲  架空の副題", "おに ★8")),
+    (ShownSong("架空の曲"), ("架空の曲", "")),
+    (ShownSong("架空の曲", course=2), ("架空の曲", "むずかしい")),
+    (ShownSong(course=4, star=10), ("—", "おに(裏) ★10")),
+    (ShownSong(), ("—", "")),
+])
+def test_the_song_is_shown_without_logging(song, texts):
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", TITLE))
+    assert window.song == ("—", "")
+    log = list(window.log)
+    monitor.events = [SongChanged(ShownSong("架空の前の曲", "前の副題", 1, 5)), SongChanged(song)]
+    window.tick()
+    assert window.song == texts and window.log == log
+
+
+@pytest.mark.parametrize("status", [MonitorStatus.STOPPED, MonitorStatus.STARTING])
+def test_the_song_disappears_when_monitoring_ends_or_starts(status):
+    monitor = FakeMonitor()
+    window = opened(monitor, Form("live", TITLE))
+    shown = SongChanged(ShownSong("架空の曲", None, 3, 8))
+    monitor.events = [StatusChanged(MonitorStatus.RUNNING), shown]
+    window.tick()
+    assert window.song == ("架空の曲", "おに ★8")
+    monitor.events = [StatusChanged(MonitorStatus.STOPPING), shown, StatusChanged(status)]  # 止める途中で結果が残った
+    window.tick()
+    assert window.song == ("—", "")
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
+def test_a_long_title_does_not_widen_the_window():
+    from donderfolio.adapters.gui.window import TkWindow
+
+    window = TkWindow()
+    root, line, part = window._root, window._song, None
+    try:
+        window.show_status("停止処理中", gui.ORANGE)
+        window.show_state("プレイ終了", gui.ORANGE)
+        window.show_song("架空の曲", "おに ★8")
+        root.update()
+        smallest, wanted = root.minsize(), root.winfo_reqwidth()
+        assert line.name.cget("text") == "架空の曲"
+        window.show_song("架空の長い曲名" * 50, "おに(裏) ★10")
+        root.geometry(f"{smallest[0]}x{smallest[1]}")
+        root.update()
+        assert root.minsize() == smallest and root.winfo_reqwidth() == wanted
+        assert line.name.cget("text").startswith("架空の") and line.name.cget("text").endswith("…")
+        for part in (window._start, window._stop, window._settings, window._status, window._state, line.name, line.level):
+            assert part.winfo_ismapped() and part.winfo_width() >= part.winfo_reqwidth()
+            assert part.winfo_x() + part.winfo_width() <= part.master.winfo_width()
+            assert part.winfo_height() >= part.winfo_reqheight()
+    finally:
+        window.close()
+        del window, root, line, part
+        gc.collect()  # Tcl は作ったスレッドで片付ける
 
 
 def test_every_word_has_a_readable_color():

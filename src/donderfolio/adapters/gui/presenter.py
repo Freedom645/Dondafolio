@@ -15,6 +15,7 @@ from ...domain.release import Release, Version
 from ...domain.screen import ScreenState
 from ...domain.song_match import search_titles
 from ..backup import BackupRunner
+from ..livestream import ShownSong
 from ..monitor import (
     BestImported,
     Failed,
@@ -25,6 +26,7 @@ from ..monitor import (
     OcrMissing,
     PlayStarted,
     ResultRecorded,
+    SongChanged,
     StateChanged,
     StatusChanged,
 )
@@ -187,6 +189,13 @@ class SettingsTab(StrEnum):
     STREAM = "OBS・スマホ表示"
     UPDATES = "更新と通信"
     DEVELOPER = "開発者向け"
+
+
+def song_texts(song: ShownSong) -> tuple[str, str]:
+    """ウィンドウの上に出す、曲名と副題、難易度と★。分からない曲名は「—」にし、ほかは空にする。"""
+    name = [song.title or "—", song.subtitle]
+    level = [course_name(song.course), f"★{song.star}" if song.star else None]
+    return "  ".join(part for part in name if part), " ".join(part for part in level if part)
 
 
 def setting_reasons(form: Form) -> dict[str, str]:
@@ -545,6 +554,10 @@ class Window(Protocol):
 
     def show_state(self, text: str, color: str) -> None: ...
 
+    def show_song(self, name: str, level: str) -> None:
+        """今の曲の、曲名と副題、難易度と★。name は、入らなければ縮める。"""
+        ...
+
     def show_notice(self, text: str) -> None:
         """見落とすと困る知らせを、言語の設定を開くボタンと一緒に出し続ける。空なら消す。"""
         ...
@@ -682,6 +695,7 @@ class Presenter:
         self._form = form
         self._window.connect(self)
         self._window.show_state(ScreenState.IDLE, STATE_COLORS[ScreenState.IDLE])
+        self._window.show_song(*song_texts(ShownSong()))
         self._refresh()
         if notice:
             self._log(notice)
@@ -1389,10 +1403,14 @@ class Presenter:
                 self._status = status
                 if status == MonitorStatus.STARTING:  # 止めた後も残し、始め直したときに確かめ直す
                     self._window.show_notice("")
+                if status in (MonitorStatus.STARTING, MonitorStatus.STOPPED):
+                    self._window.show_song(*song_texts(ShownSong()))
                 self._refresh()
             case StateChanged(state):
                 self._window.show_state(state, STATE_COLORS[state])
                 self._log(f"状態: {state}")
+            case SongChanged(song):  # 曲を選ぶたびに届くので、ログには出さない
+                self._window.show_song(*song_texts(song))
             case PlayStarted(payload):
                 if payload["music"]["title"] is not None:
                     self._log(f"曲名 {payload['music']['title']}")

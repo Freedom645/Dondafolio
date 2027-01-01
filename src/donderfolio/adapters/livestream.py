@@ -2,14 +2,17 @@
 
 - `StreamPages`: ページを出す側。監視していなくても、記録の問い合わせに答える
 - `WatchFeed`: 監視をつなぐ側。監視の間だけ、場面・曲・結果・ログ・打鍵を渡す
-- `LiveStream`: 2 つを一緒に始めて止める。`watch --stream` が使う。アプリでは、開いている間 `pages.py` が `StreamPages` を動かす
+- `CurrentSong`: 今の曲を、ページを使わずに知らせる。アプリのウィンドウが使う
+- `LiveStream`: `StreamPages` と `WatchFeed` を一緒に始めて止める。`watch --stream` が使う。アプリでは、開いている間 `pages.py` が `StreamPages` を動かす
 
 どれも、失敗しても例外を出さず、理由をログに 1 回だけ渡す。監視と記録を止めないため。
 """
 import errno
 import queue
+import sqlite3
 import threading
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import Protocol
@@ -182,6 +185,63 @@ def _with_new_title(message: dict, store: Store) -> dict:
     named |= {name: entry[name] for name in ("best_before", "best_after", "new_best", "new_crown")}
     named["music"] = protocol.music_object(entry["music"], payload.get("course"))
     return {**message, "payload": _with_best(named, store)}
+
+
+def _with_selected(payload: dict, selected: Selection | None) -> dict:
+    """選曲画面と同じ曲だと確かめられたときだけ、そこで選んでいた難易度と★を足す。payload は `playing.json` と同じ形。"""
+    music = payload.get("music") or {}
+    title = music.get("title")
+    if selected is None or selected.song is None or selected.course is None or title is None or title != selected.song.title:
+        return payload
+    known, course = selected.song.music, selected.course
+    if known is not None and music.get("subtitle") and music["subtitle"] != known.subtitle:
+        return payload
+    return {**payload, "course": course, "music": {
+        **music, "uid": known.uid if known else None, "star": music.get("star") or selected.stars[course]}}
+
+
+@dataclass(frozen=True)
+class ShownSong:
+    """ページの `now-playing/` に出すものと同じ、今の曲。分からない値は None。"""
+
+    title: str | None = None
+    subtitle: str | None = None
+    course: int | None = None
+    star: int | None = None
+
+
+class CurrentSong:
+    """選んだ曲、始まった曲、記録した曲を show に渡す。監視 1 回ごとに作り、監視のスレッドから呼ぶ。"""
+
+    def __init__(self, show: Callable[[ShownSong], object], store: Store | None) -> None:
+        """store は、結果の★を補うのに使う記録。楽曲リストが無ければ None。"""
+        self._show = show
+        self._store = store
+        self._selected: Selection | None = None  # 選曲画面で最後に選んでいたもの
+
+    def select_changed(self, selection: Selection) -> None:
+        self._selected = selection
+        song, course = selection.song, selection.course
+        known = song.music if song else None
+        self._show(ShownSong(
+            song.title if song else None, (known.subtitle or None) if known else None, course,
+            None if course is None else selection.stars[course]))
+
+    def play_started(self, payload: dict) -> None:
+        self._show_payload(_with_selected(payload, self._selected))
+
+    def result_recorded(self, payload: dict) -> None:
+        """結果を SQLite に残した後に呼ぶ。payload は書き換えない。"""
+        if self._store is not None:
+            try:
+                payload = _with_best(payload, self._store)
+            except (OSError, sqlite3.Error):  # ★を補えないだけなので、記録と監視は続ける
+                pass
+        self._show_payload(payload)
+
+    def _show_payload(self, payload: dict) -> None:
+        music = payload["music"]
+        self._show(ShownSong(music["title"], music["subtitle"], payload["course"], music["star"] or None))
 
 
 class StreamPages:
@@ -375,7 +435,7 @@ class WatchFeed:
 
     def play_started(self, payload: dict) -> None:
         """プレイ開始画面に難易度は出ないので、選曲画面と曲名が同じなら、そこで選んでいた難易度を補う。"""
-        self._pages.tell(lambda events: events.play_started(self._with_selected(payload)))
+        self._pages.tell(lambda events: events.play_started(_with_selected(payload, self._selected)))
 
     def select_changed(self, selection: Selection) -> None:
         self._selected = selection
@@ -416,18 +476,6 @@ class WatchFeed:
         bests, score_type = self._pages.store().song_bests(known.uid) if known else ({}, None)
         return protocol.select_changed(
             music, bests.get(course), courses=protocol.course_objects(selection.stars, bests), score_type=score_type)
-
-    def _with_selected(self, payload: dict) -> dict:
-        selected = self._selected
-        music = payload.get("music") or {}
-        title = music.get("title")
-        if selected is None or selected.song is None or selected.course is None or title is None or title != selected.song.title:
-            return payload
-        known, course = selected.song.music, selected.course
-        if known is not None and music.get("subtitle") and music["subtitle"] != known.subtitle:
-            return payload
-        return {**payload, "course": course, "music": {
-            **music, "uid": known.uid if known else None, "star": music.get("star") or selected.stars[course]}}
 
 
 class LiveStream(WatchFeed):
