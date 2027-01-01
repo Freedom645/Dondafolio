@@ -107,8 +107,6 @@ class TkWindow:
         if sys.platform == "win32":  # .ico を読めるのは Windows の Tk だけ
             with contextlib.suppress(tkinter.TclError):  # アイコンが無くても使える
                 self._root.iconbitmap(default=str(ICON))  # この後に開くダイアログにも付く
-        self._status = tkinter.StringVar(self._root)
-        self._state = tkinter.StringVar(self._root)
 
         page = ttk.Frame(self._root, padding=PAD * 2)
         page.pack(fill="both", expand=True)
@@ -132,10 +130,11 @@ class TkWindow:
         self._start = ttk.Button(row, text="開始")
         self._stop = ttk.Button(row, text="停止")
         self._settings = ttk.Button(row, text="設定")
+        self._status = ttk.Label(row)
+        self._state = ttk.Label(row)
         parts = [
             self._start, self._stop, self._settings,
-            ttk.Label(row, text="監視:"), ttk.Label(row, textvariable=self._status),
-            ttk.Label(row, text="ゲームの状態:"), ttk.Label(row, textvariable=self._state),
+            ttk.Label(row, text="監視:"), self._status, ttk.Label(row, text="ゲームの状態:"), self._state,
         ]
         for part in parts:
             part.pack(side="left", padx=PAD)
@@ -346,11 +345,11 @@ class TkWindow:
         self._controls = controls
         self.help.refresh()
 
-    def show_status(self, text: str) -> None:
-        self._status.set(str(text))
+    def show_status(self, text: str, color: str) -> None:
+        self._status.configure(text=str(text), foreground=color)
 
-    def show_state(self, text: str) -> None:
-        self._state.set(str(text))
+    def show_state(self, text: str, color: str) -> None:
+        self._state.configure(text=str(text), foreground=color)
 
     def show_notice(self, text: str) -> None:
         self._notice_text.configure(text=text)
