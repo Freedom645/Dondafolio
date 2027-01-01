@@ -8,7 +8,8 @@
 |---|---|
 | アプリのコード、データの形式、確かめ方 | このリポジトリ |
 | 確かめ終わったデータ | このリポジトリの `src/donderfolio/data/titles.json` |
-| 届いた回答 | フォームに付く Google スプレッドシート。作者だけが見られるようにし、リポジトリに入れない |
+| 届いた回答 | フォームに付く Google スプレッドシート（[不具合の報告](report-form.md)と同じもの。シートは分かれる）と、非公開のリポジトリ `Dondafolio-reports` の Issue。どちらも作者だけが見られるようにし、このリポジトリに入れない |
+| 受け取りの仕組み | `Dondafolio-reports`。設定と、届かないときの直し方は、そのリポジトリの `README.md` |
 | フォームの編集権限 | どこにも書かない |
 
 ## フォームの作り方
@@ -22,6 +23,8 @@
 6. 右上のメニューの「事前入力した URL を取得」で、質問に `TEST` と入れ、リンクをコピーする
 7. リンクの終わりの `TEST` を除いたものを、`src/donderfolio/infra/shell.py` の `SHARING_FORM_URL` に入れる。空なら、アプリのメニューの「曲名認識の改善に協力する…」は選べない
 8. ログインしていないブラウザで開き、文が改行も含めて入ることと、送信できることを確かめる
+9. 「回答」のメニューの「回答の送信先を選択」で、不具合の報告と同じスプレッドシートにつなぐ。
+   **先に、`Dondafolio-reports` の `apps-script/Code.gs` を Apps Script に貼っておく。** 質問の題を変えたら、`Code.gs` の `TITLES_QUESTION` も確かめる
 
 リンクは公開してよい。知っていても、回答を送ることしかできない。
 
@@ -52,14 +55,19 @@ Donderfolio 2 0.7.0
 
 ## 確かめて足す
 
-Windows で動かす。Pillow が要る（`python -m pip install pillow`）。
+回答が送信されると、`Dondafolio-reports` に、ラベル `titles` の Issue ができ、割り当ての通知が届く。
+開いている `titles` の Issue があれば、そこにコメントで足され、通知は届かない。
 
-1. フォームの「回答」のメニューから、回答を CSV でダウンロードする。`local/` など、リポジトリに入らない場所に置く
+Windows で動かす。Pillow（`python -m pip install pillow`）と、`Dondafolio-reports` を読めるアカウントでログインした `gh` が要る。
+
+1. 手元のリポジトリを最新の `main` にする。古い `titles.json` で確かめると、入れ終わった曲がもう一度出る
 2. 自分で撮ったリザルト画像と、曲名の入った `plays.tsv` を付けて動かす。`--images` は何組でも付けられる
 
    ```
-   python scripts/check_shared.py local/回答.csv --images local/check local/check/plays.tsv
+   python scripts/check_shared.py --issues OWNER/Dondafolio-reports --images local/check local/check/plays.tsv
    ```
+
+   閉じた Issue の回答も読む。1 件だけで保留にした曲に、後から 2 件目が届いたときに気づくため。日時と中身が同じ回答は 1 件とみなす
 
 3. 判定と理由を見る。このままでは、何も変わらない
 
@@ -72,6 +80,10 @@ Windows で動かす。Pillow が要る（`python -m pip install pillow`）。
 
 4. 足す曲を選び、同じコマンドの後ろに `--add 曲名 曲名` を付ける。「入れてよい」と「候補」だけを足せる
 5. `python scripts/check.py` を通し、PR にする
+6. `titles` の Issue を閉じる。回答のコメントは消さない
+
+Issue に届かないときは、フォームの「回答」のメニューから回答を CSV でダウンロードし、`--issues` の代わりに `local/回答.csv` のように渡す。
+CSV は `local/` など、リポジトリに入らない場所に置く。Issue と CSV は、同じ回答を 2 件と数えないよう、同時には渡せない。
 
 届いた文は、いたずらの文かもしれないので画面に出さない。リストに無い曲名と、形の違う行は、数だけを出す。
 
