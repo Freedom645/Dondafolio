@@ -112,12 +112,14 @@ def test_the_windows_screens_are_shown_under_the_terms():
 
 REPORT_WORDS = ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
                 "Issues は誰でも見られます")
+REPORT_WORDS_IN_README = ("アカウントもログインも不要です", "管理者だけが閲覧できます", "画像は添付できません", "連絡先の項目の入力をお願いします",
+                          "インターネット上に公開されているため、誰でも閲覧できます")
 REPORT_WORDS_IN_PAGE = ("アカウントもログインも不要です", "管理者だけが閲覧可能です", "画像は付けられません", "連絡先もご記載をお願いします",
                         "Issues は公開されているため誰でも見られます")
 
 
 @pytest.mark.parametrize(("name", "expected"), [
-    ("README.md", REPORT_WORDS), ("site/index.html", REPORT_WORDS_IN_PAGE), ("release/README.txt", REPORT_WORDS)])
+    ("README.md", REPORT_WORDS_IN_README), ("site/index.html", REPORT_WORDS_IN_PAGE), ("release/README.txt", REPORT_WORDS)])
 def test_problems_can_be_reported_without_an_account(name, expected):
     text = (SITE.parent / name).read_text(encoding="utf-8")
     form = REPORT_FORM_URL.split("?")[0]
