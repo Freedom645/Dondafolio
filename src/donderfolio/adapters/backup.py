@@ -60,7 +60,7 @@ def back_up(plan: BackupPlan, stopped: Callable[[], bool]) -> str:
         except OSError:  # 1 枚のために、後の画像を写せなくならないようにする
             unreadable += 1
             continue
-        _write(plan.target / SHOTS / name, data)
+        write_verified(plan.target / SHOTS / name, data)
         added += 1
     if unreadable:
         notes.append(f"読み込めない画像が {unreadable} 枚あります")
@@ -102,7 +102,7 @@ def _copy_plays(plan: BackupPlan) -> bool:
     target = plan.target / PLAYS
     if target.exists() and data.count(b"\n") < target.read_bytes().count(b"\n"):
         return False
-    _write(target, data)
+    write_verified(target, data)
     return True
 
 
@@ -119,7 +119,8 @@ def _images(folder: Path) -> set[str]:
         return set()
 
 
-def _write(path: Path, data: bytes) -> None:
+def write_verified(path: Path, data: bytes) -> None:
+    """一時ファイルに書き、読み直して確かめてから置き換える。できなければ OSError。"""
     def check(tmp: str) -> None:
         if Path(tmp).read_bytes() != data:
             raise OSError(f"{path.name} を正しく書き込めませんでした")

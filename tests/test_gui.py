@@ -73,6 +73,7 @@ class FakeWindow:
         self.reads = 0  # 一覧を出した回数
         self.questions = 0  # 起動時に更新を確認してよいかを尋ねた回数
         self.updates = []  # 知らせた新しいバージョンと、今のバージョン、入れ替えられるか
+        self.switches = []  # 確認用への更新か、正式版に戻す前に見せたもの
         self.progress = []  # 更新のダイアログに出した様子
         self.failure = None  # 更新のダイアログに出した、できなかった理由
         self.updates_closed = 0
@@ -115,6 +116,9 @@ class FakeWindow:
 
     def show_update(self, release, current, installable):
         self.updates.append((release, current, installable))
+
+    def show_switch(self, view):
+        self.switches.append(view)
 
     def show_update_progress(self, text):
         self.progress.append(text)
@@ -226,10 +230,14 @@ class FakeUpdates:
 
     def __init__(self):
         self.started = 0
+        self.found = []  # 調べるよう頼まれた、入れ替える先
         self.outcome = None
 
     def start(self):
         self.started += 1
+
+    def find(self, target):
+        self.found.append(target)
 
     def take(self):
         outcome, self.outcome = self.outcome, None
@@ -245,8 +253,9 @@ class FakeInstaller:
         self.events = []
         self.done = []  # 呼ばれたこと
 
-    def start(self, release):
+    def start(self, release, keep=None):
         self.done.append(release)
+        self.keep = keep  # 入れ替える前に呼ぶもの
 
     def take_events(self):
         events, self.events = self.events, []
