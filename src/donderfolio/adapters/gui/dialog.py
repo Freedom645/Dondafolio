@@ -124,7 +124,7 @@ class SettingsDialog(Dialog):
         self._screenshot_key = tkinter.StringVar(window, form.screenshot_key)
         self._screenshot_sound = tkinter.BooleanVar(window, form.screenshot_sound)
 
-        self.help = HelpLine(page)
+        self.help = HelpLine(page, lines=2)  # 選べない理由が続くと、1 行に入らない
         self.tabs = ttk.Notebook(page)  # 大きさは、一番大きいタブに合う
         self.tabs.pack(fill="both", expand=True)
         self.pages = {tab: ttk.Frame(self.tabs, padding=PAD * 2) for tab in SettingsTab}
