@@ -16,7 +16,8 @@ PAGES = {"input.png", "phone-scores.png", "phone-stats.png"}  # scripts/make_str
 SHARE = "share.png"  # 同じスクリプトが作る、リンクを共有したときに出る画像。ページの中には出さない
 QUOTED = "stream.png"  # ゲーム画面の写る、ただ 1 枚の画像。引用として載せる。条件は DATA-TERMS.md
 GUIDE = (SITE.parent / "docs" / "stream.md").read_text(encoding="utf-8")
-GUIDE_IMAGES = SITE.parent / "docs" / "images"  # scripts/make_stream_images.py が作り、docs/stream.md だけで使うもの
+GUIDE_IMAGES = SITE.parent / "docs" / "images"  # docs だけで使うもの
+CHART_IMAGE = "chart-table.png"  # scripts/make_screenshots.py が作り、docs/chart-table.md で使う。ほかは make_stream_images.py が作り、docs/stream.md で使う
 SCREENSHOTS = APP | PAGES | WINDOWS | {QUOTED}
 
 
@@ -70,9 +71,17 @@ def test_images_have_no_metadata():
 def test_the_guide_shows_a_described_image_of_every_display_page():
     images = re.findall(r'<img src="([^"]+)" width="\d+" alt="[^"]+">', GUIDE)
     assert len(images) == GUIDE.count("<img ") and all((GUIDE_IMAGES.parent / image).is_file() for image in images)
-    assert {image for image in images if image.startswith("images/")} == {f"images/{path.name}" for path in GUIDE_IMAGES.iterdir()}
+    assert {image for image in images if image.startswith("images/")} == {
+        f"images/{path.name}" for path in GUIDE_IMAGES.iterdir() if path.name != CHART_IMAGE}
     parts = re.split(r"^`http://127\.0\.0\.1:14516/[a-z-]+/`$", GUIDE, flags=re.MULTILINE)[1:]
     assert parts and all("<img " in re.split(r"^### ", part, flags=re.MULTILINE)[0] for part in parts)
+
+
+def test_the_chart_table_guide_shows_a_described_image():
+    guide = (GUIDE_IMAGES.parent / "chart-table.md").read_text(encoding="utf-8")
+    assert re.findall(r'<img src="([^"]+)" width="\d+" alt="[^"]+">', guide) == [f"images/{CHART_IMAGE}"]
+    assert (GUIDE_IMAGES / CHART_IMAGE).is_file()
+    assert f"`{CHART_IMAGE}`" in (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
 
 
 def test_shared_links_show_the_large_image():
