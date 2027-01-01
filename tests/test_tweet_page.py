@@ -121,7 +121,7 @@ def test_a_range_without_plays_or_an_error_cannot_be_posted():
         return seen;
     """)
     assert result == [["この範囲にプレイがありません", "", True], ["文を作れません: わざと", "", True],
-                      ["始まりと終わりの日付を選んでください", "", True], ["", "次の文", False]]
+                      ["開始日と終了日を指定してください", "", True], ["", "次の文", False]]
 
 
 def test_reconnecting_keeps_the_edited_text_but_repeats_an_unanswered_request():

@@ -1,4 +1,4 @@
-"""配信ページのサーバと、監視で起きたことをそこへ渡す部品。使い方は docs/stream.md。
+"""配信ページのサーバと、監視で起きたことをそこへ渡す部品。仕様は docs/stream-dev.md。
 
 - `StreamPages`: ページを出す側。監視していなくても、記録の問い合わせに答える
 - `WatchFeed`: 監視をつなぐ側。監視の間だけ、場面・曲・結果・ログ・打鍵を渡す
@@ -136,7 +136,7 @@ class _Records:
             return None
         except OSError:  # 表がまだ無い
             pass
-        self._log("記録のファイルの準備ができていないため、OBS・スマホ用ページに記録が出ません。監視を開始すると出ます")
+        self._log("記録のファイルの準備ができていないため、OBS・スマホ向けページに記録が出ません。監視を開始すると出ます")
         return None
 
     def close(self) -> None:
@@ -247,7 +247,7 @@ class StreamPages:
         except Exception as error:  # 何が起きても、記録と監視は続ける
             in_use = isinstance(error, OSError) and error.errno == errno.EADDRINUSE
             reason = f"ポート {self._port} は使用中です" if in_use else str(error) or type(error).__name__
-            self._logs.put(f"OBS・スマホ用ページを使えません（監視は続けます）: {reason}")
+            self._logs.put(f"OBS・スマホ向けページを使えません（監視は続けます）: {reason}")
             self.close()
         self._logs.write()
 
@@ -300,7 +300,7 @@ class StreamPages:
             step(events)
         except Exception as error:  # 何が起きても、記録と監視は続ける
             if self._events is events:  # 別のスレッドで止められたための失敗は、知らせない
-                self._logs.put(f"OBS・スマホ用ページへの送信に失敗: {type(error).__name__}: {error}")
+                self._logs.put(f"OBS・スマホ向けページへの送信に失敗: {type(error).__name__}: {error}")
 
     def _broadcast(self, message: dict) -> None:
         server = self._server

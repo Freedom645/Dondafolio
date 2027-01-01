@@ -97,7 +97,7 @@ SAVE_BEST_TEXT = "ベストスコア"
 SAVE_CROWN_TEXT = "王冠"
 SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
 SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
-STREAM_TEXT = "OBS・スマホ用の表示ページを使う"
+STREAM_TEXT = "OBS・スマホ向けの表示ページを使う"
 STREAM_KEYS_TEXT = "入力表示を使用する"
 # 入力表示を出す場面の文言。この順に並べる
 STREAM_KEYS_SCENES = {
@@ -253,7 +253,7 @@ class Controls:
     share: bool = False  # 「曲名認識の改善に協力する」
     undo: bool = False  # 「自己ベスト」の「取り込んだ値を取り消す」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
-    stream: bool = False  # 「OBS・スマホ用ページを開く」
+    stream: bool = False  # 「OBS・スマホ向けページを開く」
     backup: bool = False  # 「今すぐバックアップ」
     reasons: Mapping[str, str] = field(default_factory=dict, compare=False)  # 上の名前と、押せない理由
 
@@ -434,7 +434,7 @@ class Actions(Protocol):
     def open_manual(self) -> None: ...
 
     def open_stream(self) -> None:
-        """「OBS・スマホ用ページを開く」を選んだ。"""
+        """「OBS・スマホ向けページを開く」を選んだ。"""
         ...
 
     def answer_about_updates(self, automatic: bool) -> None:
@@ -492,7 +492,7 @@ def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem
             MenuItem("終了", actions.close, explain("close")),
         ]),
         ("ツール", [
-            MenuItem("OBS・スマホ用ページを開く", actions.open_stream, explain("stream"), controls.stream, browser=True),
+            MenuItem("OBS・スマホ向けページを開く", actions.open_stream, explain("stream"), controls.stream, browser=True),
             MenuItem("成果をツイート", actions.open_tweet, explain("tweet"), controls.tweet, browser=True),
             MenuItem("曲名認識の改善に協力する…", actions.open_sharing, explain("share"), controls.share),
         ]),
@@ -786,7 +786,7 @@ class Presenter:
         try:
             self._desktop.open_stream()
         except OSError as error:
-            self._log(f"OBS・スマホ用ページを開けません: {error.strerror or error}")
+            self._log(f"OBS・スマホ向けページを開けません: {error.strerror or error}")
 
     def open_tweet(self) -> None:
         try:

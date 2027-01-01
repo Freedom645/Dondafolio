@@ -64,8 +64,8 @@ class Files(unittest.TestCase):
             self.assertIn(f'href="./{s}/"', html)
 
     def test_the_link_index_separates_pages_for_obs_and_phones(self):
-        obs, phone = read("index.html").split("<h2>スマホ用</h2>")
-        self.assertIn("<h2>OBS 用</h2>", obs)
+        obs, phone = read("index.html").split("<h2>スマホ・PC 向けページ</h2>")
+        self.assertIn("<h2>OBS 用のページ</h2>", obs)
         self.assertEqual(re.findall(r'href="\./([^/]+)/"', phone), ["tweet", "scores", "plays", "log"])
         self.assertEqual(len(re.findall(r'href="\./([^/]+)/"', obs)), len(SOURCES) - 4)
 
@@ -122,7 +122,7 @@ class Names(unittest.TestCase):
             texts[f"{s}/app.js"] = re.sub(r"^\s*//.*$", "", read(s, "app.js"), flags=re.M)      # コメントは見ない
         repository = Path(__file__).resolve().parents[1]
         for path in ("src/donderfolio/adapters/gui/helps.py", "release/README.txt",
-                     "docs/stream.md", "docs/gui.md", "docs/README.md"):
+                     "docs/stream.md", "docs/stream-dev.md", "docs/gui.md", "docs/README.md"):
             texts[path] = (repository / path).read_text(encoding="utf-8")
         for path, text in texts.items():
             with self.subTest(file=path):

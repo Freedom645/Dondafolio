@@ -60,7 +60,7 @@ class ServerTest(unittest.TestCase):
     def test_landing_page(self):
         r = self.get("/")
         self.assertEqual(r.status, 200)
-        self.assertIn("配信支援ブラウザソース", r.read().decode("utf-8"))
+        self.assertIn("OBS・スマホ向けページの目次", r.read().decode("utf-8"))
 
     def test_each_browser_source_is_served(self):
         for path in ("/keycount/", "/input/", "/now-playing/", "/song-history/", "/recent/",

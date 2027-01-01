@@ -15,6 +15,9 @@ WINDOWS = {"extract.png", "smartscreen.png", "smartscreen-details.png", "languag
 PAGES = {"input.png", "phone-scores.png", "phone-stats.png"}  # scripts/make_stream_images.py が作るもの
 SHARE = "share.png"  # 同じスクリプトが作る、リンクを共有したときに出る画像。ページの中には出さない
 QUOTED = "stream.png"  # ゲーム画面の写る、ただ 1 枚の画像。引用として載せる。条件は DATA-TERMS.md
+GUIDE = (SITE.parent / "docs" / "stream.md").read_text(encoding="utf-8")
+GUIDE_IMAGES = SITE.parent / "docs" / "images"  # docs だけで使うもの
+CHART_IMAGE = "chart-table.png"  # scripts/make_screenshots.py が作り、docs/chart-table.md で使う。ほかは make_stream_images.py が作り、docs/stream.md で使う
 SCREENSHOTS = APP | PAGES | WINDOWS | {QUOTED}
 
 
@@ -57,12 +60,28 @@ def test_the_page_knows_the_size_of_every_image():
 
 def test_images_have_no_metadata():
     """撮った人や PC の情報を残さない。"""
-    for name in SCREENSHOTS | {SHARE}:
-        data, chunks, place = (SITE / "images" / name).read_bytes(), set(), 8
+    for path in [*(SITE / "images" / name for name in SCREENSHOTS | {SHARE}), *GUIDE_IMAGES.iterdir()]:
+        data, chunks, place = path.read_bytes(), set(), 8
         while place < len(data):
             chunks.add(data[place + 4:place + 8])
             place += 12 + int.from_bytes(data[place:place + 4], "big")
-        assert chunks <= {b"IHDR", b"PLTE", b"IDAT", b"IEND"}, name
+        assert chunks <= {b"IHDR", b"PLTE", b"IDAT", b"IEND"}, path.name
+
+
+def test_the_guide_shows_a_described_image_of_every_display_page():
+    images = re.findall(r'<img src="([^"]+)" width="\d+" alt="[^"]+">', GUIDE)
+    assert len(images) == GUIDE.count("<img ") and all((GUIDE_IMAGES.parent / image).is_file() for image in images)
+    assert {image for image in images if image.startswith("images/")} == {
+        f"images/{path.name}" for path in GUIDE_IMAGES.iterdir() if path.name != CHART_IMAGE}
+    parts = re.split(r"^`http://127\.0\.0\.1:14516/[a-z-]+/`$", GUIDE, flags=re.MULTILINE)[1:]
+    assert parts and all("<img " in re.split(r"^### ", part, flags=re.MULTILINE)[0] for part in parts)
+
+
+def test_the_chart_table_guide_shows_a_described_image():
+    guide = (GUIDE_IMAGES.parent / "chart-table.md").read_text(encoding="utf-8")
+    assert re.findall(r'<img src="([^"]+)" width="\d+" alt="[^"]+">', guide) == [f"images/{CHART_IMAGE}"]
+    assert (GUIDE_IMAGES / CHART_IMAGE).is_file()
+    assert f"`{CHART_IMAGE}`" in (SITE.parent / "DATA-TERMS.md").read_text(encoding="utf-8")
 
 
 def test_shared_links_show_the_large_image():
@@ -91,8 +110,8 @@ def test_the_windows_screens_are_shown_under_the_terms():
     assert all(f"`{name}`" in terms for name in WINDOWS)
 
 
-REPORT_WORDS = ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
-                "Issues は誰でも見られます")
+REPORT_WORDS = ("アカウントもログインも不要です", "管理者だけが閲覧できます", "画像は添付できません", "連絡先の項目の入力をお願いします",
+                "インターネット上に公開されているため、誰でも閲覧できます")
 REPORT_WORDS_IN_PAGE = ("アカウントもログインも不要です", "管理者だけが閲覧可能です", "画像は付けられません", "連絡先もご記載をお願いします",
                         "Issues は公開されているため誰でも見られます")
 
@@ -129,8 +148,9 @@ def test_the_structured_data_describes_a_free_unofficial_windows_app():
 
 
 def test_every_display_page_is_introduced():
-    """docs/stream.md の「ページ」の表と、同じ種類を紹介する。"""
-    table = (SITE.parent / "docs" / "stream.md").read_text(encoding="utf-8")
-    pages = re.findall(r"^\| `http://127\.0\.0\.1:14516/([a-z-]+/)` \|", table, re.MULTILINE)
+    """アプリにある表示ページを、docs/stream.md と使い方のページの両方で紹介する。"""
+    pages = re.findall(r"^`http://127\.0\.0\.1:14516/([a-z-]+/)`$", GUIDE, re.MULTILINE)
+    sources = SITE.parent / "src" / "donderfolio" / "browser_source"
+    assert sorted(pages) == sorted(f"{path.parent.name}/" for path in sources.glob("*/index.html"))
     sections = "".join(PAGE.split(f'<section id="{name}">')[1].split("</section>")[0] for name in ("stream", "phone"))
     assert pages and sorted(re.findall(r"<code>([a-z-]+/)</code>", sections)) == sorted(pages)

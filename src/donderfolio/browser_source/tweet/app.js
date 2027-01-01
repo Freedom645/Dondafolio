@@ -54,7 +54,7 @@
     number += 1;
     waiting = null;
     if (!from.value || !to.value) {
-      show(null, "始まりと終わりの日付を選んでください");
+      show(null, "開始日と終了日を指定してください");
       return;
     }
     waiting = { from: from.value, to: to.value };

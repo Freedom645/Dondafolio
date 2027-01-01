@@ -22,16 +22,17 @@ python scripts/check.py
 |---|---|
 | [watch.md](watch.md) | 画面を見続けて `state.txt` を書き、リザルトを記録する |
 | [gui.md](gui.md) | ウィンドウのボタンで監視を始めて止め、自己ベストとプレイ履歴を表で見る |
-| [stream.md](stream.md) | プレイ中楽曲、直近プレイ、本日の成果などを OBS に出す |
-| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む |
+| [stream.md](stream.md) | OBS・スマホ向けページの使い方。利用者向け |
+| [stream-dev.md](stream-dev.md) | 表示ページの仕様、コマンドでの始め方、実機での確かめ方 |
+| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む方法。利用者向け |
 
 ## データと画像認識
 
 | 文書 | 内容 |
 |---|---|
-| [file-output.md](file-output.md) | 出力ファイルの形。ほかのツールから読むための約束 |
+| [file-output.md](file-output.md) | 保存先フォルダに出力するファイルの一覧。利用者向け。後半は、ほかのツールから読むための約束 |
 | [song-list.md](song-list.md) | 楽曲リストの形と出どころ、曲名の決め方 |
-| [chart-table.md](chart-table.md) | 自分で用意する難易度表のファイルの形と、自己ベストの重ね方、アプリでの見方 |
+| [chart-table.md](chart-table.md) | 自分で用意した難易度表に自己ベストを重ねて表示する方法と、ファイル形式。利用者向け |
 | [screen-layout.md](screen-layout.md) | ゲームの画面の座標 |
 | [check-images.md](check-images.md) | 手元のスクリーンショットで読み取りを確かめる。認識用データの作り方 |
 

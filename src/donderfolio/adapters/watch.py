@@ -263,7 +263,7 @@ class LoggedOutput:
             f"認識用データ: {_templates_name(settings.templates)}",
             f"楽曲リスト: {'なし' if settings.songs is None else 'あり'}",
             *(["画像の保存: オフ"] if settings.record and not settings.save_images else []),
-            *([] if settings.stream_port is None else [f"OBS・スマホ用ページ: ポート {settings.stream_port}{'（同一ネットワークからのアクセスを許可）' if settings.stream_lan else ''}"]),
+            *([] if settings.stream_port is None else [f"OBS・スマホ向けページ: ポート {settings.stream_port}{'（同一ネットワークからのアクセスを許可）' if settings.stream_lan else ''}"]),
             *([] if settings.stream_port is None or settings.stream_keys is None else ["入力表示: オン"]),
             *([] if settings.screenshot_key is None else [f"スクリーンショット: {settings.screenshot_key}"]),
         ]))

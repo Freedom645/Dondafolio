@@ -509,7 +509,7 @@ def test_the_stream_page_can_be_opened_while_the_server_runs(status):
     for running in (False, True, False):
         pages.running = running
         window.tick()
-        assert item(window, "OBS・スマホ用ページを開く").enabled is running  # 動いていないときも、項目は出る
+        assert item(window, "OBS・スマホ向けページを開く").enabled is running  # 動いていないときも、項目は出る
 
 
 def test_the_stream_page_cannot_be_opened_while_closing():
@@ -569,7 +569,7 @@ def test_the_menus():
     shown = menus(ALL_OFF, Pressed())
     assert [(name, [each.text for each in items]) for name, items in shown] == [
         ("ファイル", ["監視を開始", "データフォルダを開く", "記録を読み直す", "今すぐバックアップ", "設定", "終了"]),
-        ("ツール", ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"]),
+        ("ツール", ["OBS・スマホ向けページを開く", "成果をツイート", "曲名認識の改善に協力する…"]),
         ("ヘルプ", ["使い方", "不具合を報告", "更新を確認", "バージョン情報"])]
     items = [each for _, items in shown for each in items]
     for each in items:
@@ -581,7 +581,7 @@ def test_the_menus():
     assert [each.text for each in items if each.enabled] == [
         "データフォルダを開く", "記録を読み直す", "終了", "使い方", "不具合を報告", "更新を確認", "バージョン情報"]
     assert [each.text for each in items if each.browser] == [
-        "OBS・スマホ用ページを開く", "成果をツイート", "使い方", "不具合を報告"]
+        "OBS・スマホ向けページを開く", "成果をツイート", "使い方", "不具合を報告"]
     assert [(each.text, each.key) for each in items if each.key] == [("記録を読み直す", "F5")]
     everything = Controls(True, False, True, tweet=True, share=True, stream=True, backup=True)
     assert all(each.enabled for _, items in menus(everything, Pressed()) for each in items)
@@ -647,7 +647,7 @@ def test_a_stream_page_that_cannot_open_is_explained():
 
     window = opened(FakeMonitor(), Form("live", stream=True), open_stream=fail)
     window.actions.open_stream()
-    assert window.log == [f"{STAMP}OBS・スマホ用ページを開けません: わざと"]
+    assert window.log == [f"{STAMP}OBS・スマホ向けページを開けません: わざと"]
 
 
 def test_language_settings_that_cannot_open_are_explained():
@@ -994,7 +994,7 @@ def test_real_window(tmp_path, preferences):
     assert labels == [
         ["ファイル", "ツール", "ヘルプ"],
         ["監視を停止", "データフォルダを開く", "記録を読み直す", "今すぐバックアップ", "設定", "終了"],
-        ["OBS・スマホ用ページを開く", "成果をツイート", "曲名認識の改善に協力する…"],
+        ["OBS・スマホ向けページを開く", "成果をツイート", "曲名認識の改善に協力する…"],
         ["使い方", "不具合を報告", "更新を確認", "バージョン情報"],
         "F5", "監視を開始", "監視を停止"]
     assert marks == [True, True, True, False, True, True, False, False]
@@ -1052,7 +1052,7 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
         window._root.update()
         dialog = window._dialog
         assert {
-            "リザルトを画像保存", "選曲画面から自己ベストを自動取込", "OBS・スマホ用の表示ページを使う", "入力表示を使用する",
+            "リザルトを画像保存", "選曲画面から自己ベストを自動取込", "OBS・スマホ向けの表示ページを使う", "入力表示を使用する",
             STREAM_LAN_TEXT,
             "起動時に更新をチェック", "監視対象のウィンドウ名", "一覧を取得", "難易度表", "楽曲リスト", "認識用データ",
             "バックアップ先フォルダ", "リザルト画像も含める", "監視を止めたときに自動で書き出す", BACKUP_NOTE,

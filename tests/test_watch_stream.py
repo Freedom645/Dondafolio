@@ -588,7 +588,7 @@ def test_a_used_port_does_not_stop_recording(out, screens, templates):  # noqa: 
     with socket.create_server(("127.0.0.1", 0)) as used:
         port = used.getsockname()[1]
         assert recorded_with(out, screens, templates, port) == [
-            f"OBS・スマホ用ページを使えません（監視は続けます）: ポート {port} は使用中です"]
+            f"OBS・スマホ向けページを使えません（監視は続けます）: ポート {port} は使用中です"]
 
 
 def test_missing_websockets_does_not_stop_recording(out, screens, templates, monkeypatch):  # noqa: F811

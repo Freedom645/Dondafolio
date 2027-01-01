@@ -184,7 +184,7 @@ class StreamServer:
             raise RuntimeError("WebSocket サーバの起動が終わりません")
         if self._error:
             raise self._error
-        self.log(f"OBS・スマホ用ページを開始しました  ws://{self.host}:{self.port}{WS_PATH}")
+        self.log(f"OBS・スマホ向けページを開始しました  ws://{self.host}:{self.port}{WS_PATH}")
         for url in self.urls():
             self.log(f"  ブラウザソース  {url}")
         if self.lan_urls():
@@ -297,7 +297,7 @@ class StreamServer:
         try:
             broadcast(self._server.connections, text)
         except Exception as e:  # noqa: BLE001 - 送れなくても待ち受けは続ける
-            self.log(f"OBS・スマホ用ページへの送信に失敗しました: {e}")
+            self.log(f"OBS・スマホ向けページへの送信に失敗しました: {e}")
 
     # ---------------------------------------------------------------- 接続
 

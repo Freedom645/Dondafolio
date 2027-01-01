@@ -279,7 +279,7 @@ def test_failures_do_not_stop_the_watch_and_are_told_once(database, opened):
             pages.tick()
         feed.close()
     pages.close()
-    assert logs == ["OBS・スマホ用ページへの送信に失敗: ValueError: 送れない", "終了処理の一部に失敗: OSError: 止められない"]
+    assert logs == ["OBS・スマホ向けページへの送信に失敗: ValueError: 送れない", "終了処理の一部に失敗: OSError: 止められない"]
     assert feed_logs == ["終了処理の一部に失敗: OSError: 離せない"]
 
 

@@ -1,4 +1,4 @@
-"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/stream.md・docs/gui.md・docs/import-scores.md。"""
+"""コマンドラインの入口。使い方は docs/check-images.md・docs/watch.md・docs/stream-dev.md・docs/gui.md・docs/import-scores.md。"""
 import argparse
 import contextlib
 import sqlite3

@@ -262,9 +262,9 @@ def test_choosing_remakes_the_url_and_the_preview():
         const p = page.panel("today"), seen = [];
         p.box.open = true;
         seen.push([p.url, p.frames]);
-        p.set("更新したものだけを出す", true); p.set("表に出す行数", "10");
+        p.set("更新のみ表示", true); p.set("表示行数", "10");
         seen.push([p.url, p.frames]);
-        p.set("表に出す行数", "0");
+        p.set("表示行数", "0");
         seen.push([p.url, p.text.includes("使えない値なので")]);
         p.press("初期値に戻す");
         seen.push([p.url, p.text.includes("使えない値なので")]);
@@ -293,7 +293,7 @@ def test_a_pasted_url_fills_the_parts():
     result = screen("""
         page.paste("http://192.168.1.32:14516/today/?filter=updated&rows=10&foo=1&theme=http://a.example/x.css");
         const p = page.panel("today");
-        return [p.box.open, p.control("更新したものだけを出す").checked, p.control("表に出す行数").value, p.url, p.frames[0][0],
+        return [p.box.open, p.control("更新のみ表示").checked, p.control("表示行数").value, p.url, p.frames[0][0],
                 p.text.includes("使いません: foo=1"), p.text.includes("そのまま残しています"), page.ids["pasted-message"].textContent];
     """, lan=[LAN])
     assert result == [True, True, "10", f"{LAN}today/?filter=updated&rows=10&theme=http://a.example/x.css",
@@ -315,7 +315,7 @@ def test_the_host_of_a_pasted_url_is_never_used():
 def test_an_unknown_page_changes_nothing():
     result = screen("""
         const p = page.panel("today");
-        p.set("表に出す行数", "10");
+        p.set("表示行数", "10");
         page.paste("http://127.0.0.1:14516/nope/?rows=5");
         const told = page.ids["pasted-message"].textContent;
         page.paste("");
