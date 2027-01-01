@@ -34,7 +34,8 @@ from donderfolio.adapters.vision.title_features import (
 )
 from donderfolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTER_WIDTH, letter_count
 
-HEADER = re.compile(r"Donderfolio (\d{1,4}) \S{1,20}", re.ASCII)
+# v0.7.0 までは、前のアプリ名の Dondafolio で届く。v0.7.0 の形式は今と同じ
+HEADER = re.compile(r"(?:Donderfolio|Dondafolio) (\d{1,4}) \S{1,20}", re.ASCII)
 LINE = re.compile(r"([0-9a-f]{16,}) (.{1,200})")
 # 非公開リポジトリの Issue のコメント。Apps Script が作る形。囲みの長さは、中の文に合わせて変わる
 COMMENT = re.compile(r"### 回答 ([^\n]+)\n\n(`{3,})text\n(.*)\n\2\s*", re.DOTALL)
