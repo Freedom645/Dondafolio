@@ -42,7 +42,7 @@ python scripts/check.py
 | [release.md](release.md) | 配布する zip の中身、版の上げ方、公開の手順 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | 版ごとの、利用者に関係する変更。書き方と時期は release.md |
 | [maintainer/autodev.md](maintainer/autodev.md) | GitHub Actions による自動開発の仕組みと止め方。所有者向け |
-| [maintainer/issues.md](maintainer/issues.md) | Issue の作り方。マイルストーン、ラベル、親の Issue の決め方。所有者と、手元で動かす AI 向け |
+| [maintainer/issues.md](maintainer/issues.md) | Issue の作り方。マイルストーン、ラベル、親の Issue の決め方と、公開の前に次の版の Issue を見直す決まり。所有者と、手元で動かす AI 向け |
 | [maintainer/sharing-form.md](maintainer/sharing-form.md) | 利用者が送る曲名のデータの受け取り方と、フォームの作り方。所有者向け |
 | [maintainer/report-form.md](maintainer/report-form.md) | 不具合の報告フォームの中身と、回答の扱い。所有者向け |
 | [`SECURITY.md`](../SECURITY.md) | 脆弱性の報告の受け方と、公開した zip の確かめ方 |
