@@ -76,7 +76,7 @@ class ServerTest(unittest.TestCase):
         パスのずれはここで拾う。
         """
         import re
-        for page in ("/keycount/", "/input/", "/now-playing/", "/song-history/", "/recent/",
+        for page in ("/", "/keycount/", "/input/", "/now-playing/", "/song-history/", "/recent/",
                      "/today/", "/today-stats/", "/scores/", "/plays/", "/log/", "/tweet/"):
             body = self.get(page).read().decode("utf-8")
             refs = re.findall(r'(?:href|src)="([^"]+)"', body)

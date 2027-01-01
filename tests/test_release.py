@@ -86,7 +86,8 @@ def test_the_right_contents_pass(packed):
     check_data(packed, SOURCE)
 
 
-@pytest.mark.parametrize("name", ["browser_source/recent/app.js", "browser_source/common.js", "data/songs.tsv"])
+@pytest.mark.parametrize("name", ["browser_source/recent/app.js", "browser_source/common.js", "browser_source/options.js",
+                                  "browser_source/settings.js", "data/songs.tsv"])
 def test_a_missing_file_is_found(packed, name):
     (packed / name).unlink()
     with pytest.raises(RuntimeError, match=f"足りない .*'{name}'.*余計 \\[\\]"):
