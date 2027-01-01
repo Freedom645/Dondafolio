@@ -25,7 +25,15 @@ from ..domain.screen import ScreenState
 from ..domain.shot_rule import ShotRule
 from .files import FileOutputs
 from .keyboard import SharedKeyboard
-from .livestream import LiveStream, OpenServer, StreamPages, WatchFeed, open_stream_server
+from .livestream import (
+    CurrentSong,
+    LiveStream,
+    OpenServer,
+    ShownSong,
+    StreamPages,
+    WatchFeed,
+    open_stream_server,
+)
 from .logfile import DailyLog, path_hider
 from .program import installed_version
 from .recorder import DATABASE, ResultOutput, check_database, playing_payload
@@ -349,6 +357,34 @@ class StreamedOutput:
         self._output.log(text)
 
 
+class SongOutput:
+    """output に知らせる前に、始まった曲と記録した曲を current にも渡す。"""
+
+    def __init__(self, output: WatchOutput, current: CurrentSong) -> None:
+        self._output = output
+        self._current = current
+
+    def state_changed(self, state: ScreenState) -> None:
+        self._output.state_changed(state)
+
+    def play_started(self, payload: dict) -> None:
+        self._current.play_started(payload)
+        self._output.play_started(payload)
+
+    def result_recorded(self, payload: dict) -> None:
+        self._current.result_recorded(payload)  # output は payload を書き換えてよいので、先に渡す
+        self._output.result_recorded(payload)
+
+    def best_imported(self, line: str) -> None:
+        self._output.best_imported(line)
+
+    def ocr_missing(self) -> None:
+        self._output.ocr_missing()
+
+    def log(self, text: str) -> None:
+        self._output.log(text)
+
+
 class StateOutput:
     """今の状態を `state.txt` に書き、output に知らせる。書けなかった状態は覚えておき、retry で書き直す。"""
 
@@ -413,6 +449,7 @@ def watch(
     open_server: OpenServer = open_stream_server,
     title_hint: str = "",
     connect_pages: Callable[[], StreamPages | None] | None = None,
+    show_song: Callable[[ShownSong], object] | None = None,
 ) -> None:
     """should_stop が真になるか、KeyboardInterrupt まで続ける。真になったときは、片付けて戻る。
 
@@ -424,6 +461,7 @@ def watch(
     title_hint は、曲名が分からなかったときのログに足す案内。省けば、コマンドでの学習方法。
     connect_pages があれば、配信する設定のとき、サーバを始めずに、別に動いているページへつなぐ。止めるときも、つなぎを切るだけ。
     ページを使えなければ None を返す。理由は、そのページを動かす側が知らせる。
+    show_song があれば、表示ページを使わなくても選んでいる曲を調べ、今の曲が変わるたびに渡す。
     """
     folder, title = settings.folder, settings.title
     templates, songs = load_inputs(settings)
@@ -461,7 +499,7 @@ def watch(
     with contextlib.ExitStack() as cleanup:
         cleanup.push(logged.ended)  # 最初に積み、ほかの片付けがすべて済んでから終わりを残す
         logged.started()
-        song = None
+        song = store = None
         if ocr_failure:
             log(f"曲名を認識できません（学習済みの楽曲を除く）: {ocr_failure}")
             output.ocr_missing()
@@ -525,9 +563,16 @@ def watch(
             stream.start()
             logged.listen(stream.log_appended)
             output = StreamedOutput(logged, stream)
+        listeners: list[Callable[[Selection], object]] = []  # 選んでいる曲を知らせる先
+        if show_song is not None:
+            current = CurrentSong(show_song, store)
+            listeners.append(current.select_changed)
+            output = SongOutput(output, current)
+        if stream is not None:
+            listeners.append(stream.select_changed)
         selecting = None
-        if songs is not None and (stream is not None or settings.import_bests):
-            selecting = _selected_song(stream, store, ocr, musics, logged.detail, hints,
+        if songs is not None and (listeners or settings.import_bests):
+            selecting = _selected_song(listeners, store, ocr, musics, logged.detail, hints,
                                        output if settings.import_bests else None)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
@@ -624,10 +669,10 @@ def watch(
         watcher.run(should_stop, wait_and_retry)
 
 
-def _selected_song(stream: WatchFeed | None, store: Store, ocr: TextReader, musics: list[Music],
-                   detail: Callable[[str], object], hints: TitleHints | None,
+def _selected_song(listeners: Sequence[Callable[[Selection], object]], store: Store, ocr: TextReader,
+                   musics: list[Music], detail: Callable[[str], object], hints: TitleHints | None,
                    importing: WatchOutput | None) -> SelectedSong:
-    """選んでいる曲を配信に送り、確かに決まった曲の★と、ゲームの自己ベストを SQLite に残す。
+    """選んでいる曲を listeners に知らせ、確かに決まった曲の★と、ゲームの自己ベストを SQLite に残す。
 
     importing は、自己ベストを取り込んだことを知らせる先。None なら取り込まない。
     ほかのことは曲を選ぶたびに起きるので、ログファイルにだけ残す。
@@ -641,8 +686,8 @@ def _selected_song(stream: WatchFeed | None, store: Store, ocr: TextReader, musi
         song = selection.song
         if song is not None and song.music is not None and (song.mask is not None or song.hinted):
             store.fill_stars(song.music.uid, selection.stars)
-        if stream is not None:
-            stream.select_changed(selection)
+        for listener in listeners:
+            listener(selection)
 
     def import_best(song: IdentifiedSong, course: int, best: GameBest) -> bool:
         nonlocal failure
