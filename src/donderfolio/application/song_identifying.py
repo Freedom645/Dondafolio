@@ -182,7 +182,7 @@ class SongIdentifier:
         if known:
             self._detail(f"この画面からは曲名を読めず: {reason}")
         else:
-            self._log(f"楽曲名不明: {reason}{hint}")
+            self._log(f"曲名が不明: {reason}{hint}")
 
     def _give_up(self, reason: str, texts: list[str], known: bool) -> None:
         self._report(reason, known, self._hint)

@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS title_image (
     shared INTEGER
 );
 
--- プレイ開始画面で決まらなかった曲名の画像の形。利用者が曲名を教えるために残す。同じ形は 1 行だけ
+-- プレイ開始画面で決まらなかった曲名の画像の形。利用者が曲名を入力するために残す。同じ形は 1 行だけ
 CREATE TABLE IF NOT EXISTS unread_intro (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     seen_at TEXT    NOT NULL,   -- 最後に見た時刻。YYYY-MM-DD HH:MM:SS

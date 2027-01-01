@@ -155,8 +155,8 @@ def test_an_unreadable_result_is_not_called_unknown_when_the_intro_was_read(out,
     run = SongRecording(out, images, twins, Intro(DRUM, ARTIST.subtitle), "--templates", templates).run()
     assert run.written()["music"]["subtitle"] == ARTIST.subtitle
     err = capsys.readouterr().err
-    assert "楽曲名不明" not in err and "teach-title" not in err
-    assert f"プレイ開始画面の楽曲名を使用: {DRUM}" in err
+    assert "曲名が不明" not in err and "teach-title" not in err
+    assert f"プレイ開始画面の曲名を使用: {DRUM}" in err
     [log] = (out / "logs").iterdir()
     text = log.read_text(encoding="utf-8")
-    assert "この画面からは曲名を読めず: 楽曲リストから特定失敗" in text and "楽曲名不明" not in text
+    assert "この画面からは曲名を読めず: 楽曲リストから特定失敗" in text and "曲名が不明" not in text

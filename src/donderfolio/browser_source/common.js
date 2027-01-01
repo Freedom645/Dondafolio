@@ -352,7 +352,7 @@
     mark.type = "button";
     mark.className = "df-shot-mark";
     mark.setAttribute("data-df", "shot-mark");
-    mark.setAttribute("aria-label", "リザルトの画像を開く");
+    mark.setAttribute("aria-label", "リザルト画像を開く");
     mark.textContent = "画像";
     place.insertBefore(mark, place.firstChild);
     tr.classList.add("df-has-shot");
@@ -375,10 +375,10 @@
     box.className = "df-shot";
     box.setAttribute("data-df", "shot");
     box.setAttribute("role", "dialog");
-    box.setAttribute("aria-label", "リザルトの画像");
+    box.setAttribute("aria-label", "リザルト画像");
 
     const img = document.createElement("img");
-    img.alt = "リザルトの画像";
+    img.alt = "リザルト画像";
     const note = document.createElement("p");
     note.textContent = words.loading || words.note;
     if (extra) extra.hidden = true;

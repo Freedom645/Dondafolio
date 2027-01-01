@@ -1,4 +1,4 @@
-"""表示ページから見るリザルトの画像。合成した画像と、本物の SQLite・サーバで確かめる。"""
+"""表示ページから見るリザルト画像。合成した画像と、本物の SQLite・サーバで確かめる。"""
 import contextlib
 import http.client
 import json
@@ -235,7 +235,7 @@ def test_a_failure_is_told_and_does_not_stop_the_server():
     try:
         logs.clear()
         assert [get(stream.port, "/shots/1.png")[0].status for _ in range(2)] == [404, 404]
-        assert logs == ["リザルトの画像を出せません: OperationalError"] * 2
+        assert logs == ["リザルト画像を出せません: OperationalError"] * 2
     finally:
         stream.stop()
 

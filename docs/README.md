@@ -1,4 +1,4 @@
-# 開発者向けの文書
+# 開発者向けのドキュメント
 
 アプリの使い方は、[使い方のページ](https://freedom645.github.io/Donderfolio/)を見てください。
 ここにあるのは、コマンドでの使い方、作り、出力の形、運用の説明です。
@@ -16,19 +16,20 @@ python scripts/check.py
 
 ## 機能ごとの説明
 
-どこまで実機で確かめたかも、それぞれの文書に書いてあります。
+どこまで実機で確かめたかも、それぞれのドキュメントに書いてあります。
 
-| 文書 | 内容 |
+| ドキュメント | 内容 |
 |---|---|
 | [watch.md](watch.md) | 画面を見続けて `state.txt` を書き、リザルトを記録する |
 | [gui.md](gui.md) | ウィンドウのボタンで監視を始めて止め、自己ベストとプレイ履歴を表で見る |
 | [stream.md](stream.md) | OBS・スマホ向けページの使い方。利用者向け |
 | [stream-dev.md](stream-dev.md) | 表示ページの仕様、コマンドでの始め方、実機での確かめ方 |
-| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む方法。利用者向け |
+| [glossary.md](glossary.md) | ドキュメント、アプリの画面、ログで使う用語の一覧 |
+| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む「スコアインポート」の使い方。利用者向け |
 
 ## データと画像認識
 
-| 文書 | 内容 |
+| ドキュメント | 内容 |
 |---|---|
 | [file-output.md](file-output.md) | 保存先フォルダに出力するファイルの一覧。利用者向け。後半は、ほかのツールから読むための約束 |
 | [song-list.md](song-list.md) | 楽曲リストの形と出どころ、曲名の決め方 |
@@ -38,7 +39,7 @@ python scripts/check.py
 
 ## 配布と運用
 
-| 文書 | 内容 |
+| ドキュメント | 内容 |
 |---|---|
 | [release.md](release.md) | 配布する zip の中身、版の上げ方、公開の手順 |
 | [`CHANGELOG.md`](../CHANGELOG.md) | 版ごとの、利用者に関係する変更。書き方と時期は release.md |

@@ -396,7 +396,7 @@ def test_a_result_is_logged_in_one_line(tmp_path, monitoring):
     [line] = [line for line in window.log if "スコア " in line]
     [shot] = (tmp_path / "shots").iterdir()
     assert line.startswith(f"{STAMP}{shot.stem}  曲名 不明  スコア 不明  ")
-    assert any("楽曲名不明" in line for line in window.log)  # 監視のログ
+    assert any("曲名が不明" in line for line in window.log)  # 監視のログ
 
 
 @pytest.mark.parametrize(("status", "start", "stop"), [
@@ -513,7 +513,7 @@ def test_monitoring_starts_without_ocr(tmp_path, monitoring):
     window = opened(monitoring(FakeDesktop(), open_ocr), Form(str(tmp_path), TITLE))
     window.actions.start()
     window.wait_for("監視中")
-    window.wait_until(lambda: any("楽曲名を認識できません" in line for line in window.log))
+    window.wait_until(lambda: any("曲名を認識できません" in line for line in window.log))
     assert any("日本語の OCR がありません" in line for line in window.log)
     assert window.notice == OCR_MISSING
     window.actions.stop()
@@ -1101,7 +1101,7 @@ def test_empty_fields_show_hints_that_are_not_values(tmp_path, preferences):
         window._root.update()
         dialog = window._dialog
         assert {
-            "リザルトを画像保存", "選曲画面から自己ベストを自動取込", "OBS・スマホ向けの表示ページを使う", "入力表示を使用する",
+            "リザルトを画像保存", "選曲画面から自己ベストを自動で取り込む", "OBS・スマホ向けの表示ページを使う", "入力表示を使用する",
             STREAM_LAN_TEXT,
             "起動時に更新をチェック", "監視対象のウィンドウ名", "一覧を取得", "難易度表", "楽曲リスト", "認識用データ",
             "バックアップ先フォルダ", "リザルト画像も含める", "監視を止めたときに自動で書き出す", BACKUP_NOTE,
@@ -1209,7 +1209,7 @@ def test_the_scene_for_keys_is_chosen_only_when_used(tmp_path, preferences):
         assert usable() == [True] * 3 and dialog.form().stream_keys_when == KeyScene.PLAYING
         dialog.scenes[KeyScene.ALWAYS].invoke()
         assert dialog.form().stream_keys_when == KeyScene.ALWAYS
-        dialog.keys.invoke()  # 外すと「演奏中だけ」に戻る
+        dialog.keys.invoke()  # 外すと「プレイ中だけ」に戻る
         assert usable() == [False] * 3 and dialog.form().stream_keys_when == KeyScene.PLAYING
         dialog.keys.invoke()
         dialog.scenes[KeyScene.FRONT].invoke()

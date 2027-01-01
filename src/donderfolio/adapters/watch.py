@@ -463,7 +463,7 @@ def watch(
         logged.started()
         song = None
         if ocr_failure:
-            log(f"楽曲名を認識できません（学習済みの楽曲を除く）: {ocr_failure}")
+            log(f"曲名を認識できません（学習済みの楽曲を除く）: {ocr_failure}")
             output.ocr_missing()
         if songs is not None:
             try:

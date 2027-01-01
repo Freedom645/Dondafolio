@@ -168,7 +168,7 @@ class SettingsDialog(Dialog):
             ttk.Button(page, text="参照…", command=lambda: self._choose_folder(self._folder, "保存先フォルダ")))
         self.save_images = ttk.Checkbutton(
             page, text=SAVE_IMAGES_TEXT, variable=self._save_images, command=self._show_choices)
-        import_bests = ttk.Checkbutton(page, text="選曲画面から自己ベストを自動取込", variable=self._import_bests)
+        import_bests = ttk.Checkbutton(page, text="選曲画面から自己ベストを自動で取り込む", variable=self._import_bests)
         self.screenshot = ttk.Checkbutton(
             page, text=SCREENSHOT_TEXT, variable=self._screenshot, command=self._show_choices)
         for row, box, name in (
@@ -325,7 +325,7 @@ class SettingsDialog(Dialog):
     def _show_stream(self) -> None:
         """表示ページを使わないときは、アクセスの許可、画像、入力表示を選べなくし、選んであれば外す。
 
-        画像を見せないときは名前を隠すほうに、入力表示を使わないときは出す場面を「演奏中だけ」に戻す。
+        画像を見せないときは名前を隠すほうに、入力表示を使わないときは出す場面を「プレイ中だけ」に戻す。
         """
         if not self._stream.get():
             self._stream_lan.set(False)

@@ -56,7 +56,7 @@ _logger.addHandler(logging.NullHandler())
 # **`browser_source/` の中に同じ名前を置かないこと**（こちらが先に応える）
 ADDRESSES_PATH = "/addresses.json"      # この PC で開ける URL の一覧
 QR_PATH = "/qr.svg"                     # ?d=<URL> の QR コード
-SHOTS_PATH = "/shots/"                  # リザルトの画像。設定で選んだときだけ
+SHOTS_PATH = "/shots/"                  # リザルト画像。設定で選んだときだけ
 
 # 受け取るのは、SQLite の整数に収まるプレイの番号だけ
 SHOT = re.compile(SHOTS_PATH + r"([0-9]{1,18})(\.png|/small\.jpg)")
@@ -138,7 +138,7 @@ class StreamServer:
     運ぶだけで、メッセージの仕様を知らない。
     `snapshot() -> list[dict]` は接続直後に送る現在値。
     `on_message`・`snapshot`・`log` は、サーバのスレッドからも呼ばれる。
-    `draw_shot(番号, 小さい画像か) -> bytes | None` は、リザルトの画像を返す。
+    `draw_shot(番号, 小さい画像か) -> bytes | None` は、リザルト画像を返す。
     `draw_merged(番号の列, 並べる形) -> bytes | None` は、1 枚にまとめた JPEG を返す。
     枚数や形が正しいかも、そちらで確かめる。
     どちらも時間がかかるので、また別のスレッドから、合わせて同時に `SHOT_WORKERS` 個まで呼ぶ。
@@ -189,7 +189,7 @@ class StreamServer:
             self.log(f"  ブラウザソース  {url}")
         if self.lan_urls():
             self.log("  ※ LAN に公開しています。同じネットワークの誰でも"
-                     f"プレイ履歴{'とリザルトの画像' if self.draw_shot else ''}を見られます（認証はありません）")
+                     f"プレイ履歴{'とリザルト画像' if self.draw_shot else ''}を見られます（認証はありません）")
         return self
 
     # ---------------------------------------------------------------- 案内
@@ -367,7 +367,7 @@ class StreamServer:
         }), body)
 
     async def _shot(self, path, query, hosts):
-        """リザルトの画像。見せられなければ、理由によらず同じ 404 を返す。
+        """リザルト画像。見せられなければ、理由によらず同じ 404 を返す。
 
         **`Host` を確かめる。** よそのサイトが、自分の名前の向き先をこの PC に
         変えると、ブラウザは同じサイトの画像とみなして中身を読ませてしまう。
@@ -409,7 +409,7 @@ class StreamServer:
             return await asyncio.get_running_loop().run_in_executor(self._shot_threads, drawing)
         except Exception as e:  # noqa: BLE001 - 1 枚の失敗で待ち受けを止めない
             if not self._stopping.is_set():
-                self.log(f"リザルトの画像を出せません: {type(e).__name__}")
+                self.log(f"リザルト画像を出せません: {type(e).__name__}")
             return None
 
     def _resolve(self, path):

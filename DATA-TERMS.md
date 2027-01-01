@@ -1,6 +1,6 @@
 # データの利用条件
 
-Donderfolio のコードと文書は MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
+Donderfolio のコードとドキュメントは MIT ライセンスです（リポジトリの `LICENSE`、配布する zip の `LICENSE.txt`）。
 **ただし、以下のデータとアイコンは MIT ライセンスの対象外です。**
 
 | データ | 内容 | 利用条件 |
@@ -38,7 +38,7 @@ Donderfolio のコードと文書は MIT ライセンスです（リポジトリ
 ## 画像の利用条件
 
 - 使い方のページに掲載しているアプリと表示ページの画面、共有用の画像（`site/images/` の `input.png`、`phone-scores.png`、`phone-stats.png`、`share.png`、
-  `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードと文書と同じ MIT ライセンスです。
+  `main.png`、`bests.png`、`ocr.png`、`settings.png`）は、コードとドキュメントと同じ MIT ライセンスです。
 - 表示ページと難易度表の説明に掲載している画面（`docs/images/` のすべて）も、MIT ライセンスです。
 - `site/images/` にある Windows の画面は、MIT ライセンスの対象外です。
 - ゲーム画面が写っている配信の例（`site/images/stream.png`）も、MIT ライセンスの対象外です。
@@ -46,7 +46,7 @@ Donderfolio のコードと文書は MIT ライセンスです（リポジトリ
 ## MIT ライセンスに含まれないもの
 
 - **ゲーム**: Donderfolio は非公式のツールであり、ゲームの権利者とは関係ありません。ゲームの名前と曲名の権利は、それぞれの権利者にあります。
-  コードや文書の中に記載されているものも含めて、それらの使用を許可するものではありません。
+  コードやドキュメントの中に記載されているものも含めて、それらの使用を許可するものではありません。
 - **同梱しているライブラリ等**: 配布する zip に含まれる Python、NumPy、OpenCV 等には、それぞれのライセンスが適用されます。
   ライセンスの本文は、zip の `licenses` フォルダをご確認ください。
 
