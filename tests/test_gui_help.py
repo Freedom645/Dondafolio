@@ -208,6 +208,16 @@ def test_text_that_does_not_fit_ends_with_dots():
     assert shorten("", 0, len) == ""
 
 
+def test_long_text_is_wrapped():
+    pytest.importorskip("tkinter")
+    from donderfolio.adapters.gui.help_line import wrap
+
+    assert [wrap("あいうえお", lines, 3, len) for lines in (1, 2)] == ["あい…", "あいう\nえお"]
+    assert wrap("あいう。えお", 2, 3, len) == "あい\nう。…"  # 行の初めに句点を置かない
+    assert wrap("あいう", 2, 3, len) == "あいう" and wrap("", 2, 0, len) == ""
+    assert wrap("あい", 2, 0, len) == "あ\n…"  # 幅がまだ決まっていない
+
+
 class FakeActions:
     def __getattr__(self, name):
         return lambda: None
@@ -276,6 +286,10 @@ def test_the_real_help_line(monkeypatch):
         assert dialog.help.choice.text() == ""
         describe = dialog.help.attached[str(dialog.lan)]
         assert describe() != helps.SETTINGS["stream_lan"]
+        for owner, text in dialog.help.attached.items():  # 選べない理由が続いても、初めの大きさで読める
+            dialog.help.show("pointer", owner, text)
+            assert dialog.help.cget("text").replace("\n", "") == text()
+        dialog.help.hide("pointer")
         dialog.stream.invoke()
         assert describe() == helps.SETTINGS["stream_lan"]
         dialog.close()
