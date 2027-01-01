@@ -29,7 +29,7 @@ class Form:
     templates: str = ""  # 空なら標準の認識用データ
     songs: str = ""  # 空なら標準の楽曲リスト
     check_updates: bool = False  # 起動時に、新しいバージョンがあるか GitHub に問い合わせる
-    stream: bool = False  # OBS・スマホ用の表示ページを使う
+    stream: bool = False  # OBS・スマホ向けの表示ページを使う
     stream_lan: bool = False  # 表示ページを、同じネットワークのほかの機器からも開けるようにする
     stream_keys: bool = False  # 表示ページに、叩いたキーも送る
     key_layout: str = DEFAULT_KEYS  # 左から カッ・ドン・ドン・カッ のキー

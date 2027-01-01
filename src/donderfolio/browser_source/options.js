@@ -14,8 +14,8 @@
   // テストが JSON として読むので、表の中にコメントを書かない
   const PAGES = {
     "keycount": { width: 400, height: 520, options: [
-      { name: "bars", kind: "check", label: "プレイごとの内訳も出す", initial: "1", on: "1", off: "0" },
-      { name: "plays", kind: "number", label: "内訳を出すプレイの数", initial: 8, min: 0, max: 999 },
+      { name: "bars", kind: "check", label: "プレイ別打数を表示", initial: "1", on: "1", off: "0" },
+      { name: "plays", kind: "number", label: "プレイ別打数の行数", initial: 8, min: 0, max: 999 },
     ] },
     "input": { width: 400, height: 160, options: [
       { name: "w", kind: "number", label: "幅", initial: 400, min: 240, max: 2000 },
@@ -25,37 +25,37 @@
         choices: [["right", "右へ流す"], ["left", "左へ流す（太鼓は右）"]] },
       { name: "split", kind: "check", label: "音符の、叩いた側の半分を濃くする", initial: "0", on: "1", off: "0" },
       { name: "bg", kind: "check", label: "背景を塗る", initial: "0", on: "1", off: "0" },
-      { name: "status", kind: "check", label: "「接続済み」などの状態を出す", initial: "1", on: "1", off: "0" },
+      { name: "status", kind: "check", label: "「接続済み」などの状態を表示", initial: "1", on: "1", off: "0" },
     ] },
     "now-playing": { width: 400, height: 160, options: [] },
     "song-history": { width: 400, height: 440, options: [
-      { name: "rows", kind: "number", label: "過去のプレイの行数（0 なら出さない）", initial: 5, min: 0, max: 50 },
+      { name: "rows", kind: "number", label: "過去のプレイの行数（0 なら非表示）", initial: 5, min: 0, max: 50 },
     ] },
     "recent": { width: 400, height: 400, options: [] },
     "today": { width: 400, height: 1100, options: [
-      { name: "filter", kind: "check", label: "更新したものだけを出す", initial: "all", on: "updated", off: "all" },
-      { name: "rows", kind: "number", label: "表に出す行数", initial: 30, min: 1, max: 999 },
-      { name: "date", kind: "date", label: "出す日（空なら、いまのプレイ日）", initial: null },
+      { name: "filter", kind: "check", label: "更新のみ表示", initial: "all", on: "updated", off: "all" },
+      { name: "rows", kind: "number", label: "表示行数", initial: 30, min: 1, max: 999 },
+      { name: "date", kind: "date", label: "対象日付（空なら、今のプレイ日）", initial: null },
     ] },
     "today-stats": { width: 400, height: 760, options: [
       { name: "days", kind: "number", label: "日別の打数を出す日数", initial: 7, min: 1, max: 90 },
-      { name: "date", kind: "date", label: "出す日（空なら、いまのプレイ日）", initial: null },
+      { name: "date", kind: "date", label: "対象日付（空なら、今のプレイ日）", initial: null },
       { name: "auto", kind: "check", label: "選曲画面のときだけ表示する", initial: null, on: "select", off: null },
     ] },
     "tweet": { width: 400, height: 640, options: [
-      { name: "from", kind: "date", label: "はじめに出す範囲の始まり（終わりと両方を選ぶ）", initial: "" },
-      { name: "to", kind: "date", label: "はじめに出す範囲の終わり", initial: "" },
+      { name: "from", kind: "date", label: "初期表示の開始日（終了日と両方を指定）", initial: "" },
+      { name: "to", kind: "date", label: "初期表示の終了日", initial: "" },
     ] },
     "scores": { width: 400, height: 800, options: [
-      { name: "sort", kind: "choice", label: "はじめの並び", initial: "star",
+      { name: "sort", kind: "choice", label: "初期並び順", initial: "star",
         choices: [["star", "★順"], ["score", "スコア順"], ["crown", "王冠順"], ["play_count", "プレイ回数順"], ["title", "曲名順"]] },
-      { name: "course", kind: "choice", label: "はじめに出す難易度", initial: "",
+      { name: "course", kind: "choice", label: "初期表示難易度", initial: "",
         choices: [["", "すべて"], ["0", "かんたん"], ["1", "ふつう"], ["2", "むずかしい"], ["3", "おに"], ["4", "おに(裏)"]] },
-      { name: "limit", kind: "number", label: "1 回に読む件数", initial: 50, min: 1, max: 200 },
+      { name: "limit", kind: "number", label: "1 ページの表示数", initial: 50, min: 1, max: 200 },
     ] },
     "plays": { width: 400, height: 800, options: [] },
     "log": { width: 400, height: 640, options: [
-      { name: "lines", kind: "number", label: "残す行数", initial: 300, min: 1, max: 300 },
+      { name: "lines", kind: "number", label: "表示対象の末尾行数", initial: 300, min: 1, max: 300 },
     ] },
   };
 

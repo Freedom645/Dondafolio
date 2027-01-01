@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Donderfolio - 配信支援ブラウザソース</title>
+  <title>Donderfolio - OBS・スマホ向けページの目次</title>
   <style>
     body {
       font-family: "Yu Gothic UI", "Meiryo", sans-serif;
@@ -62,14 +62,14 @@
     .hint { color: #aaa; font-size: 13px; margin: 8px 0 0; }
     .settings .warn, .fix .warn { overflow-wrap: anywhere; }
     .hint:empty, .warn:empty { display: none; }
-    /* 見本は実際の大きさで出し、はみ出す分は、この中だけで横に動かす */
+    /* プレビューは実際の大きさで出し、はみ出す分は、この中だけで横に動かす */
     .preview { overflow-x: auto; margin-top: 4px; }
     .preview iframe { display: block; box-sizing: content-box; border: 1px dashed #555; }
   </style>
 </head>
 <body>
-  <h1>Donderfolio 配信支援ブラウザソース</h1>
-  <h2>OBS 用</h2>
+  <h1>Donderfolio OBS・スマホ向けページの目次</h1>
+  <h2>OBS 用のページ</h2>
   <p class="subtitle">
     OBS の「ブラウザソース」に以下のいずれかの URL を設定してください。
     それぞれ独立したソースとしてシーンに追加できます。
@@ -107,8 +107,8 @@
         <code>?auto=select</code>）</span>
     </li>
   </ul>
-  <h2>スマホ用</h2>
-  <p class="subtitle">スマホや別の PC のブラウザで開くページです。</p>
+  <h2>スマホ・PC 向けページ</h2>
+  <p class="subtitle">スマホや PC のブラウザによる閲覧を想定したページです。</p>
   <ul>
     <li>
       <a href="./tweet/">/tweet/</a>
@@ -118,11 +118,11 @@
     <li>
       <a href="./scores/">/scores/</a>
       <span class="desc"><strong>自己ベスト一覧。</strong>
-        検索・絞り込み・並べ替えができる（全譜面が並ぶ）</span>
+        検索・絞り込み・並び替えができる（全譜面が並ぶ）</span>
     </li>
     <li>
       <a href="./plays/">/plays/</a>
-      <span class="desc"><strong>スマホ用のプレイ履歴。</strong>
+      <span class="desc"><strong>プレイ履歴。</strong>
         設定で「リザルト画像も見られるようにする」をオンにすると、
         このページと /scores/ から、保存したリザルトの画像も開ける。このページでは、何枚かを 1 枚にまとめられる</span>
     </li>

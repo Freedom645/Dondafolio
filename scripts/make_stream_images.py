@@ -1,4 +1,4 @@
-"""README と使い方のページに載せる、表示ページの画像と、共有用の画像を作り直す。
+"""README、使い方のページ、docs/stream.md に載せる、表示ページの画像と、共有用の画像を作り直す。
 
 python scripts/make_stream_images.py
 
@@ -30,7 +30,9 @@ from donderfolio.domain.screen import ScreenState
 from donderfolio.domain.timefmt import now_iso
 
 IMAGES = Path(__file__).resolve().parents[1] / "site" / "images"
+GUIDE_IMAGES = Path(__file__).resolve().parents[1] / "docs" / "images"  # docs/stream.md だけで使うもの
 NOW = datetime(2026, 1, 2, 21, 30)
+USUAL_PORT = 14516  # 画像に出す番号。撮るときは空いている番号を使う
 WAIT_SECONDS = 15
 
 # 曲名、副題、かんたんから おに(裏) までの★
@@ -56,6 +58,14 @@ TODAY = [
 ]
 SELECTED = (0, 3)  # 選んでいる曲の番号と難易度
 HITS = ("dl", "dr", "kl", "dl", "kr", "dr", "dl", "kl", "dr")  # 叩いた順
+
+LOG = [(NOW - timedelta(seconds=ago), text) for ago, text in (
+    (150, "状態: プレイ中"),
+    (150, "曲名 架空のまつり"),
+    (9, "状態: プレイ終了"),
+    (6, "20260102-212954  曲名 架空のまつり  スコア 764100  良 701  可 120  不可 46  最大コンボ 312  連打 33  "
+        "王冠 クリア  難易度 おに(裏)  スコアの種類 真打"),
+)]
 
 
 def play_payload(song: Music, course: int, good: int, ok: int, bad: int, renda: int, at: datetime) -> dict:
@@ -160,12 +170,12 @@ class Browser:
     def wait_for(self, script: str) -> None:
         wait(lambda: self.run(script), script)
 
-    def shoot(self, name: str) -> None:
+    def shoot(self, name: str, folder: Path = IMAGES) -> None:
         """今見えている範囲を残す。書き直して、画素のほかの情報を落とす。"""
         data = base64.b64decode(self.call("Page.captureScreenshot", format="png")["data"])
         image = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_COLOR)
         _, png = cv2.imencode(".png", image, [cv2.IMWRITE_PNG_COMPRESSION, 9])
-        (IMAGES / name).write_bytes(png.tobytes())
+        (folder / name).write_bytes(png.tobytes())
         print(f"{name}  {image.shape[1]}×{image.shape[0]}  {len(png) // 1024} KB")
 
     def close(self) -> None:
@@ -235,6 +245,57 @@ def drum(browser: Browser, pages: StreamPages) -> None:
     browser.run("[window, ...Array.from(window.frames)].forEach(page => { page.requestAnimationFrame = () => 0; })")
 
 
+def shoot_source(browser: Browser, url: str, page: str, *checks: str) -> None:
+    """OBS 用のページを、中身の高さで撮る。背景は透明なので、暗い色を敷く。"""
+    browser.open(f"{url}{page}", 400, 1200, scale=2)
+    settle(browser, *checks)
+    browser.run("document.documentElement.style.background = '#1f2747'")
+    height = browser.run("Math.ceil(document.querySelector('.df-status').getBoundingClientRect().bottom) + 8")
+    browser.call("Emulation.setDeviceMetricsOverride", width=400, height=height, deviceScaleFactor=2, mobile=False)
+    browser.shoot(f"stream-{page.split('/')[0]}.png", GUIDE_IMAGES)
+
+
+def shoot_phone(browser: Browser, url: str, page: str, height: int, *checks: str) -> None:
+    browser.open(f"{url}{page}", 390, height, scale=2, mobile=True)
+    settle(browser, *checks)
+    browser.shoot(f"stream-{page.split('/')[0]}.png", GUIDE_IMAGES)
+
+
+def shoot_index(browser: Browser, url: str) -> None:
+    """ページの一覧の OBS 用の部分と、「選曲譜面の履歴」の「設定」を開いたところ。"""
+    browser.open(url, 760, 1400)
+    browser.wait_for("document.querySelectorAll('details.settings').length > 0")
+    top = browser.run("Math.floor(document.querySelectorAll('h2')[1].getBoundingClientRect().top)")
+    browser.call("Emulation.setDeviceMetricsOverride", width=760, height=top, deviceScaleFactor=1, mobile=False)
+    browser.shoot("stream-index.png", GUIDE_IMAGES)
+
+    item = "document.querySelector('a[href=\"./song-history/\"]').closest('li')"
+    browser.run(f"{item}.querySelector('details').open = true")
+    browser.wait_for(f"{item}.querySelector('iframe')?.contentDocument.querySelectorAll('[data-df=\"history-row\"]').length > 0")
+    port = url.rstrip("/").rsplit(":", 1)[1]
+    browser.run(f"""{item}.querySelector('.url').value = {item}.querySelector('.url').value.replace(':{port}', ':{USUAL_PORT}');
+document.querySelectorAll('body > *').forEach(part => {{ part.hidden = !part.contains({item}); }});
+document.querySelectorAll('li').forEach(other => {{ other.hidden = other !== {item}; }})""")
+    height = browser.run(f"Math.ceil({item}.getBoundingClientRect().bottom) + 16")
+    browser.call("Emulation.setDeviceMetricsOverride", width=560, height=height, deviceScaleFactor=1, mobile=False)
+    browser.shoot("stream-settings.png", GUIDE_IMAGES)
+
+
+def shoot_guide(browser: Browser, feed: WatchFeed, url: str) -> None:
+    """docs/stream.md の、ページごとの画像。選曲画面にいる間に撮る。"""
+    rows = "document.querySelectorAll('[data-df=\"{}\"]').length > {}".format
+    shoot_index(browser, url)
+    shoot_source(browser, url, "song-history/", rows("history-row", 0))
+    shoot_source(browser, url, "recent/")
+    shoot_source(browser, url, "today/")
+    shoot_source(browser, url, "keycount/")
+    shoot_source(browser, url, "today-stats/", rows("bar-row", 6))
+    shoot_phone(browser, url, "plays/", 560, rows("plays-row", 5))
+    shoot_phone(browser, url, "tweet/", 700, "!document.querySelector('[data-df=\"open\"]').disabled")
+    feed.log_appended(LOG)
+    shoot_phone(browser, url, "log/", 360, rows("log-line", 3))
+
+
 def shoot_all(browser: Browser, pages: StreamPages, feed: WatchFeed, songs: list[Music], url: str) -> None:
     number, course = SELECTED
     song = songs[number]
@@ -254,8 +315,11 @@ def shoot_all(browser: Browser, pages: StreamPages, feed: WatchFeed, songs: list
     settle(browser, "document.querySelectorAll('[data-df=\"bar-row\"]').length > 6")
     browser.shoot("phone-stats.png")
 
+    shoot_guide(browser, feed, url)
+
     feed.state_changed(ScreenState.PLAYING)
     feed.play_started({"time": NOW.strftime("%Y-%m-%d %H:%M:%S"), "course": None, "music": {"title": song.title}})
+    shoot_source(browser, url, "now-playing/", f"document.body.textContent.includes({json.dumps(song.title)})")
     browser.open(f"{url}input/?w=640&h=140&speed=380&bg=1&status=0", 640, 140)
     browser.wait_for(CONNECTED)
     drum(browser, pages)

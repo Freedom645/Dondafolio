@@ -103,7 +103,7 @@ class PageKeeper:
                 thread.start()
             except RuntimeError as error:  # スレッドを作れない
                 self._asked = False
-                self._logs.put(f"OBS・スマホ用ページを使えません（監視は続けます）: {error}")
+                self._logs.put(f"OBS・スマホ向けページを使えません（監視は続けます）: {error}")
                 return
             self._thread = thread
         self._changed.notify_all()
@@ -124,7 +124,7 @@ class PageKeeper:
                 elif self._pages is not None:
                     self._pages.tick()
             except Exception as error:  # スレッドが黙って消えると、アプリを閉じられない
-                self._logs.put(f"OBS・スマホ用ページの処理に失敗: {type(error).__name__}: {error}")
+                self._logs.put(f"OBS・スマホ向けページの処理に失敗: {type(error).__name__}: {error}")
             with self._changed:
                 self._busy = False
                 ended = self._wanted is None and not self._asked

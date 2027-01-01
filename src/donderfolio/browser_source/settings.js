@@ -1,4 +1,4 @@
-// ページの一覧に「設定」を足す。値を選ぶと、URL と見本を作り直す。値の表と URL の組み立ては options.js。
+// ページの一覧に「設定」を足す。値を選ぶと、URL とプレビューを作り直す。値の表と URL の組み立ては options.js。
 //
 // 作った URL は保存しない。OBS に貼ったものを「作った URL を貼り付けて直す」に貼れば、続きから直せる。
 // ホストは `/addresses.json` の値だけを使う。貼り付けた URL のホストは使わない。
@@ -6,7 +6,7 @@
   "use strict";
 
   const Options = global.DonderfolioOptions;
-  const PREVIEW_WAIT = 300;   // 数を打っている間に、見本を何度も読み直さない（ミリ秒）
+  const PREVIEW_WAIT = 300;   // 数を打っている間に、プレビューを何度も読み直さない（ミリ秒）
 
   function make(tag, className, text) {
     const el = document.createElement(tag);
@@ -67,7 +67,7 @@
     };
   }
 
-  // 1 ページ分の「設定」。details を閉じている間は、見本を読み込まない
+  // 1 ページ分の「設定」。details を閉じている間は、プレビューを読み込まない
   function createPanel(page, hosts, firstHost) {
     const box = make("details", "settings");
     const body = make("div", "settings-body");
@@ -75,7 +75,7 @@
 
     let kept = [];
     let timer = null;
-    let shown = null;       // 見本に出している URL
+    let shown = null;       // プレビューに出している URL
     const notes = make("div", "notes");
     notes.setAttribute("role", "status");
     const keptNote = make("p", "warn");
@@ -106,7 +106,7 @@
     body.append(notes);
     if (!fields.length) body.append(make("p", "hint", "このページには、選べる値がありません。"));
     fields.forEach(function (f) { body.append(f.row); });
-    body.append(hostRow, invalid, url, buttons, copied, keptNote, size, make("p", "hint", "見本"), preview);
+    body.append(hostRow, invalid, url, buttons, copied, keptNote, size, make("p", "hint", "プレビュー"), preview);
 
     function values() {
       const result = {};
@@ -128,7 +128,7 @@
       invalid.textContent = wrong.length
         ? "使えない値なので、URL に入れていません: " + wrong.map(function (f) { return f.option.label; }).join("、") : "";
       keptNote.textContent = kept.length
-        ? "URL に書かれていた theme と ws は、そのまま残しています。見本には使いません。" : "";
+        ? "URL に書かれていた theme と ws は、そのまま残しています。プレビューには使いません。" : "";
 
       const wanted = Options.sizeOf(page, now);
       size.textContent = "OBS のソースの大きさの目安: 幅 " + wanted.width + "、高さ " + wanted.height +
@@ -138,7 +138,7 @@
       if (box.open) timer = setTimeout(showPreview, shown === null ? 0 : PREVIEW_WAIT);
     }
 
-    // 見本は、このページと同じ場所から読む。theme と ws は、よそへ読みに行くことがあるので付けない
+    // プレビューは、このページと同じ場所から読む。theme と ws は、よそへ読みに行くことがあるので付けない
     function showPreview() {
       if (!box.open) return;
       const now = values();
@@ -148,7 +148,7 @@
       const wanted = Options.sizeOf(page, now);
       // src を書き換えると「戻る」の履歴が増えるので、作り直す
       const frame = make("iframe");
-      frame.title = "見本";
+      frame.title = "プレビュー";
       frame.width = wanted.width;
       frame.height = wanted.height;
       frame.src = src;

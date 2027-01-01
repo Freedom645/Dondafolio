@@ -99,7 +99,7 @@ def test_reasons_follow_the_monitoring():
         "stop": "監視していません", "name": "プレイ履歴で行を選んでください", "undo": "「自己ベスト」で行を選んでください",
         "name_intro": "「曲名の手動登録」で行を選んでください", "tweet": "プレイ履歴がありません",
         "share": "送れる曲がありません。曲名を入力すると送れます",
-        "stream": "設定で「OBS・スマホ用の表示ページを使う」をオンにしてください",
+        "stream": "設定で「OBS・スマホ向けの表示ページを使う」をオンにしてください",
         "backup": "設定の「記録」で「バックアップ先フォルダ」を選んでください"}
     for status in (MonitorStatus.STARTING, MonitorStatus.RUNNING):
         app.change(status)
@@ -155,7 +155,7 @@ def test_settings_that_depend_on_others_have_reasons():
         "live", stream=True, stream_keys=True, stream_shots=True, screenshot=True, save_images_updated=True)
     assert not any(setting_reasons(everything).values())
     assert setting_help("key_layout", everything) == helps.SETTINGS["key_layout"]
-    stream = "「OBS・スマホ用の表示ページを使う」をオンにしてください"
+    stream = "「OBS・スマホ向けの表示ページを使う」をオンにしてください"
     assert {name: reason for name, reason in setting_reasons(replace(everything, stream=False)).items() if reason} == {
         "stream_lan": stream, "stream_shots": stream, "stream_hide_name": stream, "stream_keys": stream,
         "stream_keys_when": stream, "key_layout": stream}
