@@ -12,7 +12,18 @@ from donderfolio.adapters.vision.title_features import (
     load_title_features,
     write_titles,
 )
-from scripts.check_shared import CANDIDATE, DONE, HOLD, OK, add_titles, decode, judge, main, read_responses
+from scripts.check_shared import (
+    CANDIDATE,
+    DONE,
+    HOLD,
+    OK,
+    add_titles,
+    decode,
+    judge,
+    main,
+    read_issues,
+    read_responses,
+)
 from tests.test_title_features import shape
 
 SONG, FLUTE, DRUM, OLD = "架空の歌", "架空の笛", "架空の鼓", "架空の琴"
@@ -61,6 +72,55 @@ def test_answers_in_the_old_form_are_counted_apart(respond):
     received = read_responses(respond(old, text(DRUM)), set(TITLES))
     assert (received.outdated, received.broken, received.unlisted) == (2, 0, 0)
     assert received.titles.keys() == {DRUM}
+
+
+def comment(date, answer, fence="```"):
+    """非公開リポジトリの apps-script/Code.gs が作る形。"""
+    return f"### 回答 {date}\n\n{fence}text\n{answer}\n{fence}"
+
+
+def issues(*found):
+    """gh の代わり。found は、Issue ごとのコメントの列。"""
+    def run(path, fields):
+        if path.startswith("repos/OWNER/reports/issues?"):
+            assert "state=all" in path and "labels=titles" in path
+            return [{"number": number} for number in range(len(found))]
+        return [{"body": body} for body in found[int(path.split("/")[4])]]
+
+    return run
+
+
+def test_answers_in_issues_are_read_like_the_csv():
+    received = read_issues("OWNER/reports", set(TITLES), issues(
+        [comment("a", text(SONG, FLUTE)), "入れた", comment("b", "```\nいたずら", "````")],
+        [comment("c", text(SONG)).replace("\n", "\r\n")]))
+    assert {title: len(cells) for title, cells in received.titles.items()} == {SONG: 2, FLUTE: 1}
+    assert (received.responses, received.broken) == (3, 2)
+
+
+def test_an_answer_sent_again_is_counted_once():
+    """2 件と数えると、1 人の回答だけで候補になる。"""
+    again = comment("a", text(SONG))
+    received = read_issues("OWNER/reports", set(TITLES), issues([again, again], [again]))
+    assert (received.responses, len(received.titles[SONG])) == (1, 1)
+
+
+def test_the_command_reads_either_the_csv_or_the_issues(bundled, tmp_path, capsys):
+    songs = tmp_path / "songs.tsv"
+    songs.write_text(f"title\n{SONG}\n", encoding="utf-8")
+    run = issues([comment("a", text(SONG)), comment("b", text(SONG))])
+    assert main(["--issues", "OWNER/reports"], lambda titles: DRAWN, songs, bundled, run) == 0
+    assert f"[{CANDIDATE}] {SONG}" in capsys.readouterr().out
+    for arguments in ([], ["回答.csv", "--issues", "OWNER/reports"]):
+        with pytest.raises(SystemExit):
+            main(arguments, lambda titles: DRAWN, songs, bundled, run)
+
+    def fail(path, fields):
+        raise OSError("つながらない")
+
+    capsys.readouterr()
+    assert main(["--issues", "OWNER/reports"], lambda titles: DRAWN, songs, bundled, fail) == 1
+    assert "つながらない" in capsys.readouterr().err
 
 
 def test_only_what_matches_the_own_screen_is_good():

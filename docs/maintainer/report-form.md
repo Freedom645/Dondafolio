@@ -10,7 +10,7 @@ GitHub の Issues に書くにはアカウントが要るので、ログイン�
 |---|---|
 | フォームの URL | `src/donderfolio/infra/shell.py` の `REPORT_FORM_URL`。`README.md`、`site/index.html`、`release/README.txt` には `?` より前だけを書く |
 | 届いた回答 | フォームと、それに付く Google スプレッドシート。連絡先を除いた写しが、非公開のリポジトリ `Dondafolio-reports` の Issue に入る。どちらも作者だけが見られるようにし、このリポジトリに入れない |
-| 受け取りと下調べの仕組み | `Dondafolio-reports` |
+| 受け取りと下調べの仕組み | `Dondafolio-reports`。[曲名データ](sharing-form.md)の回答も、同じスプレッドシートと仕組みで受け取る。どちらのフォームかは、シートの見出しで見分ける |
 | フォームの編集権限 | どこにも書かない |
 
 ## フォームの中身

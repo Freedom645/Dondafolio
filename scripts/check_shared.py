@@ -2,11 +2,13 @@
 
 使い方と、入れてよい条件は docs/maintainer/sharing-form.md。
 
-python scripts/check_shared.py <回答.csv> [--images <画像のフォルダ> <plays.tsv>]... [--add <曲名> ...]
+python scripts/check_shared.py (<回答.csv> | --issues <OWNER/非公開リポジトリ>) [--images <画像のフォルダ> <plays.tsv>]... [--add <曲名> ...]
 """
 import argparse
 import csv
+import json
 import re
+import subprocess
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -34,6 +36,9 @@ from donderfolio.application.song_identifying import MAX_LETTER_WIDTH, MIN_LETTE
 
 HEADER = re.compile(r"Donderfolio (\d{1,4}) \S{1,20}", re.ASCII)
 LINE = re.compile(r"([0-9a-f]{16,}) (.{1,200})")
+# 非公開リポジトリの Issue のコメント。Apps Script が作る形。囲みの長さは、中の文に合わせて変わる
+COMMENT = re.compile(r"### 回答 ([^\n]+)\n\n(`{3,})text\n(.*)\n\2\s*", re.DOTALL)
+ISSUES_LABEL = "titles"
 FONTS = ("meiryob.ttc", "YuGothB.ttc", "BIZ-UDGothicB.ttc")  # Windows に入っている太い字
 FONT_FOLDER = Path("C:/Windows/Fonts")
 
@@ -63,13 +68,41 @@ class Verdict:
 
 def read_responses(path: Path, listed: set[str]) -> Received:
     """Google フォームの回答の CSV。1 列目は日時なので使わない。"""
-    received = Received()
     with open(path, encoding="utf-8-sig", newline="") as file:
-        rows = list(csv.reader(file))[1:]
-    for row in rows:
+        return read_answers([row[1:] for row in list(csv.reader(file))[1:]], listed)
+
+
+def run_gh(path: str, fields: str) -> list[dict]:
+    """GitHub の一覧を最後まで読む。できなければ OSError。"""
+    try:
+        done = subprocess.run(["gh", "api", "--paginate", path, "--jq", f".[] | {{{fields}}}"],
+                              capture_output=True, encoding="utf-8", check=True)
+    except subprocess.CalledProcessError as error:
+        raise OSError(error.stderr.strip()) from error
+    return [json.loads(line) for line in done.stdout.split("\n") if line]
+
+
+def read_issues(repository: str, listed: set[str], run: Callable[[str, str], list[dict]] = run_gh) -> Received:
+    """非公開リポジトリの Issue に届いた回答。1 件だけで保留にした回答も後で数えられるよう、閉じた Issue も読む。
+
+    送り直した回答を別の回答と数えないよう、日時と中身が同じものは 1 件とみなす。
+    """
+    answers: dict[tuple[str, str], list[str]] = {}
+    for issue in run(f"repos/{repository}/issues?state=all&labels={ISSUES_LABEL}&per_page=100", "number"):
+        for comment in run(f"repos/{repository}/issues/{issue['number']}/comments?per_page=100", "body"):
+            match = COMMENT.fullmatch(comment["body"].replace("\r\n", "\n"))
+            if match:  # 所有者が書いたコメントは形が違う
+                answers.setdefault((match[1], match[3]), [match[3]])
+    return read_answers(answers.values(), listed)
+
+
+def read_answers(answers: Iterable[Sequence[str]], listed: set[str]) -> Received:
+    """回答 1 件は、質問の答えの列。"""
+    received = Received()
+    for cells in answers:
         received.responses += 1
         seen: set[str] = set()
-        for cell in row[1:]:
+        for cell in cells:
             lines = [line.strip() for line in cell.splitlines() if line.strip()]
             if not lines:
                 continue
@@ -88,12 +121,12 @@ def read_responses(path: Path, listed: set[str]) -> Received:
                     received.unlisted += 1
                 elif match[2] not in seen:
                     try:
-                        cells = decode(match[1], match[2])
+                        shape = decode(match[1], match[2])
                     except ValueError:
                         received.broken += 1
                         continue
                     seen.add(match[2])
-                    received.titles.setdefault(match[2], []).append(cells)
+                    received.titles.setdefault(match[2], []).append(shape)
     return received
 
 
@@ -204,16 +237,23 @@ def add_titles(path: Path, verdicts: Iterable[Verdict], chosen: Iterable[str]) -
 
 
 def main(arguments: Sequence[str], draw: Callable[[Iterable[str]], dict[str, Cells]] = draw_titles,
-         songs: Path = BUNDLED_SONGS, output: Path = BUNDLED_TITLES) -> int:
+         songs: Path = BUNDLED_SONGS, output: Path = BUNDLED_TITLES,
+         run: Callable[[str, str], list[dict]] = run_gh) -> int:
     parser = argparse.ArgumentParser(description="利用者から届いた曲名のデータを確かめる")
-    parser.add_argument("responses", type=Path, metavar="<回答.csv>")
+    source = parser.add_mutually_exclusive_group(required=True)  # 両方を読むと、同じ回答を 2 件と数える
+    source.add_argument("responses", type=Path, nargs="?", metavar="<回答.csv>")
+    source.add_argument("--issues", metavar="<OWNER/非公開リポジトリ>", help="CSV の代わりに、届いた Issue を gh で読む")
     parser.add_argument("--images", type=Path, nargs=2, action="append", default=[], metavar=("<画像のフォルダ>", "<plays.tsv>"),
                         help="作者が撮った画像。何組でも指定できる")
     parser.add_argument("--add", nargs="+", default=[], metavar="<曲名>", help="標準の曲名データに足す曲")
     options = parser.parse_args(arguments)
 
     listed = {music.title for music in load_songs(songs).songs}
-    received = read_responses(options.responses, listed)
+    try:
+        received = read_issues(options.issues, listed, run) if options.issues else read_responses(options.responses, listed)
+    except OSError as error:
+        print(f"回答を読めません: {error}", file=sys.stderr)
+        return 1
     bundled = load_cells(output)
     # 届いた文はそのまま出さない。出すのは、リストにある曲名と数だけ
     print(f"回答 {received.responses} 件、{len(received.titles)} 曲。"
