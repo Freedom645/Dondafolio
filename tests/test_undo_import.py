@@ -1,4 +1,4 @@
-"""選曲画面から取り込んだ自己ベストの取り消し。本物の SQLite と plays.tsv で確かめる。曲名は架空のもの。"""
+"""選曲画面から取り込んだ自己ベストの削除。本物の SQLite と plays.tsv で確かめる。曲名は架空のもの。"""
 import gc
 import sys
 from contextlib import closing
@@ -9,7 +9,7 @@ from types import SimpleNamespace
 import pytest
 
 from donderfolio.adapters.gui.preferences import Form
-from donderfolio.adapters.gui.presenter import Presenter
+from donderfolio.adapters.gui.presenter import Presenter, row_menu_help
 from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
 from donderfolio.adapters.naming import ImportedChart, undo_import
 from donderfolio.adapters.settings import InputError
@@ -138,17 +138,25 @@ def test_undoing_from_the_window(folder):
     window = show(folder)
     titles = [row[0] for row in window.records.bests]
     window.actions.open_undo()
-    assert window.undo is None  # 選んでいない
+    assert window.undo is None and window.actions.best_menu() == []  # 選んでいない
     window.actions.select_best(titles.index(FLUTE))
     window.actions.open_undo()
     assert window.undo is None and not window.controls.undo
+    image, delete = window.actions.best_menu()
+    assert (delete.text, delete.enabled) == ("削除", False)
+    assert row_menu_help([image, delete]).endswith("「削除」は選べません: 取り込んだ値がありません")
     window.actions.select_best(titles.index(DRUM))
-    window.actions.open_undo()
+    delete = window.actions.best_menu()[-1]
+    assert (delete.text, delete.enabled, delete.reason) == ("削除", True, "")
+    before = folder.contents()
+    delete.act()
     assert window.undo.summary == f"{DRUM}  架空の副題  おに  真打 900000  ゲームの王冠 フルコンボ"
-    assert len(folder.bests()) == 2  # 尋ねただけ
+    for words in ("消えるもの: 選曲画面から取り込んだ", "「ゲームの王冠」", "残るもの: プレイ履歴"):
+        assert words in window.undo.explanation
+    assert folder.contents() == before and len(folder.bests()) == 2  # 尋ねただけ
     window.actions.undo_import()
     assert window.undo is None and [row[0] for row in window.records.bests] == [FLUTE]
-    assert window.log[-1].endswith(f"取り込んだ値を取り消し: {DRUM}  おに  真打") and not window.controls.undo
+    assert window.log[-1].endswith(f"取り込んだ値を削除: {DRUM}  おに  真打") and not window.controls.undo
     window.actions.undo_import()  # 続けて押しても 1 回だけ
     assert folder.titles() == [FLUTE]
 
@@ -162,7 +170,7 @@ def test_a_failure_is_shown_and_can_be_tried_again(folder, monkeypatch):
     with monkeypatch.context() as patch:
         patch.setattr("donderfolio.adapters.naming.correct_plays", lambda path, rows: (_ for _ in ()).throw(OSError("わざと")))
         window.actions.undo_import()
-    assert window.undo and "わざと" in window.undo_message and "取り消せません" in window.log[-1]
+    assert window.undo and "わざと" in window.undo_message and "削除できません" in window.log[-1]
     window.actions.undo_import()
     assert window.undo is None and window.records.bests[0][5] == "800000" and folder.bests()[0][2] == 800000
 
@@ -177,31 +185,51 @@ def test_undoing_is_refused_while_monitoring(folder):
     window.tick()
     window.actions.undo_import()
     assert "監視中" in window.undo_message and len(folder.bests()) == 1
+    image, delete = window.actions.best_menu()
+    assert not delete.enabled
+    assert row_menu_help([image, delete]).endswith("「削除」は選べません: 監視中は削除できません")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")
 def test_real_undo_dialog(folder):
     from donderfolio.adapters.gui.window import TkWindow
 
+    folder.record(PLAY, FLUTE)
     folder.see()
     window = TkWindow()
     try:
         presenter = Presenter(window, FakeMonitor(), FakeDesktop(), lambda: datetime(2026, 1, 2), SimpleNamespace(),
                               FakeUpdates(), FakeInstaller())
         presenter.open(Form(str(folder.path), songs=str(folder.songs), updates_asked=True))
-        assert window._undo.instate(["disabled"])
-        window._bests.table.select(0)
+        window._bests._tabs.select(1)
         window._root.update()
-        window._undo.invoke()
+        menu, table, states = window._row_menu, window._bests.table, []
+        titles = [row[0] for row in table.rows]
+
+        def popup(x, y):  # 本物は、閉じるまで戻らない
+            last = menu.index("end")
+            assert menu.entrycget(last, "label") == "削除"
+            states.append(str(menu.entrycget(last, "state")))
+            menu.invoke(last)
+
+        def choose(title):
+            table.event_generate("<Button-3>", x=10, y=table._line * (titles.index(title) + 1) + 3)
+
+        menu.tk_popup = popup
+        choose(FLUTE)
+        assert states == ["disabled"] and window._undo_dialog is None
+        choose(DRUM)
+        assert states == ["disabled", "normal"] and table.selected == titles.index(DRUM)
         window._undo_dialog.cancel.invoke()
-        assert not window._undo_dialog.is_open() and len(folder.bests()) == 1
-        window._undo.invoke()
+        assert not window._undo_dialog.is_open() and len(folder.bests()) == 2
+        choose(DRUM)
+        assert window._undo_dialog.undo.cget("text") == "削除"
         window.show_undo_message("だめ")
         assert window._undo_dialog.message.cget("text") == "だめ"
         window._undo_dialog.undo.invoke()
-        assert not window._undo_dialog.is_open() and not window._bests.table.rows
+        assert not window._undo_dialog.is_open() and [row[0] for row in table.rows] == [FLUTE]
     finally:
         window.close()
         del window
         gc.collect()  # Tcl は作ったスレッドで片付ける
-    assert folder.bests() == []
+    assert [row[0] for row in folder.bests()] == [FLUTE] and folder.titles() == [FLUTE]

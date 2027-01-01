@@ -1,4 +1,4 @@
-"""曲名の分からなかった記録や、曲名を間違えた記録に、利用者が選んだ曲名を入れる。別の曲に取り込んだ自己ベストを取り消す。
+"""曲名の分からなかった記録や、曲名を間違えた記録に、利用者が選んだ曲名を入れる。別の曲に取り込んだ自己ベストを削除する。
 
 使い方は docs/gui.md。
 """
@@ -171,7 +171,7 @@ def undo_import(folder: Path, chart: ImportedChart) -> None:
         with closing(Store(database)) as store:
             store.forget_game_best(chart.uid, chart.course, chart.score_type, lambda rows: _correct(folder, rows))
     except (OSError, sqlite3.Error) as error:
-        raise InputError(f"取り消しを記録できません: {error}") from error
+        raise InputError(f"削除を記録できません: {error}") from error
     except ValueError as error:
         raise InputError(str(error)) from error
 
