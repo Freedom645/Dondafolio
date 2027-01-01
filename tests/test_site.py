@@ -91,14 +91,20 @@ def test_the_windows_screens_are_shown_under_the_terms():
     assert all(f"`{name}`" in terms for name in WINDOWS)
 
 
-@pytest.mark.parametrize("name", ["README.md", "site/index.html", "release/README.txt"])
-def test_problems_can_be_reported_without_an_account(name):
+REPORT_WORDS = ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
+                "Issues は誰でも見られます")
+REPORT_WORDS_IN_PAGE = ("アカウントもログインも不要です", "管理者だけが閲覧可能です", "画像は付けられません", "連絡先もご記載をお願いします",
+                        "Issues は公開されているため誰でも見られます")
+
+
+@pytest.mark.parametrize(("name", "expected"), [
+    ("README.md", REPORT_WORDS), ("site/index.html", REPORT_WORDS_IN_PAGE), ("release/README.txt", REPORT_WORDS)])
+def test_problems_can_be_reported_without_an_account(name, expected):
     text = (SITE.parent / name).read_text(encoding="utf-8")
     form = REPORT_FORM_URL.split("?")[0]
     assert form in text and f"{form}?" not in text  # アプリが入れるバージョンの欄は、付けない
     assert text.index(form) < text.index("https://github.com/Freedom645/Donderfolio/issues/new/choose")
-    for words in ("アカウントもログインも要りません", "作者だけが見られます", "画像は付けられません", "連絡先を書いてください",
-                  "Issues は誰でも見られます"):
+    for words in expected:
         assert words in text
 
 
@@ -126,5 +132,5 @@ def test_every_display_page_is_introduced():
     """docs/stream.md の「ページ」の表と、同じ種類を紹介する。"""
     table = (SITE.parent / "docs" / "stream.md").read_text(encoding="utf-8")
     pages = re.findall(r"^\| `http://127\.0\.0\.1:14516/([a-z-]+/)` \|", table, re.MULTILINE)
-    section = PAGE.split('<section id="stream">')[1].split("</section>")[0]
-    assert pages and sorted(re.findall(r"<code>([a-z-]+/)</code>", section)) == sorted(pages)
+    sections = "".join(PAGE.split(f'<section id="{name}">')[1].split("</section>")[0] for name in ("stream", "phone"))
+    assert pages and sorted(re.findall(r"<code>([a-z-]+/)</code>", sections)) == sorted(pages)
