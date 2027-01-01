@@ -50,6 +50,7 @@ class Form:
     backup_images: bool = True  # リザルトの画像も書き出す
     backup_auto: bool = True  # 監視を止めたときに書き出す
     stream_keys_when: str = KeyScene.PLAYING.value  # 叩いたキーを送る場面。KeyScene の値
+    developer: bool = False  # 開発者向けの、公開前の確認用への更新と、正式版に戻すボタンを出す
 
     def normalized(self) -> "Form":
         """入力された値を、保存できる形にする。folder は空にしない。
@@ -131,6 +132,10 @@ class Preferences:
     def __init__(self, path: Path, default: Form) -> None:
         self._path = path
         self.default = default
+
+    @property
+    def path(self) -> Path:
+        return self._path
 
     def load(self) -> Form:
         """まだ保存していなければ初期値。読めなければ OSError、中身が正しくなければ ValueError。"""

@@ -7,7 +7,18 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from donderfolio.adapters.updates import CheckFailed, NoUpdate, UpdateChecker, UpdateFound, read_releases
+from donderfolio.adapters.updates import (
+    NO_PREVIEW,
+    WRONG_ANSWER,
+    CheckFailed,
+    NoUpdate,
+    SwitchFound,
+    SwitchNotFound,
+    SwitchTarget,
+    UpdateChecker,
+    UpdateFound,
+    read_releases,
+)
 from donderfolio.domain.release import Release, Version, find_update
 from donderfolio.infra import github
 
@@ -200,16 +211,59 @@ def test_only_works_on_windows(monkeypatch):
 
 @windows_only
 def test_a_package_is_received_in_parts(server, monkeypatch):
-    monkeypatch.setattr(github, "PACKAGE_URL", f"http://127.0.0.1:{server.server_port}/v{{version}}/Donderfolio.zip")
+    monkeypatch.setattr(github, "PACKAGE_URL", f"http://127.0.0.1:{server.server_port}/{{tag}}/Donderfolio.zip")
     server.answers, parts = [(200, body := bytes(range(256)) * 1000)], []
-    github.download_package("0.2.0", len(body), parts.append)
+    github.download_package("v0.2.0",len(body), parts.append)
     assert b"".join(parts) == body and len(parts) > 1
     assert server.requests[0][0] == "/v0.2.0/Donderfolio.zip"
     server.answers = [(200, body)]
     with pytest.raises(OSError, match="GitHub: 応答が大きすぎます"):
-        github.download_package("0.2.0", len(body) - 1, parts.append)
+        github.download_package("v0.2.0", len(body) - 1, parts.append)
 
 
 def test_the_package_comes_from_the_public_releases():
-    assert github.PACKAGE_URL.format(version="0.2.0") == (
-        "https://github.com/Freedom645/Donderfolio/releases/download/v0.2.0/Donderfolio.zip")
+    for made, tag in ((release("0.2.0"), "v0.2.0"), (PREVIEW, "preview")):
+        assert made.tag == tag and github.PACKAGE_URL.format(tag=made.tag) == (
+            f"https://github.com/Freedom645/Donderfolio/releases/download/{tag}/Donderfolio.zip")
+
+
+# ここから下は、開発者向けの入れ替える先
+
+COMMIT = "0123456789" * 4
+PREVIEW = Release(None, True, "確認用", 58, "0a" * 32, COMMIT)
+
+
+def preview(**changes):
+    return entry("preview", **{"prerelease": True, "body": "確認用", "target_commitish": COMMIT, **changes})
+
+
+@pytest.mark.parametrize(("entries", "target", "outcome"), [
+    ([entry("v0.9.0"), preview()], SwitchTarget.PREVIEW, SwitchFound(PREVIEW)),
+    ([entry("v0.9.0")], SwitchTarget.PREVIEW, SwitchNotFound(SwitchTarget.PREVIEW, NO_PREVIEW)),  # 作り直している途中
+    ([preview(assets=[])], SwitchTarget.PREVIEW, SwitchNotFound(SwitchTarget.PREVIEW, NO_PREVIEW)),
+    ([preview(target_commitish="main")], SwitchTarget.PREVIEW, SwitchNotFound(SwitchTarget.PREVIEW, WRONG_ANSWER)),
+    ([preview(), entry("v0.0.8"), entry("v0.0.9"), entry("v0.3.0", prerelease=True)], SwitchTarget.FORMAL,
+     SwitchFound(Release(Version(0, 0, 9), False, "変更点", 58, "0a" * 32))),  # 今（0.1.0）より小さくてもよい
+    ([entry("v0.1.0")], SwitchTarget.FORMAL, SwitchFound(Release(CURRENT, False, "変更点", 58, "0a" * 32))),
+    ([preview(), entry("v0.3.0", prerelease=True)], SwitchTarget.FORMAL,
+     SwitchNotFound(SwitchTarget.FORMAL, "公開されていません")),
+])
+def test_where_to_switch_is_found(entries, target, outcome):
+    checker = UpdateChecker(lambda: json.dumps(entries).encode(), CURRENT)
+    for _ in range(2):
+        checker.find(target)
+        assert finish(checker) == outcome
+
+
+def test_the_check_for_updates_never_finds_the_preview():
+    checker = UpdateChecker(lambda: json.dumps([preview(target_commitish="main"), preview()]).encode(), CURRENT)
+    checker.start()
+    assert finish(checker) == NoUpdate()
+
+
+@pytest.mark.parametrize(("fetch", "reason"), [
+    (refuse, "わざと"), (break_down, "RuntimeError: わざと"), (lambda: b"<html>", WRONG_ANSWER)])
+def test_a_failure_to_find_is_explained(fetch, reason):
+    checker = UpdateChecker(fetch, CURRENT)
+    checker.find(SwitchTarget.FORMAL)
+    assert finish(checker) == SwitchNotFound(SwitchTarget.FORMAL, reason)

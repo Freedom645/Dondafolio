@@ -7,7 +7,7 @@ from ...domain.release import Release, Version
 from .browser_mark import BrowserMark
 from .dialog import PAD, Dialog
 from .markdown import DEEPEST, parse
-from .presenter import Actions
+from .presenter import Actions, SwitchView
 
 QUESTION = "起動したときに、新しいバージョンがあるか確認しますか？"
 EXPLANATION = (
@@ -84,54 +84,37 @@ class UpdateCheckDialog(Dialog):
         self.show(parent)
 
 
-class UpdateDialog(Dialog):
-    """新しいバージョンと変更点を見せる。更新を始めたら、その進み具合も出す。"""
+class InstallDialog(Dialog):
+    """入れ替えてよいかを尋ね、始めたら、その進み具合も出す。中身は、作る側が page に並べる。"""
 
     def __init__(
-        self, parent: tkinter.Misc, release: Release, current: Version | None, installable: bool, actions: Actions,
+        self, parent: tkinter.Misc, title: str, release: Release, actions: Actions, start: Callable[[Release], None],
     ) -> None:
-        """installable なら「更新」で入れ替える。そうでなければ、ダウンロードページを開くだけ。"""
-        super().__init__(parent, "新しいバージョン")
+        """start は、入れ替えを始めるときに呼ぶ。"""
+        super().__init__(parent, title)
         add_button_styles(self.window)
         self._mark = BrowserMark(self.window, COLORS["Main"][-1], DISABLED_TEXT)  # ボタンの字と同じ色
         self._release = release
         self._actions = actions
+        self._start = start
         self._dismissed: Callable[[], None] | None = None  # 閉じる操作を、閉じる代わりに知らせる先
-        trial = "（試用版）" if release.trial else ""
-        self.heading = ttk.Label(
-            self.page, text=f"新しいバージョン {release.version}{trial}があります。現在のバージョンは {current} です。")
-        self.heading.pack(anchor="w", padx=PAD, pady=PAD)
-        ttk.Label(self.page, text="変更点").pack(anchor="w", padx=PAD)
         self.message = ttk.Label(self.page, wraplength=500)
         self._row = ttk.Frame(self.page)
         self._row.pack(side="bottom", anchor="e")
         self.message.pack(side="bottom", anchor="w", padx=PAD)
-        frame = ttk.Frame(self.page)
-        frame.pack(fill="both", expand=True, padx=PAD, pady=PAD)
-        self.notes = tkinter.Text(frame, width=70, height=14, wrap="char", padx=8, pady=4)
-        bar = ttk.Scrollbar(frame, command=self.notes.yview)
-        self.notes.configure(yscrollcommand=bar.set)
-        bar.pack(side="right", fill="y")
-        self.notes.pack(side="left", fill="both", expand=True)
-        show_markdown(self.notes, release.notes.strip() or "（記載なし）")
-        self.notes.configure(state="disabled")
-
-        main = ("更新", self._install, "Main") if installable else self._download()
-        self.later, self.skip, self.main = self._offer(
-            ("キャンセル", self.close, "Cancel"),
-            ("スキップ", self._closing(lambda: actions.skip_update(release.version)), "Skip"), main)
-        if not installable:
-            self._mark.put_on(self.main)
-        self.show(parent)
 
     def show_progress(self, text: str) -> None:
         self.message.configure(text=text)
 
     def show_failure(self, text: str) -> None:
-        """自分でダウンロードする道を残す。"""
+        """自分でダウンロードする道を残す。公開前の確認用には、知らせるためのページが無い。"""
         self._dismissed = None
         self.message.configure(text=text)
-        self.later, self.main = self._offer(("閉じる", self.close, "Cancel"), self._download())
+        close = ("閉じる", self.close, "Cancel")
+        if self._release.version is None:
+            [self.later] = self._offer(close)
+            return
+        self.later, self.main = self._offer(close, self._download())
         self._mark.put_on(self.main)
 
     def dismiss(self) -> None:
@@ -140,7 +123,7 @@ class UpdateDialog(Dialog):
     def _install(self) -> None:
         self._dismissed = self._cancel
         [self.cancel] = self._offer(("キャンセル", self._cancel, "Cancel"))
-        self._actions.install_update(self._release)
+        self._start(self._release)
 
     def _cancel(self) -> None:
         self.cancel.state(["disabled"])
@@ -165,3 +148,49 @@ class UpdateDialog(Dialog):
         for button in made:
             button.pack(side="left", padx=PAD, pady=PAD)
         return made
+
+
+class SwitchDialog(InstallDialog):
+    """確認用への更新か、正式版に戻す前に、今と入れ替えた後、気をつけることを見せる。"""
+
+    def __init__(self, parent: tkinter.Misc, view: SwitchView, actions: Actions) -> None:
+        super().__init__(parent, view.title, view.release, actions, actions.switch_app)
+        self.versions = ttk.Label(self.page, text=view.versions)
+        self.explanation = ttk.Label(self.page, text=view.explanation, wraplength=500)
+        for part in (self.versions, self.explanation):
+            part.pack(anchor="w", padx=PAD, pady=PAD)
+        self.later, self.main = self._offer(
+            ("キャンセル", self.close, "Cancel"), ("入れ替える", self._install, "Main"))
+        self.show(parent)
+
+
+class UpdateDialog(InstallDialog):
+    """新しいバージョンと変更点を見せる。"""
+
+    def __init__(
+        self, parent: tkinter.Misc, release: Release, current: Version | None, installable: bool, actions: Actions,
+    ) -> None:
+        """installable なら「更新」で入れ替える。そうでなければ、ダウンロードページを開くだけ。"""
+        super().__init__(parent, "新しいバージョン", release, actions, actions.install_update)
+        trial = "（試用版）" if release.trial else ""
+        self.heading = ttk.Label(
+            self.page, text=f"新しいバージョン {release.version}{trial}があります。現在のバージョンは {current} です。")
+        self.heading.pack(anchor="w", padx=PAD, pady=PAD)
+        ttk.Label(self.page, text="変更点").pack(anchor="w", padx=PAD)
+        frame = ttk.Frame(self.page)
+        frame.pack(fill="both", expand=True, padx=PAD, pady=PAD)
+        self.notes = tkinter.Text(frame, width=70, height=14, wrap="char", padx=8, pady=4)
+        bar = ttk.Scrollbar(frame, command=self.notes.yview)
+        self.notes.configure(yscrollcommand=bar.set)
+        bar.pack(side="right", fill="y")
+        self.notes.pack(side="left", fill="both", expand=True)
+        show_markdown(self.notes, release.notes.strip() or "（記載なし）")
+        self.notes.configure(state="disabled")
+
+        main = ("更新", self._install, "Main") if installable else self._download()
+        self.later, self.skip, self.main = self._offer(
+            ("キャンセル", self.close, "Cancel"),
+            ("スキップ", self._closing(lambda: actions.skip_update(release.version)), "Skip"), main)
+        if not installable:
+            self._mark.put_on(self.main)
+        self.show(parent)

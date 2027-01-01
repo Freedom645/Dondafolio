@@ -25,6 +25,7 @@ from .presenter import (
     NamingView,
     SettingsTab,
     SharingView,
+    SwitchView,
     UndoView,
     main_help,
     menus,
@@ -34,7 +35,7 @@ from .records import BEST_COLUMNS, CHART_COLUMNS, INTRO_COLUMNS, PLAY_COLUMNS, C
 from .sharing_dialog import SharingDialog
 from .table import Column, Table
 from .undo_dialog import UndoDialog
-from .update_dialog import UpdateCheckDialog, UpdateDialog, UpdateQuestion
+from .update_dialog import InstallDialog, SwitchDialog, UpdateCheckDialog, UpdateDialog, UpdateQuestion
 
 TITLE = "Donderfolio"
 ICON = Path(__file__).with_name("icon.ico")  # scripts/make_icon.py が作る
@@ -298,16 +299,23 @@ class TkWindow:
 
     def show_update(self, release: Release, current: Version | None, installable: bool) -> None:
         self.close_update()
+        self._update = UpdateDialog(self._front(), release, current, installable, self._actions)
+
+    def show_switch(self, view: SwitchView) -> None:
+        self.close_update()
+        self._update = SwitchDialog(self._front(), view, self._actions)
+
+    def _front(self) -> tkinter.Misc:
+        """更新のダイアログを上に開く相手。"""
         dialog = self._open_dialog() or self._open_naming() or self._open_undo()
-        parent = dialog.window if dialog else self._root
-        self._update = UpdateDialog(parent, release, current, installable, self._actions)
+        return dialog.window if dialog else self._root
 
     def show_update_progress(self, text: str) -> None:
-        if isinstance(self._update, UpdateDialog) and self._update.is_open():
+        if isinstance(self._update, InstallDialog) and self._update.is_open():
             self._update.show_progress(text)
 
     def show_update_failure(self, text: str) -> None:
-        if isinstance(self._update, UpdateDialog) and self._update.is_open():
+        if isinstance(self._update, InstallDialog) and self._update.is_open():
             self._update.show_failure(text)
 
     def close_update(self) -> None:

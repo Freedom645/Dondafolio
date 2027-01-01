@@ -77,10 +77,10 @@ def fetch_github_releases() -> bytes:
     return fetch_releases()
 
 
-def download_github_package(version: str, size_limit: int, write: Callable[[bytes], None]) -> None:
+def download_github_package(tag: str, size_limit: int, write: Callable[[bytes], None]) -> None:
     from ..infra.github import download_package
 
-    download_package(version, size_limit, write)
+    download_package(tag,size_limit, write)
 
 
 def main(
