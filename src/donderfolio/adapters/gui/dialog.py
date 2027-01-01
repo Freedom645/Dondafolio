@@ -6,6 +6,7 @@ from tkinter import filedialog, ttk
 
 from ...domain.keys import KeyScene
 from ..program import installed_version
+from ..updates import SwitchTarget
 from .help_line import HelpLine
 from .hint_entry import HintEntry
 from .preferences import Form
@@ -14,6 +15,7 @@ from .presenter import (
     BACKUP_FOLDER_TEXT,
     BACKUP_IMAGES_TEXT,
     BACKUP_NOTE,
+    DEVELOPER_TEXT,
     SAVE_ALWAYS_TEXT,
     SAVE_BEST_TEXT,
     SAVE_CROWN_TEXT,
@@ -28,6 +30,7 @@ from .presenter import (
     STREAM_LAN_TEXT,
     STREAM_SHOTS_TEXT,
     STREAM_TEXT,
+    SWITCH_TEXTS,
     Actions,
     SettingsTab,
     setting_help,
@@ -109,6 +112,7 @@ class SettingsDialog(Dialog):
         self._templates = tkinter.StringVar(window, form.templates)
         self._chart_table = tkinter.StringVar(window, form.chart_table)
         self._check_updates = tkinter.BooleanVar(window, form.check_updates)
+        self._developer = tkinter.BooleanVar(window, form.developer)
         self._stream = tkinter.BooleanVar(window, form.stream)
         self._stream_lan = tkinter.BooleanVar(window, form.stream_lan)
         self._stream_shots = tkinter.BooleanVar(window, form.stream_shots)
@@ -265,6 +269,27 @@ class SettingsDialog(Dialog):
         self._place(
             page, 3, "templates", "認識用データ", HintEntry(page, self._templates, "標準の認識用データ"),
             ttk.Button(page, text="参照…", command=lambda: self._choose_file(self._templates, "認識用データ", "*.npz")))
+        self.developer = ttk.Checkbutton(
+            page, text=DEVELOPER_TEXT, variable=self._developer, command=self._show_switches)
+        self.developer.grid(row=4, column=0, columnspan=3, sticky="w", padx=PAD, pady=PAD)
+        self._explain(self.developer, "developer")
+        self._switch_row = ttk.Frame(page)
+        self._switch_row.grid(row=5, column=0, columnspan=3, sticky="w", padx=(PAD * 6, PAD), pady=PAD)
+        self.switches = {
+            target: ttk.Button(self._switch_row, text=text, command=lambda target=target: actions.find_switch(target))
+            for target, text in SWITCH_TEXTS.items()}
+        for button, name in (
+            (self.switches[SwitchTarget.PREVIEW], "switch_preview"), (self.switches[SwitchTarget.FORMAL], "switch_formal"),
+        ):
+            button.pack(side="left", padx=(0, PAD * 2))
+            self._explain(button, name)
+        self._show_switches()
+
+    def _show_switches(self) -> None:
+        if self._developer.get():
+            self._switch_row.grid()
+        else:
+            self._switch_row.grid_remove()
 
     def form(self) -> Form:
         return replace(
@@ -281,7 +306,7 @@ class SettingsDialog(Dialog):
             save_images_crown=self._save_images_crown.get(),
             stream_shots=self._stream_shots.get(), stream_hide_name=self._stream_hide_name.get(),
             backup_folder=self._backup_folder.get(), backup_images=self._backup_images.get(),
-            backup_auto=self._backup_auto.get())
+            backup_auto=self._backup_auto.get(), developer=self._developer.get())
 
     def _show_choices(self) -> None:
         """ほかの項目によって選べるかが変わる項目に、今の値を反映する。"""

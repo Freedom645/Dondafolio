@@ -81,7 +81,7 @@ def test_every_setting_and_tab_has_a_description():
 def test_what_leaves_this_computer_is_told():
     for name, words in {"tweet": "X", "share": "送", "manual": "インターネット", "report": "Google", "check_updates": "GitHub"}.items():
         assert words in helps.MAIN[name]
-    for name in ("UPDATES", "check_updates", "check_now"):
+    for name in ("UPDATES", "check_updates", "check_now", "switch_preview", "switch_formal"):
         assert "GitHub" in helps.SETTINGS[name]
     for words in ("同じネットワークの誰でも", "プレイ履歴とログを見られます"):
         assert words in helps.SETTINGS["stream_lan"] and words in STREAM_LAN_TEXT
@@ -269,7 +269,7 @@ def test_the_real_help_line(monkeypatch):
         window.show_settings(Form("live"))
         dialog = window._dialog
         window._root.update()
-        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 36
+        assert check_descriptions(dialog.help, everything_in(dialog.window)) == 39
         dialog.save.event_generate("<Enter>")
         assert dialog.help.choice.text() == helps.SETTINGS["save"] and dialog.message.cget("text") == ""
         dialog.save.event_generate("<Leave>")

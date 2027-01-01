@@ -253,7 +253,7 @@ ANSWER = "import sys; print({!r}, flush=True); sys.stdin.readline() == 'go\\n' a
 
 
 class Installing:
-    def __init__(self, root, files=NEW_APP, answer="ready 2.0.0", download=None, **changes):
+    def __init__(self, root, files=NEW_APP, answer="ready 2.0.0", download=None, keep=None, **changes):
         (root / WORK).exists() and clean(root / WORK, 0)
         packed = io.BytesIO()
         with zipfile.ZipFile(packed, "w") as package:
@@ -266,10 +266,10 @@ class Installing:
             object.__setattr__(self.release, name, value)
         self.events, self.updaters = [], []
         self.installer = UpdateInstaller(root, download or self.download, self.start_updater)
-        self.installer.start(self.release)
+        self.installer.start(self.release, keep)
 
-    def download(self, version, size_limit, write_part):
-        self.asked.append((version, size_limit))
+    def download(self, tag, size_limit, write_part):
+        self.asked.append((tag, size_limit))
         for start in range(0, len(self.body), 500):
             write_part(self.body[start:start + 500])
 
@@ -293,7 +293,7 @@ def test_a_new_version_is_prepared_and_handed_over(root):
     run = Installing(root)
     run.wait_for(ReadyToClose)
     size = len(run.body)
-    assert run.asked == [("2.0.0", size)]
+    assert run.asked == [("v2.0.0", size)]
     assert run.events[0] == Downloading(0, size) and run.events[-3:] == [Downloading(size, size), Preparing(), ReadyToClose()]
     assert read(root) == {**OLD_APP, **USER} and not run.ordered.exists()
     assert run.installer.hand_over()
@@ -373,6 +373,69 @@ def test_cancelling_at_the_last_moment_does_not_replace(root):
     assert not run.installer.hand_over()
     run.wait_for(InstallCancelled)
     assert run.updaters[0].poll() is not None and not run.ordered.exists() and not (root / WORK).exists()
+
+
+# ここから下は、開発者向けの、確認用への更新と、正式版に戻す入れ替え
+
+COMMIT, OTHER = "0123456789" * 4, "abcdef0123" * 4
+COMMIT_FILE = "_internal/donderfolio/build-commit.txt"
+
+
+def trial_files(commit):
+    """番号が同じでも、コミットの違うアプリ。"""
+    return {**app_files("2", COMMIT_FILE), COMMIT_FILE: f"{commit}\n"}
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "2.0.0"])  # 番号は、動かすまで分からない。今と同じこともある
+def test_a_preview_is_told_by_its_commit(root, version):
+    write(root, trial_files(OTHER))
+    (root / MANIFEST).write_text("\n".join({*trial_files(OTHER), *OLD_APP}), encoding="utf-8")
+    run = Installing(root, trial_files(COMMIT), f"ready {version}", version=None, commit=COMMIT)
+    run.wait_for(ReadyToClose)
+    assert run.asked == [("preview", len(run.body))] and run.installer.hand_over()
+    run.updaters[0].communicate(timeout=LIMIT)
+    assert apply_update(root, version, lambda: App(root))
+    assert read(root) == {**trial_files(COMMIT), **USER}
+
+
+@pytest.mark.parametrize(("files", "answer", "reason"), [
+    (trial_files(OTHER), "ready 2.0.0", "コミットが、GitHub の示すものと違います"),  # 調べた後に差し替わった
+    (NEW_APP, "ready 2.0.0", "コミットが、GitHub の示すものと違います"),
+    (trial_files(COMMIT), "ready ", "動作しませんでした"),
+    (trial_files(COMMIT), "2.0.0", "動作しませんでした"),
+])
+def test_a_wrong_preview_changes_nothing(root, files, answer, reason):
+    run = Installing(root, files, answer, version=None, commit=COMMIT)
+    assert reason in run.wait_for(InstallFailed).reason
+    assert read(root) == {**OLD_APP, **USER} and not (root / WORK).exists()
+
+
+def test_a_smaller_number_can_be_installed(root):
+    run = Installing(root, answer="ready 0.9.0", version=Version(0, 9, 0))
+    run.wait_for(ReadyToClose)
+    assert run.asked[0][0] == "v0.9.0" and run.installer.hand_over()
+    run.updaters[0].communicate(timeout=LIMIT)
+    assert apply_update(root, "0.9.0", lambda: App(root))
+    assert read(root) == {**NEW_APP, **USER} and take_result(root) == "バージョン 0.9.0 に更新しました"
+
+
+def test_copies_are_kept_before_handing_over(root):
+    kept = []
+    run = Installing(root, keep=lambda place: kept.append((place, read(place))))
+    run.wait_for(ReadyToClose)
+    assert kept == [(root, {**OLD_APP, **USER})] and not run.ordered.exists()
+    run.installer.cancel()
+    run.wait_for(InstallCancelled)
+
+
+def test_nothing_is_replaced_without_copies(root):
+    def fail(place):
+        raise OSError("写せない")
+
+    run = Installing(root, keep=fail)
+    assert run.wait_for(InstallFailed).reason == "写せない" and ReadyToClose() not in run.events
+    assert read(root) == {**OLD_APP, **USER} and not (root / WORK).exists() and not run.ordered.exists()
+    assert run.updaters[0].poll() is not None
 
 
 def test_the_places_of_the_old_parts_are_not_passed_on(monkeypatch):

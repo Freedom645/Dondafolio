@@ -1,4 +1,4 @@
-"""新しいバージョンをダウンロードし、入れ替える準備をする。入れ替えは update_apply が行う。"""
+"""新しいバージョンか、利用者が選んだバージョンをダウンロードし、入れ替える準備をする。入れ替えは update_apply が行う。"""
 import hashlib
 import queue
 import subprocess
@@ -8,9 +8,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..domain.release import Release
-from .program import CLI_EXE, separate_environment
-from .update_apply import LOCK, PACKAGE_FILE, READY, UPDATER, WORK, clean, own_parts
+from ..domain.release import Release, Version
+from .program import BUILD_COMMIT, CLI_EXE, separate_environment
+from .update_apply import CORE, LOCK, PACKAGE_FILE, READY, UPDATER, WORK, clean, own_parts
 
 SIZE_LIMIT = 500 * 2**20  # ダウンロードする上限（バイト）
 ANSWER_LIMIT = 60  # 新しいバージョンが動き出すのを待つ上限（秒）
@@ -67,7 +67,7 @@ class UpdateInstaller:
     ) -> None:
         """root は配布したアプリのフォルダ。None なら入れ替えられない。
 
-        download(version, size_limit, write) は、配布するファイルを受け取るたびに write へ渡す。できなければ OSError。
+        download(tag, size_limit, write) は、配布するファイルを受け取るたびに write へ渡す。できなければ OSError。
         """
         self._root = root
         self._download = download
@@ -78,12 +78,15 @@ class UpdateInstaller:
     def available(self) -> bool:
         return self._root is not None
 
-    def start(self, release: Release) -> None:
-        """InstallFailed か InstallCancelled が届くまで、もう一度呼ばない。"""
+    def start(self, release: Release, keep: Callable[[Path], object] | None = None) -> None:
+        """InstallFailed か InstallCancelled が届くまで、もう一度呼ばない。
+
+        keep には、準備ができた後、入れ替える前に、別のスレッドでアプリのフォルダを渡す。OSError を出したら入れ替えない。
+        """
         self._cancelled = threading.Event()
         self._decided = threading.Event()
         self._handed_over = False
-        self._thread = threading.Thread(target=self._run, args=(release,), name=THREAD_NAME, daemon=True)
+        self._thread = threading.Thread(target=self._run, args=(release, keep), name=THREAD_NAME, daemon=True)
         try:
             self._thread.start()
         except RuntimeError as error:
@@ -108,7 +111,7 @@ class UpdateInstaller:
         self._thread.join(5)
         return self._handed_over
 
-    def _run(self, release: Release) -> None:
+    def _run(self, release: Release, keep: Callable[[Path], object] | None) -> None:
         work = self._root / WORK
         updater = None
         try:
@@ -120,9 +123,12 @@ class UpdateInstaller:
                 try:
                     self._fetch(release, work)
                     self._events.put(Preparing())
-                    self._unpack(work)
+                    self._unpack(work, release)
                     updater = self._start(self._root)
                     self._wait_until_ready(updater, release)
+                    self._stop_if_cancelled()
+                    if keep:
+                        keep(self._root)
                     self._events.put(ReadyToClose())
                     self._decided.wait()
                     self._stop_if_cancelled()
@@ -163,11 +169,11 @@ class UpdateInstaller:
 
         with (work / PACKAGE_FILE).open("wb") as file:
             self._events.put(Downloading(0, release.size))
-            self._download(str(release.version), release.size, write)
+            self._download(release.tag,release.size, write)
         if (done, digest.hexdigest()) != (release.size, release.sha256):
             raise OSError("ダウンロードしたファイルが壊れています")
 
-    def _unpack(self, work: Path) -> None:
+    def _unpack(self, work: Path, release: Release) -> None:
         """入れ替えるプログラムは自分自身の部品を動かせないので、2 つに展開する。"""
         try:
             with zipfile.ZipFile(work / PACKAGE_FILE) as package:
@@ -180,6 +186,8 @@ class UpdateInstaller:
         found = {path.name for path in (work / READY).iterdir()}
         if own_parts(work / READY) != found:
             raise OSError("ダウンロードしたファイルの中身が正しくありません")
+        if release.commit and _packed_commit(work / READY) != release.commit:
+            raise OSError("ダウンロードしたファイルのコミットが、GitHub の示すものと違います")
 
     def _wait_until_ready(self, updater: subprocess.Popen, release: Release) -> None:
         """入れ替える前に、新しいバージョンがこの PC で動くことを確かめる。"""
@@ -190,5 +198,16 @@ class UpdateInstaller:
             answer = updater.stdout.readline().strip()
         finally:
             timer.cancel()
-        if answer != f"ready {release.version}":
+        word, _, text = answer.partition(" ")
+        version = Version.parse(text)
+        # 公開前の確認用の番号は、ここで初めて分かる。中身は、展開したときにコミットで確かめてある
+        if word != "ready" or version is None or release.version not in (None, version):
             raise OSError("新しいバージョンが動作しませんでした")
+
+
+def _packed_commit(folder: Path) -> str:
+    """展開したアプリを作ったコミット。分からなければ空。"""
+    try:
+        return (folder / CORE / "donderfolio" / BUILD_COMMIT).read_text(encoding="utf-8").strip()
+    except (OSError, ValueError):
+        return ""

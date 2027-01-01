@@ -47,6 +47,7 @@ from ..recorder import DATABASE
 from ..settings import InputError, read_songs
 from ..sharing import TaughtTitle, mark_opened, next_batch, sharing_text
 from ..shots import shown_shots
+from ..switch_copy import COPIES, keep_copies
 from ..update_install import (
     Downloading,
     InstallCancelled,
@@ -56,7 +57,16 @@ from ..update_install import (
     ReadyToClose,
     UpdateInstaller,
 )
-from ..updates import CheckFailed, NoUpdate, Outcome, UpdateChecker, UpdateFound
+from ..updates import (
+    CheckFailed,
+    NoUpdate,
+    Outcome,
+    SwitchFound,
+    SwitchNotFound,
+    SwitchTarget,
+    UpdateChecker,
+    UpdateFound,
+)
 from ..watch import Desktop, result_line
 from . import helps
 from .preferences import Form, Preferences
@@ -111,6 +121,19 @@ BACKUP_NOTE = (
     "Google ドライブや OneDrive の同期フォルダを選ぶと、クラウドにも残せます。\n"
     "リザルト画像にはプレイヤー名が写ります。"
 )
+DEVELOPER_TEXT = "開発者向けの機能を使う"
+SWITCH_TEXTS = {SwitchTarget.PREVIEW: "確認用（preview）に更新", SwitchTarget.FORMAL: "正式版に戻す"}
+SWITCH_WARNINGS = {
+    SwitchTarget.PREVIEW: "公開前の確認用のアプリです。不具合があり得ます。記録が正しく残らないこともあります。",
+    SwitchTarget.FORMAL: (
+        "確認用で記録の形が変わっていると、正式版では記録を使えないことがあります。"
+        "正式版に無い設定は、正式版で設定を保存すると初期値に戻ります。"),
+}
+SWITCH_COPIES = (
+    f"入れ替える前に、記録と設定の写しを、アプリのフォルダの「{COPIES}」に残します。画像は写しません。"
+    "写せなければ、入れ替えません。"
+)
+PREVIEW_RETRY = "確認用は作り直すことがあります。しばらく待ってからやり直してください"
 SCREENSHOT_KEY_CHOICES = tuple(SCREENSHOT_KEYS)
 NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
 
@@ -297,6 +320,16 @@ class AboutView:
     notes: bool  # 「リリースノートを開く」を押せるか
 
 
+@dataclass(frozen=True)
+class SwitchView:
+    """確認用への更新か、正式版に戻す前に見せるもの。"""
+
+    title: str
+    versions: str  # 今と、入れ替えた後
+    explanation: str
+    release: Release
+
+
 class Actions(Protocol):
     """利用者がしたことを、ウィンドウから知らせる先。"""
 
@@ -434,6 +467,14 @@ class Actions(Protocol):
 
     def cancel_update(self) -> None: ...
 
+    def find_switch(self, target: SwitchTarget) -> None:
+        """設定の「確認用（preview）に更新」か「正式版に戻す」を押した。調べて、確かめるダイアログを出す。"""
+        ...
+
+    def switch_app(self, release: Release) -> None:
+        """そのダイアログで「入れ替える」を押した。"""
+        ...
+
 
 def menus(controls: Controls, actions: Actions) -> list[tuple[str, list[MenuItem]]]:
     """メニューバーに左から並べるメニューの名前と、上から並べる項目。項目の数と順番は変わらない。"""
@@ -501,8 +542,12 @@ class Window(Protocol):
         """新しいバージョンを、前に出して知らせる。installable なら「更新」を押せる。"""
         ...
 
+    def show_switch(self, view: SwitchView) -> None:
+        """番号の新しさに関係なく入れ替えてよいかを尋ねる。様子は、show_update と同じものに出す。"""
+        ...
+
     def show_update_progress(self, text: str) -> None:
-        """「更新」を押した後の様子を、同じダイアログに出す。"""
+        """「更新」か「入れ替える」を押した後の様子を、同じダイアログに出す。"""
         ...
 
     def show_update_failure(self, text: str) -> None: ...
@@ -606,6 +651,7 @@ class Presenter:
         self._titles: list[str] = []  # 入力できる曲名
         self._sharing: tuple[Path, list[TaughtTitle]] | None = None  # 見せている、送るデータとその保存先
         self._installing = False
+        self._retry_note = ""  # 入れ替えられなかったときに、理由の後ろに続ける文
         self._handing_over = False  # 表示ページを閉じ終えたら、入れ替えを頼む
         self._asked_for_updates = False  # 利用者が「更新を確認」を押し、結果を待っている
         self._new_release: Release | None = None  # 見つけたが、まだ見せていない
@@ -829,6 +875,41 @@ class Presenter:
             self._log(f"ダウンロードページを開けません: {error.strerror or error}")
 
     def install_update(self, release: Release) -> None:
+        self._install(release)
+
+    def find_switch(self, target: SwitchTarget) -> None:
+        if not self._installer.available:
+            self._window.show_settings_message("配布したアプリでだけ使えます")
+            return
+        if reason := self._why_busy("監視中は入れ替えられません"):
+            self._window.show_settings_message(reason)
+            return
+        self._answer_check(f"{target.value}を調べています…")
+        self._updates.find(target)
+
+    def switch_app(self, release: Release) -> None:
+        folder, settings = Path(self._form.folder), self._preferences.path
+        self._install(release, lambda root: keep_copies(root, folder, settings, self._clock()))
+
+    def _show_switch(self, release: Release) -> None:
+        """release に入れ替えてよいかを尋ねる。確認用が今と同じコミットなら、そのことだけを知らせる。"""
+        if not self._is_editable():  # 調べている間に監視を始めた。ゲームの前に出さない
+            self._log(f"{release.name} への入れ替えを中止: 調べている間に、ほかの操作が始まりました")
+            return
+        commit = build_commit()
+        target = SwitchTarget.PREVIEW if release.version is None else SwitchTarget.FORMAL
+        if commit and release.commit.startswith(commit):
+            self._answer_check(f"今のアプリと同じコミット（{commit}）なので、入れ替えません")
+            return
+        self._window.close_update_check()
+        self._window.show_settings_message("")
+        current = f"バージョン {installed_version() or '不明'}（{f'確認用 {commit}' if commit else '正式版'}）"
+        self._window.show_switch(SwitchView(
+            SWITCH_TEXTS[target], f"今: {current}\n入れ替えた後: {release.name}",
+            f"{SWITCH_WARNINGS[target]}\n\n{SWITCH_COPIES}", release))
+
+    def _install(self, release: Release, keep: Callable[[Path], object] | None = None) -> None:
+        """keep があれば、入れ替える前に呼ぶ。"""
         if self._naming:
             self._window.show_update_failure("曲名を記録しています。終わってからやり直してください")
             return
@@ -837,8 +918,9 @@ class Presenter:
             return
         self._installing = True
         self._refresh()
-        self._log(f"バージョン {release.version} への更新を開始")
-        self._installer.start(release)
+        self._log(f"{release.name} への更新を開始")
+        self._retry_note = f"\n{PREVIEW_RETRY}" if release.version is None else ""
+        self._installer.start(release, keep)
 
     def cancel_update(self) -> None:
         if self._installing:
@@ -1233,7 +1315,7 @@ class Presenter:
             case InstallFailed(reason):
                 self._end_install()
                 self._log(f"更新に失敗: {reason}")
-                self._window.show_update_failure(f"更新できませんでした。アプリは元のままです。\n{reason}")
+                self._window.show_update_failure(f"更新できませんでした。アプリは元のままです。\n{reason}{self._retry_note}")
                 self._refresh()
             case InstallCancelled():
                 self._end_install()
@@ -1256,6 +1338,15 @@ class Presenter:
         self._show_pages()
 
     def _handle_update(self, outcome: Outcome) -> None:
+        match outcome:
+            case SwitchFound(release):
+                self._show_switch(release)
+                return
+            case SwitchNotFound(target, reason):
+                self._log(text := f"{target.value}に入れ替えられません: {reason}")
+                if self._is_editable():
+                    self._answer_check(text)
+                return
         asked, self._asked_for_updates = self._asked_for_updates, False
         match outcome:
             case UpdateFound(release):
