@@ -31,7 +31,7 @@ SOURCE = ROOT / "src" / "donderfolio"
 
 def test_the_tag_in_the_steps_is_the_current_version():
     version = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
-    assert re.findall(r"git \S+ .*?(v\d\S*)", (ROOT / "docs/release.md").read_text(encoding="utf-8")) == [f"v{version}"] * 2
+    assert re.findall(r"git \S+ .*?(v\d[^\s:]*)", (ROOT / "docs/release.md").read_text(encoding="utf-8")) == [f"v{version}"] * 4
 
 
 def test_the_changelog_starts_with_the_unreleased_changes_and_the_current_version():

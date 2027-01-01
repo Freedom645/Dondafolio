@@ -12,6 +12,8 @@
 
 **[ダウンロード](https://github.com/Freedom645/Donderfolio/releases/latest)** ｜ **[使い方のページ](https://freedom645.github.io/Donderfolio/)**
 
+<sub>※次のバージョンで追加する機能の説明を含む場合があります。公開中のバージョンの使い方は、使い方のページをご確認ください。</sub>
+
 </div>
 
 ![Donderfolio。太鼓の達人 ドンダフルフェスティバルのスコア自動記録・配信支援ツール。選曲中の楽曲の自己ベストの表示例が載っている。](site/images/share.png)

@@ -94,7 +94,7 @@ title	subtitle	course	score	good	ok	bad	combo	renda	crown	score_type
 2. 曲名が一致する楽曲（全角と半角、大文字と小文字、空白の違いは無視します）。同じ曲名の楽曲が楽曲リストに 1 つだけで、`scores.tsv` 内でもその曲名の副題が 1 種類だけの場合に限ります
 
 特定できない行が 1 つでもあると、行番号と曲名が表示され、インポートは中止されます。この時点では問題ない行も含めて全てのインポートがキャンセルされます。
-`scores.tsv` の曲名と副題を[楽曲リスト](https://github.com/Freedom645/Donderfolio/blob/main/src/donderfolio/data/songs.tsv)の表記に合わせて、再度コマンドを実行してください。
+`scores.tsv` の曲名と副題を[楽曲リスト](https://github.com/Freedom645/Donderfolio/blob/releases/src/donderfolio/data/songs.tsv)の表記に合わせて、再度コマンドを実行してください。
 
 修正できない行は、コマンドの末尾に `--skip-unknown` オプションを付けると除外してインポートできます。
 
