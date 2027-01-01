@@ -30,7 +30,7 @@ python scripts/check.py
 
 | 文書 | 内容 |
 |---|---|
-| [file-output.md](file-output.md) | 出力ファイルの形。ほかのツールから読むための約束 |
+| [file-output.md](file-output.md) | 保存先フォルダに出力するファイルの一覧。利用者向け。後半は、ほかのツールから読むための約束 |
 | [song-list.md](song-list.md) | 楽曲リストの形と出どころ、曲名の決め方 |
 | [chart-table.md](chart-table.md) | 自分で用意した難易度表に自己ベストを重ねて表示する方法と、ファイル形式。利用者向け |
 | [screen-layout.md](screen-layout.md) | ゲームの画面の座標 |

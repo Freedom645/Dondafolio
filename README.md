@@ -108,7 +108,7 @@ OBS が別の PC にある場合（配信用 PC 等の 2 台構成）でも利�
    Donderfolio の設定で保存先フォルダを変更している場合は、変更後の保存先フォルダを指定してください。
 2. Donderfolio の「開始」を押してからプレイしてください。
 
-連携時は、Donderfolio が自動で書き出す `state.txt`、`playing.json`、`result.json` ファイルを INF-TIMESTAMPER が監視します。ファイル形式は[出力ファイルの形](docs/file-output.md)をご確認ください。
+連携時は、Donderfolio が自動で書き出す `state.txt`、`playing.json`、`result.json` ファイルを INF-TIMESTAMPER が監視します。ファイル形式は[出力ファイルの説明](docs/file-output.md)をご確認ください。
 
 ## データとプライバシー
 
