@@ -127,6 +127,14 @@ def test_problems_can_be_reported_without_an_account(name, expected):
         assert words in text
 
 
+@pytest.mark.parametrize("path", [
+    "site/index.html", "release/README.txt", "docs/stream.md", "docs/import-scores.md", "docs/chart-table.md", "docs/file-output.md"])
+def test_links_to_the_repository_lead_to_the_released_version(path):
+    """main には、公開前の機能の説明が入っている。"""
+    text = (SITE.parent / path).read_text(encoding="utf-8")
+    assert not re.findall(r"github\.com/Freedom645/Donderfolio/(?:blob|tree|raw)/(?!releases/)[^)\"\s]*", text)
+
+
 def test_the_app_opens_this_page():
     assert MANUAL_URL == "https://freedom645.github.io/Donderfolio/"
     assert MANUAL_URL in (SITE.parent / "release" / "README.txt").read_text(encoding="utf-8")

@@ -187,7 +187,7 @@
     <li>Donderfolio で「開始」を押してから遊んでください。</li>
   </ol>
   <p>「設定」で保存先フォルダを変えているときは、変更後の保存先フォルダを指定してください。</p>
-  <p>ファイルの形は<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
+  <p>ファイルの形は<a href="https://github.com/Freedom645/Donderfolio/blob/releases/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
 </section>
 
 <section id="requirements">
@@ -300,7 +300,7 @@
       <tr><th>選曲画面から自己ベストを自動で取り込む</th><td>難易度選択画面に表示されるゲームの自己ベストを取り込みます。</td><td>オン</td></tr>
       <tr><th>キーを押したときにスクリーンショットを保存</th><td>監視中かつゲーム画面がアクティブなときに、設定したキー（<code>F1</code>〜<code>F11</code>）を押すと、スクリーンショットを <code>data\screenshots</code> に保存します。Steam のショートカット等、既に設定されているキーも同時に動作するため、未使用のキーの指定を推奨します。</td><td>オフ<br>（キーは <code>F8</code>）</td></tr>
       <tr class="sub"><th>保存したときに音を鳴らす</th><td>スクリーンショット保存成功時に短い音（Windows 通知音）を鳴らします。配信や録画に音が入ることがあります。</td><td>オン</td></tr>
-      <tr><th>難易度表</th><td>「難易度表」のタブに出すファイルです。現バージョンでは難易度表は同梱していないため、ご自分でファイルをご準備ください。ファイル形式は<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/chart-table.md">難易度表の使い方</a>をご確認ください。</td><td>空欄（使わない）</td></tr>
+      <tr><th>難易度表</th><td>「難易度表」のタブに出すファイルです。現バージョンでは難易度表は同梱していないため、ご自分でファイルをご準備ください。ファイル形式は<a href="https://github.com/Freedom645/Donderfolio/blob/releases/docs/chart-table.md">難易度表の使い方</a>をご確認ください。</td><td>空欄（使わない）</td></tr>
       <tr><th>バックアップ先フォルダ</th><td>記録データのコピーを書き出すフォルダです。Google ドライブや OneDrive 等の同期フォルダを選ぶとクラウドにアップロードができます。使い方は「<a href="#backup">記録をバックアップする</a>」をご確認ください。</td><td>空欄（使わない）</td></tr>
       <tr class="sub"><th>リザルト画像も含める</th><td>リザルト画像もバックアップします。</td><td>オン</td></tr>
       <tr class="sub"><th>監視を止めたときに自動で書き出す</th><td>バックアップを「停止」の後で自動で書き出します。チェックを外すと「ファイル」メニューの「今すぐバックアップ」の実行時にのみ書き出します。</td><td>オン</td></tr>
@@ -364,7 +364,7 @@
   </ol>
   <p>後から見た目を変えたいときは、ページの一覧の「作った URL を貼り付けて直す」に OBS の URL を貼り付けてください。続きから直せます。直した URL は、もう一度 OBS に貼り付けてください。</p>
   <p>Donderfolio を開いている間は、監視を停止した後でも、自己ベスト、プレイ履歴、本日の成果を見られます。プレイ中楽曲、選曲譜面の履歴、キー入力が動くのは監視中だけです。</p>
-  <p>ページの種類やスタイルの変え方は、<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/stream.md">OBS・スマホ向けページの使い方</a>にまとめています。</p>
+  <p>ページの種類やスタイルの変え方は、<a href="https://github.com/Freedom645/Donderfolio/blob/releases/docs/stream.md">OBS・スマホ向けページの使い方</a>にまとめています。</p>
   <h3>OBS が別の PC にあるとき（配信用 PC 等の 2 台構成）</h3>
   <ol>
     <li>同じタブで「同一ネットワークからのアクセスを許可」にもチェックを入れ、「保存」を押してください。</li>
@@ -409,7 +409,7 @@
     <summary>過去のプレイ結果を取り込めますか</summary>
     <p>過去のプレイ履歴は取り込めません。ただし、ゲーム画面に映った自己ベストは取り込めます。</p>
     <p>監視中に難易度を選択する際に、ゲームの自己ベストを自動で取り込みます。取り込むのは選択中の難易度とオプションで指定したスコア種類「通常・真打」の組のみ（画面に表示されているスコアのみ）です。</p>
-    <p>また、ご自分で用意したデータ（<code>scores.tsv</code>）からもインポートできます。<br>現バージョンではアプリ画面からインポートはできず、PowerShell からコマンド操作が必要です。インポートは通常と真打のそれぞれで 1 回のみになります。実施前に<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/import-scores.md">スコアインポートの使い方</a>をご確認の上、アプリを終了し、<code>data</code> のバックアップを必ず取ってから実施してください。</p>
+    <p>また、ご自分で用意したデータ（<code>scores.tsv</code>）からもインポートできます。<br>現バージョンではアプリ画面からインポートはできず、PowerShell からコマンド操作が必要です。インポートは通常と真打のそれぞれで 1 回のみになります。実施前に<a href="https://github.com/Freedom645/Donderfolio/blob/releases/docs/import-scores.md">スコアインポートの使い方</a>をご確認の上、アプリを終了し、<code>data</code> のバックアップを必ず取ってから実施してください。</p>
     <p><code>scores.tsv</code> をアプリのルートディレクトリに配置し、そのディレクトリで次のように入力してください。なお、保存先フォルダを変更しているときは、<code>data</code> をそのディレクトリに読み替えてください。</p>
     <pre><code>.\Donderfolio-cli.exe import-scores data scores.tsv</code></pre>
     <figure>
@@ -540,7 +540,7 @@
       <tr><th><code>settings.json</code></th><td>設定</td></tr>
     </tbody>
   </table></div>
-  <p><code>data</code> には、ほかのツールと連携するためのファイル（<code>state.txt</code>、<code>playing.json</code>、<code>result.json</code>）もあります。ファイル形式は<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
+  <p><code>data</code> には、ほかのツールと連携するためのファイル（<code>state.txt</code>、<code>playing.json</code>、<code>result.json</code>）もあります。ファイル形式は<a href="https://github.com/Freedom645/Donderfolio/blob/releases/docs/file-output.md">出力ファイルの説明</a>にまとめています。</p>
   <h3 id="backup">記録をバックアップする</h3>
   <h4>自動でバックアップする</h4>
   <ol>
@@ -581,8 +581,8 @@
   <h2>利用条件</h2>
   <p>無料で使えます。現状のまま提供し、動作や記録の正しさは保証しません。</p>
   <ul>
-    <li>コードとドキュメントは <a href="https://github.com/Freedom645/Donderfolio/blob/main/LICENSE">MIT ライセンス</a>です。</li>
-    <li>楽曲リスト、認識用データ、自己ベストの数字データ、曲名データ、アイコンは MIT ライセンスの対象外です。このページに載せた Windows の画面と、配信の例に写っているゲーム画面も同じです。<a href="https://github.com/Freedom645/Donderfolio/blob/main/DATA-TERMS.md">データの利用条件</a>を見てください。</li>
+    <li>コードとドキュメントは <a href="https://github.com/Freedom645/Donderfolio/blob/releases/LICENSE">MIT ライセンス</a>です。</li>
+    <li>楽曲リスト、認識用データ、自己ベストの数字データ、曲名データ、アイコンは MIT ライセンスの対象外です。このページに載せた Windows の画面と、配信の例に写っているゲーム画面も同じです。<a href="https://github.com/Freedom645/Donderfolio/blob/releases/DATA-TERMS.md">データの利用条件</a>を見てください。</li>
     <li>配布する zip に同梱している部品には、それぞれのライセンスが適用されます。</li>
   </ul>
 </section>
@@ -592,7 +592,7 @@
 <footer>
   <div class="wrap">
     <p>Donderfolio は個人が作っている非公式のツールで、ゲームの権利者とは関係ありません。このツールに関する問い合わせを、ゲームの権利者へ送らないでください。</p>
-    <p>無料で使えます。コードとドキュメントは <a href="https://github.com/Freedom645/Donderfolio/blob/main/LICENSE">MIT ライセンス</a>、データとアイコンは<a href="https://github.com/Freedom645/Donderfolio/blob/main/DATA-TERMS.md">別の条件</a>です。</p>
+    <p>無料で使えます。コードとドキュメントは <a href="https://github.com/Freedom645/Donderfolio/blob/releases/LICENSE">MIT ライセンス</a>、データとアイコンは<a href="https://github.com/Freedom645/Donderfolio/blob/releases/DATA-TERMS.md">別の条件</a>です。</p>
     <p>Windows の画面: Used with permission from Microsoft.</p>
   </div>
 </footer>

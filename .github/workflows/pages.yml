@@ -1,9 +1,9 @@
 name: pages
 
-# 使い方のページ（site/）を GitHub Pages で公開する
+# 使い方のページ（site/）を GitHub Pages で公開する。公開中の版に合わせるため、main ではなく releases から載せる。決まりは docs/release.md
 on:
   push:
-    branches: [main]
+    branches: [releases]
     paths: ["site/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 

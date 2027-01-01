@@ -84,7 +84,7 @@ A	夕ぐれマーチ		2
 1. 曲名と副題が一致する楽曲
 2. 曲名が一致する楽曲（全角と半角、大文字と小文字、空白の違いは無視します）。同じ曲名の楽曲が楽曲リストに 1 つだけで、難易度表内でもその曲名の副題が 1 種類だけの場合に限ります
 
-難易度表の曲名と副題を、[楽曲リスト](https://github.com/Freedom645/Donderfolio/blob/main/src/donderfolio/data/songs.tsv)の表記に合わせて修正してください。
+難易度表の曲名と副題を、[楽曲リスト](https://github.com/Freedom645/Donderfolio/blob/releases/src/donderfolio/data/songs.tsv)の表記に合わせて修正してください。
 
 ## トラブルシューティング
 

@@ -112,7 +112,7 @@
 
 ### 使い方のページ
 
-- `site/` の中身を GitHub Pages で公開する。`main` に入ると、Actions の `pages` が載せ替える
+- `site/` の中身を GitHub Pages で公開する。[`releases` ブランチ](#ブランチ)に入ると、Actions の `pages` が載せ替える。`main` に入っただけでは変わらない
 - メインウィンドウの「ヘルプ」メニューの「使い方」で開く。選んだときだけ開く
 - 外部のフォント・画像・解析は読み込まない
 - インストール、最初の 1 曲、設定、トラブルシューティング、アップデート、アンインストール、記録するデータと通信の説明
@@ -127,6 +127,33 @@
   - Windows の画面は、[Microsoft の条件](https://www.microsoft.com/en-us/legal/intellectualproperty/copyright/permissions)に合わせ、
     ウィンドウの全体を載せる。切り抜きや、拡大・縮小以外の加工はしない。ベータ版の画面も使わない。ページの下の許諾の文を消さない
 - アイコンの元は `assets/icon.svg`。変えたら `python scripts/make_icon.py` で、アプリ、README、このページの画像を作り直す
+
+## ブランチ
+
+| ブランチ | 中身 |
+|---|---|
+| `main` | 開発中の版。機能もドキュメントも、PR で先にここへ入れる |
+| `releases` | 公開中の版のドキュメント。使い方のページはここから公開し、ページとドキュメントの中のリンクも、ここのファイルを開く |
+
+公開前の機能の説明が、公開中のアプリを使う人に見えないように分けている。
+
+- 機能を変える PR では、今までどおりドキュメントと使い方のページも一緒に直す。次の版を公開するまで、使い方のページには出ない
+- 利用者向けのリンクは `blob/releases/` にする。`blob/main/` は使わない（テストで確かめる）
+- `releases` は、版を公開したときに、その版のタグまで進める（[公開の手順](#公開の手順)）
+- 公開中のドキュメントの誤りは、**先に `main` で直し**、そのコミットだけを `releases` にも入れる。
+  `releases` だけで直すと、次の公開で消える
+
+  ```
+  git fetch origin
+  git switch -C releases origin/releases
+  git cherry-pick <main に入ったコミット>
+  git push origin releases
+  ```
+
+- README は `main` のものが GitHub のトップに出るので、次の版の機能の説明を含むことがある。そのことを README の冒頭に書いている
+- アプリの zip は、今までどおり `main` に付けたタグから作る
+
+`releases` は、ドキュメントを見直した後の 2027-01-01 の `main` から作った。1.2.0 を公開するまでは、1.1.0 に無い機能の説明を一部に含む。
 
 ## 版の上げ方
 
@@ -251,6 +278,15 @@
    - 文を直すときや書き漏れがあったときは、`CHANGELOG.md` も同じに直す。zip には入らないので、タグは付け直さない
 7. 「Publish release」を押す。押すまで、ほかの人には見えない。公開した日が予定と違ったら、`CHANGELOG.md` の日付を直す。
    公開した zip は差し替えないので、アプリの「バージョン情報」には予定の日が残る
+8. `releases` を、公開した版のタグまで進める。使い方のページが、その版の内容に変わる
+
+   ```
+   git fetch origin --tags
+   git cherry v1.1.0 origin/releases
+   git push --force-with-lease origin v1.1.0:refs/heads/releases
+   ```
+
+   2 行目で `+` の付いた行が出たら、`main` に入っていない修正が `releases` にある。先に `main` へ入っているかを確かめる
 
 正式版として作る。試用版にするときは、公開する前に「Set as a pre-release」を選ぶ。
 

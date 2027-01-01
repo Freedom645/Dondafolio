@@ -38,6 +38,10 @@
 - Windows 専用の import は関数の中で行い、Linux でもテストが通るようにする
 - 画像は BGR の `numpy.ndarray`、1920×1080 に正規化してから扱う
 
+## ブランチ
+
+開発は `main`。公開中の版のドキュメントと使い方のページは `releases`。利用者向けのリンクは `blob/releases/` にする。決まりは `docs/release.md` の「ブランチ」
+
 ## Issue
 
 Issue を作る前に `docs/maintainer/issues.md` を読み、マイルストーン、ラベル、親の Issue をそろえる
