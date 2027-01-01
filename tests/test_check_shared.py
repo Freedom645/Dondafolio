@@ -123,6 +123,14 @@ def test_the_command_reads_either_the_csv_or_the_issues(bundled, tmp_path, capsy
     assert "つながらない" in capsys.readouterr().err
 
 
+def test_answers_under_the_former_name_are_read(respond):
+    """改名前の 0.7.0 は、今と同じ形式で送る。"""
+    former = text(SONG).replace("Donderfolio", "Dondafolio")
+    old = "Dondafolio 1 0.6.0\n" + "0" * 36 + f" {FLUTE}"
+    received = read_responses(respond(former, old), set(TITLES))
+    assert (received.titles.keys(), received.outdated, received.broken) == ({SONG}, 1, 0)
+
+
 def test_only_what_matches_the_own_screen_is_good():
     one = [DRAWN[SONG]]
     assert verdict(SONG, {SONG: one}, own={SONG: one}).result == OK
