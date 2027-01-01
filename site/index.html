@@ -409,8 +409,8 @@
     <summary>過去のプレイ結果を取り込めますか</summary>
     <p>過去のプレイ履歴は取り込めません。ただし、ゲーム画面に映った自己ベストは取り込めます。</p>
     <p>監視中に難易度を選択する際に、ゲームの自己ベストを自動で取り込みます。取り込むのは選択中の難易度とオプションで指定したスコア種類「通常・真打」の組のみ（画面に表示されているスコアのみ）です。</p>
-    <p>また、ご自分で用意したデータ（<code>scores.tsv</code>）からも取り込めます。<br>現バージョンではアプリ画面から取り込みはできず、PowerShell からコマンド操作が必要です。取り込みは通常と真打のそれぞれで 1 回のみになります。実施前に<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/import-scores.md">自己ベストの取り込みの説明</a>をご確認の上、アプリを終了し、<code>data</code> のバックアップを必ず取ってから実施してください。</p>
-    <p>説明のコマンドは開発者向けの書き方です。<br>配布アプリのディレクトリ構成では、<code>scores.tsv</code> をアプリのルートディレクトリに配置し、そのディレクトリで次のように入力してください。なお、保存先フォルダを変更しているときは、<code>data</code> をそのディレクトリに読み替えてください。</p>
+    <p>また、ご自分で用意したデータ（<code>scores.tsv</code>）からも取り込めます。<br>現バージョンではアプリ画面から取り込みはできず、PowerShell からコマンド操作が必要です。取り込みは通常と真打のそれぞれで 1 回のみになります。実施前に<a href="https://github.com/Freedom645/Donderfolio/blob/main/docs/import-scores.md">自己ベストの取り込み方法</a>をご確認の上、アプリを終了し、<code>data</code> のバックアップを必ず取ってから実施してください。</p>
+    <p><code>scores.tsv</code> をアプリのルートディレクトリに配置し、そのディレクトリで次のように入力してください。なお、保存先フォルダを変更しているときは、<code>data</code> をそのディレクトリに読み替えてください。</p>
     <pre><code>.\Donderfolio-cli.exe import-scores data scores.tsv</code></pre>
     <figure>
     <img src="images/powershell.png" width="866" height="320" loading="lazy" alt="PowerShell の画面。C:\Games\Donderfolio でコマンドを入力し、「自己ベストをインポート」「通常: 1 譜面」と出ている。">

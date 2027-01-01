@@ -24,7 +24,7 @@ python scripts/check.py
 | [gui.md](gui.md) | ウィンドウのボタンで監視を始めて止め、自己ベストとプレイ履歴を表で見る |
 | [stream.md](stream.md) | OBS・スマホ向けページの使い方。利用者向け |
 | [stream-dev.md](stream-dev.md) | 表示ページの仕様、コマンドでの始め方、実機での確かめ方 |
-| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む |
+| [import-scores.md](import-scores.md) | 前からある自己ベストを `scores.tsv` から一度だけ取り込む方法。利用者向け |
 
 ## データと画像認識
 
