@@ -42,6 +42,29 @@
     .urls button:hover { background: #444; }
     .warn { color: #e8b84b; font-size: 13px; margin: 8px 0 0; }
     .local-only { color: #999; font-size: 13px; }
+
+    /* ページごとの「設定」と、URL を貼り付けて直す欄。中身は settings.js が作る */
+    summary { color: #aaa; font-size: 13px; cursor: pointer; }
+    .settings-body { border-left: 2px solid #333; margin: 8px 0 24px; padding-left: 12px; }
+    .field { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center;
+             margin: 8px 0; font-size: 14px; }
+    .field[hidden] { display: none; }
+    .field input, .field select, .url {
+      font: inherit; font-size: 16px;   /* iOS が 16px 未満だと拡大するので下げない */
+      box-sizing: border-box; max-width: 100%; padding: 4px 6px; color-scheme: dark;
+      background: #262626; color: #fff; border: 1px solid #555; border-radius: 4px; }
+    .field input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+    .url { display: block; width: 100%; margin: 8px 0; }
+    .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+    .buttons button, .buttons a {
+      font: inherit; font-size: 14px; padding: 4px 12px; cursor: pointer;
+      background: #333; color: #ddd; border: 1px solid #555; border-radius: 4px; }
+    .hint { color: #aaa; font-size: 13px; margin: 8px 0 0; }
+    .settings .warn, .fix .warn { overflow-wrap: anywhere; }
+    .hint:empty, .warn:empty { display: none; }
+    /* 見本は実際の大きさで出し、はみ出す分は、この中だけで横に動かす */
+    .preview { overflow-x: auto; margin-top: 4px; }
+    .preview iframe { display: block; box-sizing: content-box; border: 1px dashed #555; }
   </style>
 </head>
 <body>
@@ -109,6 +132,12 @@
         記録できているかを確かめる</span>
     </li>
   </ul>
+  <details class="fix" id="fix" hidden>
+    <summary>作った URL を貼り付けて直す</summary>
+    <input type="text" class="url" id="pasted" aria-label="作った URL を貼り付けて直す"
+           placeholder="OBS に入れた URL" autocomplete="off" spellcheck="false">
+    <p class="warn" id="pasted-message" role="status"></p>
+  </details>
   <section class="share" id="share" hidden>
     <h2>ほかの PC・スマホから開く</h2>
     <div class="share-body">
@@ -137,6 +166,8 @@
     見た目を差し替えるときは <code>?theme=&lt;CSS の URL&gt;</code> を付けてください。
   </p>
 
+  <script src="options.js"></script>
+  <script src="settings.js"></script>
   <script>
     // サーバに「この PC で開ける URL」を聞いて案内を作る。
     // **ページを開いた側の住所は使わない。** localhost で開いていても、
@@ -185,6 +216,7 @@
       document.getElementById("warn").hidden = !info.shared;
       document.getElementById("local-only").hidden = info.shared;
       share.hidden = false;
+      DonderfolioSettings.start(info);
     })();
   </script>
 </body>
