@@ -142,7 +142,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     watching.add_argument(
         "--no-import-bests", action="store_true",
-        help="難易度を選ぶ画面に出る、ゲームの自己ベストを取り込まない（省略すると、--songs を付けたときに取り込む）")
+        help="難易度選択画面に出る、ゲームの自己ベストを取り込まない（省略すると、--songs を付けたときに取り込む）")
     watching.set_defaults(run=_watch)
     gui = commands.add_parser("gui", help="アプリのウィンドウを開く。オプションの値は、保存した設定より優先する")
     gui.add_argument("folder", type=Path, nargs="?", metavar="<保存先フォルダ>")
@@ -191,7 +191,7 @@ def _port(text: str) -> int:
 
 
 def _add_record_options(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--record", action="store_true", help="リザルト画面の画像と、読み取った結果を保存先フォルダに保存する")
+    parser.add_argument("--record", action="store_true", help="リザルト画像と、読み取った結果を保存先フォルダに保存する")
     parser.add_argument(
         "--templates", type=Path, nargs="?", const=BUNDLED_FEATURES, metavar="<認識用データ.npz>",
         help="スコアなどの値も記録する。ファイルを省略すると標準の認識用データを使用。"

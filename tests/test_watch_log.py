@@ -228,5 +228,5 @@ def test_short_relative_paths_are_hidden_only_where_they_are_paths():
     assert hide("だめ: 'live/state.txt'") == "だめ: '<保存先>/state.txt'"
     assert hide(f"だめ: {Path('live').absolute()}") == "だめ: <保存先>"
     assert hide(f"だめ: {Path('live/認識用データ.npz')}") == "だめ: <認識用データ>"
-    unknown = "楽曲名不明: 候補が無い（OCR の読み: live）"
+    unknown = "曲名が不明: 候補が無い（OCR の読み: live）"
     assert hide(unknown) == unknown

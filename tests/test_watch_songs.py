@@ -151,7 +151,7 @@ def test_only_the_title_is_empty_when_the_song_is_unknown(out, songs, templates,
     reason = answer if isinstance(answer, str) else "わざと"
     assert len(err.splitlines()) == 2
     if isinstance(answer, str):  # OCR の認識結果は、画面には出さずログファイルにだけ残す
-        assert all("楽曲名不明" in line and reason not in line for line in err.splitlines())
+        assert all("曲名が不明" in line and reason not in line for line in err.splitlines())
         [log] = (out / "logs").iterdir()
         lines = log.read_text(encoding="utf-8").splitlines()
         assert len([line for line in lines if "OCR の認識結果" in line and reason in line]) == 2
@@ -253,7 +253,7 @@ def test_images_are_not_kept_when_not_wanted(out, songs, play):
     assert not (out / "shots").exists()
     assert run.query("SELECT score_type, shot FROM play") == [(FULL.score_type, None)]
     assert (out / "result.json").exists() and (out / "plays.tsv").exists()
-    [unknown] = [line for line in logs if "楽曲名不明" in line]
+    [unknown] = [line for line in logs if "曲名が不明" in line]
     assert "teach-title" not in unknown  # 画像が無いと学習できない
 
 
@@ -265,7 +265,7 @@ def test_taught_titles_are_decided_without_ocr(out, songs, play):
 
     run, logs = watched(out, [*play, *play], songs, missing, ocr_required=False)
     assert run.query("SELECT title FROM play") == [(DRUM,)] * 3
-    assert len([line for line in logs if "楽曲名を認識できません" in line and "わざと" in line]) == 1
+    assert len([line for line in logs if "曲名を認識できません" in line and "わざと" in line]) == 1
 
 
 def test_unknown_titles_are_empty_without_ocr(out, songs, play):

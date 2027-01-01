@@ -522,5 +522,5 @@ def test_the_log_of_the_window_points_to_the_button(tmp_path):
     watch(Form(str(folder.path), TITLE, songs=str(folder.songs)).settings(), FakeDesktop(Source(*images)),
           lambda seconds: None, lambda: NOW, Output(), lambda: FakeOcr("■"), lambda: next(left, None) is None,
           title_hint=TITLE_HINT)
-    [line] = [line for line in said if line.startswith("楽曲名不明")]
+    [line] = [line for line in said if line.startswith("曲名が不明")]
     assert line.endswith(TITLE_HINT) and "teach-title" not in line

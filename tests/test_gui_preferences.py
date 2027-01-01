@@ -113,7 +113,7 @@ def test_the_scene_for_keys_is_remembered_while_used(tmp_path, preferences, scen
     form = Form(str(tmp_path), stream=True, stream_keys=True, stream_keys_when=scene.value)
     preferences.save(form)
     assert preferences.load() == form and form.settings().stream_keys_when is scene
-    # 使うのをやめたら、次に使うときは、また「演奏中だけ」から始める
+    # 使うのをやめたら、次に使うときは、また「プレイ中だけ」から始める
     for off in ({"stream": False}, {"stream_keys": False}):
         assert replace(form, **off).normalized().stream_keys_when == KeyScene.PLAYING
 

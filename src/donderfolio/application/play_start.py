@@ -58,7 +58,7 @@ class StartingSong:
                 song = self._next or self._identify_intro(image)
                 self._next = song and self._complete(image, song)
             except Exception as error:  # 何が起きても、記録と監視は続ける
-                self._log(f"楽曲名の判定でエラー: {type(error).__name__}: {error}")
+                self._log(f"曲名の判定でエラー: {type(error).__name__}: {error}")
             else:
                 self._image = image
 
@@ -99,10 +99,10 @@ class StartingSong:
             self._playing_image = None
         if result is None or playing is None:
             if playing is not None:
-                self._log(f"プレイ開始画面の楽曲名を使用: {playing.title}")
+                self._log(f"プレイ開始画面の曲名を使用: {playing.title}")
             return result or playing
         if result.title != playing.title:
-            self._log(f"楽曲名不明: プレイ開始画面「{playing.title}」とリザルト「{result.title}」が不一致")
+            self._log(f"曲名が不明: プレイ開始画面「{playing.title}」とリザルト「{result.title}」が不一致")
             if self._playing_image is not None:  # 誤って覚えていても、記録に曲名を入れたときに直せるようにする
                 self._kept = self._keep(self._playing_image)
             return None

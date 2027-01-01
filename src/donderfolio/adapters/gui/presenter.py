@@ -116,7 +116,7 @@ STREAM_TEXT = "OBS・スマホ向けの表示ページを使う"
 STREAM_KEYS_TEXT = "入力表示を使用する"
 # 入力表示を出す場面の文言。この順に並べる
 STREAM_KEYS_SCENES = {
-    KeyScene.PLAYING: "演奏中だけ",
+    KeyScene.PLAYING: "プレイ中だけ",
     KeyScene.FRONT: "ゲームが前面にある間",
     KeyScene.ALWAYS: "常に\n（ほかのアプリで打った字のうち、割り当てたキーと同じものも、表示ページに出ます）",
 }
@@ -159,7 +159,7 @@ NAMING_WITHOUT_PICTURE = (
     "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。"
 )
 NAMING_INTRO = (
-    "画像と同じ曲名を選んでください。次から、演奏の前に自動で決まるようにします。過去の記録は変わりません。\n"
+    "画像と同じ曲名を選んでください。次から、プレイ開始前に自動で決まるようにします。過去の記録は変わりません。\n"
     "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
 )
@@ -1077,7 +1077,7 @@ class Presenter:
             return
         intro = self._records.unread[self._selected_intro]
         seen_at, title = self._records.intros[self._selected_intro]
-        summary = f"{seen_at}  演奏の前の画面" + (f"  リザルトの曲名 {title}" if title else "")
+        summary = f"{seen_at}  プレイ開始画面" + (f"  リザルトの曲名 {title}" if title else "")
         self._show_naming(intro, summary, intro_picture(intro), NAMING_INTRO)
 
     def _show_naming(self, target: PlayToName | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
@@ -1253,8 +1253,8 @@ class Presenter:
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
             f"{plays} 件（{limit}）。停止中は曲名を入力・修正できます" if plays else f"プレイ履歴なし。{limit}",
-            f"{len(records.intros)} 件。演奏の前の画面で曲名が決まらなかった曲。停止中に手動で曲名を付けられます"
-            if records.intros else "演奏の前の画面で曲名が決まらなかった曲なし。あれば、ここで手動で曲名を付けられます",
+            f"{len(records.intros)} 件。プレイ開始画面で曲名が不明だった曲。停止中に手動で曲名を入力できます"
+            if records.intros else "プレイ開始画面で曲名が不明だった曲なし。あれば、ここで手動で曲名を入力できます",
         )
 
     def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
@@ -1453,7 +1453,7 @@ def _naming_item(text: str, act: Callable[[], None], name: str, controls: Contro
 
 def _named_line(named: Named | IntroNamed) -> str:
     if isinstance(named, IntroNamed):
-        return f"演奏の前の画面の曲名を学習: {named.title}。次から演奏の前に自動で決まります"
+        return f"プレイ開始画面の曲名を学習: {named.title}。次からプレイ開始前に自動で決まります"
     parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
     if named.learned:
         parts.append("次から自動で決まります")

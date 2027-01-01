@@ -41,7 +41,7 @@
     Donderfolio.tile(tiles, "最高スコア", Donderfolio.num(s.best_score));
     Donderfolio.tile(tiles, "クリア", Donderfolio.num(s.cleared) + " / " + Donderfolio.num(s.results));
     Donderfolio.tile(tiles, "自己ベスト", Donderfolio.num(s.new_bests), "譜面");
-    Donderfolio.tile(tiles, "演奏時間", Donderfolio.duration(s.playtime_sec));
+    Donderfolio.tile(tiles, "プレイ時間", Donderfolio.duration(s.playtime_sec));
   }
 
   // 「フルコンボ 3」のような小片。王冠はアイコン、難易度は色付き。

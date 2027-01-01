@@ -29,7 +29,7 @@ DEFAULT_SCREENSHOT_KEY = "F8"
 class KeyScene(StrEnum):
     """叩いたことを表示ページに送る場面。値は設定ファイルに書くので変えない。"""
 
-    PLAYING = "playing"  # 演奏中だけ
+    PLAYING = "playing"  # プレイ中だけ
     FRONT = "front"  # ゲームのウィンドウが前面にある間
     ALWAYS = "always"  # 監視している間はいつも
 

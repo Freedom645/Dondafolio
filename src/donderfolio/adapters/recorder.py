@@ -188,7 +188,7 @@ class ResultOutput:
         try:
             return identify(image)
         except Exception as error:  # 何が起きても、記録と監視は続ける
-            self._log(f"楽曲名の判定でエラー: {type(error).__name__}: {error}")
+            self._log(f"曲名の判定でエラー: {type(error).__name__}: {error}")
             return None
 
     def _save(self, payload: dict, song: IdentifiedSong | None, at: datetime, image: np.ndarray,
@@ -220,7 +220,7 @@ class ResultOutput:
         if not rule.keeps(
                 titled=payload["music"]["title"] is not None, support=payload["support"], auto=payload["auto"],
                 new_best=payload["new_best"], new_crown=payload["new_crown"]):
-            self._detail(f"更新していないか、自己ベストの対象ではないため、リザルトの画像を保存せず: {payload['stamp']}")
+            self._detail(f"更新していないか、自己ベストの対象ではないため、リザルト画像を保存せず: {payload['stamp']}")
             return
         shot = self._save_shot(payload, image)
         if recorded and shot:

@@ -248,7 +248,7 @@ def test_the_log_page_gets_the_lines_without_paths_or_details(out, tmp_path, scr
     texts = [line["text"] for line in payload["lines"]]
     assert texts[0].startswith("監視開始")
     assert any(text.startswith("状態: プレイ中") for text in texts)
-    assert any("楽曲名不明" in text for text in texts)
+    assert any("曲名が不明" in text for text in texts)
     assert not any("読めない字" in text for text in texts)  # OCR の読みはログのファイルにだけ残す
     assert any("読めない字" in line for line in log_lines(out))
     assert not any(str(out) in text for text in texts)
