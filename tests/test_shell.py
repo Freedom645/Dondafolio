@@ -1,6 +1,7 @@
 """「設定」やブラウザは、実際には開かずに確かめる。"""
 import ctypes
 import os
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -20,6 +21,7 @@ from donderfolio.infra.shell import (
     open_stream,
     open_tweet,
     play_saved_sound,
+    show_in_folder,
 )
 
 REPORT_FORM = (
@@ -52,6 +54,34 @@ def test_only_works_on_windows(monkeypatch, opener):
     monkeypatch.setattr(sys, "platform", "linux")
     with pytest.raises(OSError, match="Windows でのみ"):
         opener()
+
+
+@pytest.mark.parametrize("name", ["live", "a b", "a,b", "太鼓 の,記録, 1"])
+def test_a_file_is_chosen_in_its_folder(monkeypatch, tmp_path, name):
+    started = []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setenv("SystemRoot", "windows")
+    monkeypatch.setattr(subprocess, "Popen", started.append)  # 返すものは None。終了コードも、終わりも見ない
+    (tmp_path / name).mkdir()
+    monkeypatch.chdir(tmp_path)
+    path = Path(name, "1.png")
+    path.write_bytes(b"")
+    show_in_folder(path)
+    explorer = os.path.join("windows", "explorer.exe")
+    assert started == [f'"{explorer}" /select,"{tmp_path / name / "1.png"}"']
+
+
+def test_a_missing_file_or_another_system_opens_nothing(monkeypatch, tmp_path):
+    started = []
+    monkeypatch.setattr(subprocess, "Popen", started.append)
+    monkeypatch.setattr(sys, "platform", "win32")
+    for path in (tmp_path / "1.png", tmp_path):
+        with pytest.raises(OSError, match="ファイルがありません"):
+            show_in_folder(path)
+    monkeypatch.setattr(sys, "platform", "linux")
+    with pytest.raises(OSError, match="Windows でのみ"):
+        show_in_folder(tmp_path / "1.png")
+    assert started == []
 
 
 def test_the_sound_is_the_one_of_windows(monkeypatch):

@@ -73,6 +73,10 @@ class Desktop(Protocol):
         """画像をいつも使っているアプリで開く。利用者が選んだときだけ呼ぶ。"""
         ...
 
+    def show_in_folder(self, path: Path) -> None:
+        """ファイルのあるフォルダをエクスプローラーで開き、そのファイルを選ぶ。利用者が選んだときだけ呼ぶ。"""
+        ...
+
     def open_manual(self) -> None:
         """使い方のページをブラウザで開く。利用者が押したときだけ呼ぶ。"""
         ...
@@ -133,6 +137,11 @@ class WindowsDesktop:
         from ..infra.shell import open_image
 
         open_image(path)
+
+    def show_in_folder(self, path: Path) -> None:
+        from ..infra.shell import show_in_folder
+
+        show_in_folder(path)
 
     def open_manual(self) -> None:
         from ..infra.shell import open_manual
