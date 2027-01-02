@@ -1,5 +1,6 @@
 """一覧の行の右クリックのメニューと、リザルトの画像を開くこと。本物の SQLite で確かめ、画像は開かない。"""
 import gc
+import subprocess
 import sys
 from contextlib import closing
 from dataclasses import replace
@@ -14,12 +15,14 @@ from donderfolio.adapters.gui.presenter import Presenter, row_menu_help
 from donderfolio.adapters.gui.records import BEST_COLUMNS
 from donderfolio.adapters.monitor import MonitorStatus, StatusChanged
 from donderfolio.adapters.store import Store
+from donderfolio.adapters.watch import WindowsDesktop
 from tests.test_gui import STAMP, FakeInstaller, FakeMonitor, FakeUpdates, opened
 from tests.test_undo_import import PLAY, Imported
 from tests.test_watch import FakeDesktop
 from tests.test_watch_songs import DRUM, FLUTE
 
 OPEN = "リザルト画像を開く"
+SHOW = "リザルト画像をエクスプローラで表示する"
 
 
 @pytest.fixture
@@ -29,20 +32,26 @@ def folder(tmp_path):
 
 class App:
     def __init__(self, folder):
-        self.folder, self.images, self.monitor = folder, [], FakeMonitor()
+        self.folder, self.images, self.shown, self.monitor = folder, [], [], FakeMonitor()
         self.window = opened(
-            self.monitor, Form(str(folder.path), songs=str(folder.songs)), open_image=self.images.append)
+            self.monitor, Form(str(folder.path), songs=str(folder.songs)), open_image=self.images.append,
+            show_in_folder=self.shown.append)
         self.actions = self.window.actions
 
     def press(self, menu, double_click):
-        """画像の項目を押し、行をダブルクリックする。どちらでも同じ画像が開くことを確かめ、名前を返す。"""
-        item = menu()[0]
+        """画像の 2 つの項目を押し、行をダブルクリックする。どれでも同じ画像になることを確かめ、名前を返す。"""
+        item, show = menu()[:2]
         assert item.text == OPEN and item.enabled is (not item.reason) and item.reason in item.help
         if item.enabled:
             item.act()
         chosen, self.images[:] = list(self.images), []
+        assert (show.text, show.enabled, show.reason) == (SHOW, item.enabled, item.reason) and item.reason in show.help
+        if show.enabled:
+            show.act()
+        assert self.shown == chosen and self.images == []
+        self.shown.clear()
         double_click()
-        assert self.images == chosen
+        assert self.images == chosen and self.shown == []
         self.images.clear()
         assert all(path.parent == self.folder.path / "shots" for path in chosen)
         return [path.stem for path in chosen]
@@ -147,12 +156,12 @@ def test_the_menu_names_the_chosen_play(folder):
     app.actions.open_best_image()
     assert app.images == []
     app.actions.select_play(1)
-    assert [item.text for item in app.actions.play_menu()] == [OPEN, "曲名を修正"]
-    app.actions.play_menu()[1].act()
+    assert [item.text for item in app.actions.play_menu()] == [OPEN, SHOW, "曲名を修正"]
+    app.actions.play_menu()[2].act()
     assert app.window.naming.summary.endswith(FLUTE)
     app.actions.select_play(0)
-    image, naming = app.actions.play_menu()
-    assert (naming.text, naming.enabled) == ("曲名を入力", True) and row_menu_help([image, naming]) == ""
+    image, show, naming = app.actions.play_menu()
+    assert (naming.text, naming.enabled) == ("曲名を入力", True) and row_menu_help([image, show, naming]) == ""
     naming.act()
     assert app.window.naming.heading == "曲名を入力" and app.window.naming.picture
 
@@ -164,12 +173,13 @@ def test_images_open_while_monitoring_but_naming_waits(folder):
     app.monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
     app.window.tick()
     assert app.play(0) == app.best() == [play.stamp]
-    image, naming = app.actions.play_menu()
+    image, show, naming = app.actions.play_menu()
     assert not naming.enabled
-    assert row_menu_help([image, naming]) == "「曲名を修正」は選べません: 監視中は曲名を入力できません"
+    assert row_menu_help([image, show, naming]) == "「曲名を修正」は選べません: 監視中は曲名を入力できません"
     app.actions.reload_records()  # メニューを出している間に、結果が 1 件残った
     image.act()
-    assert [path.stem for path in app.images] == [play.stamp]
+    show.act()
+    assert [path.stem for path in app.images] == [path.stem for path in app.shown] == [play.stamp]
 
 
 def test_a_failure_to_open_is_explained(folder):
@@ -185,6 +195,31 @@ def test_a_failure_to_open_is_explained(folder):
     folder.database.unlink()
     assert not window.actions.best_menu()[0].enabled
     assert "リザルト画像を探せません" in window.log[-1]
+
+
+def test_an_image_gone_after_the_menu_is_not_shown(folder, monkeypatch):
+    play = folder.record(PLAY, DRUM, drawn="Drum gji")
+    window = opened(FakeMonitor(), Form(str(folder.path)), show_in_folder=WindowsDesktop().show_in_folder)
+    window.actions.select_play(0)
+    show, started = window.actions.play_menu()[1], []
+    monkeypatch.setattr(sys, "platform", "win32")
+    monkeypatch.setattr(subprocess, "Popen", started.append)
+    show.act()
+    assert len(started) == 1 and f"{play.stamp}.png" in started[0] and window.log == []
+    (folder.path / "shots" / f"{play.stamp}.png").unlink()
+    show.act()
+    assert len(started) == 1
+    assert window.log == [f"{STAMP}リザルト画像をエクスプローラで表示できません: ファイルがありません"]
+
+
+def test_the_reason_for_both_image_items_is_told_once(folder):
+    folder.record(PLAY, DRUM)
+    app = App(folder)
+    app.actions.select_play(0)
+    app.actions.select_best(0)
+    assert row_menu_help(app.actions.play_menu()) == "リザルト画像の項目は選べません: この記録の画像がありません"
+    assert row_menu_help(app.actions.best_menu()) == (
+        "リザルト画像の項目は選べません: このスコアの画像がありません。「曲名を修正」「削除」は選べません: 取り込んだ値がありません")
 
 
 @pytest.mark.parametrize("index", [6, 9, 11])  # 下の端の行。11 は最後の行
@@ -251,17 +286,20 @@ def test_the_real_menu(folder):
             explain("none")
             seen.append(([(menu.entrycget(index, "label"), str(menu.entrycget(index, "state")))
                           for index in range(menu.index("end") + 1)], table.selected, choice.text()))
-            explain("1")
+            explain("2")
             assert choice.text().startswith("選んだ記録の曲名を")
             if len(seen) == 2:
                 menu.invoke(0)
+                menu.invoke(1)
 
         menu.tk_popup = popup
         for line in (1, 2, 0, 3):  # 0 は見出し、3 は行の無い所
             table.event_generate("<Button-3>", x=10, y=table._line * line + 3)
         assert seen == [
-            ([(OPEN, "disabled"), ("曲名を修正", "normal")], 0, f"「{OPEN}」は選べません: この記録の画像がありません"),
-            ([(OPEN, "normal"), ("曲名を修正", "normal")], 1, "")]
+            ([(OPEN, "disabled"), (SHOW, "disabled"), ("曲名を修正", "normal")], 0,
+             "リザルト画像の項目は選べません: この記録の画像がありません"),
+            ([(OPEN, "normal"), (SHOW, "normal"), ("曲名を修正", "normal")], 1, "")]
+        assert [path.stem for path in desktop.shown] == [play.stamp]
         assert [path.stem for path in desktop.images] == [play.stamp] and window.help.choice.text() == ""
         window._explain_row_item("0")  # 閉じた後に届いた知らせ
         assert window.help.choice.text() == ""
