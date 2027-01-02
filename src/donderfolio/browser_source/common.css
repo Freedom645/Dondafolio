@@ -15,6 +15,11 @@ html.df-touch {
   background: #1a1a1a;
 }
 
+/* ?show= で選んでいない場面。中身だけを透明にし、大きさは変えない。common.js が付ける */
+html.df-away body {
+  opacity: 0;
+}
+
 .df-panel {
   background: rgba(0, 0, 0, 0.55);
   border-radius: 8px;
