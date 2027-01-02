@@ -31,14 +31,16 @@ from ..monitor import (
     StatusChanged,
 )
 from ..naming import (
+    BestNamed,
     ImportedChart,
     IntroNamed,
     Named,
     Namer,
     NamingFailed,
     PlayToName,
-    UnreadIntro,
+    Target,
     find_shot,
+    import_picture,
     intro_picture,
     title_picture,
     undo_import,
@@ -161,9 +163,16 @@ NAMING_WITHOUT_PICTURE = (
     "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。"
 )
 NAMING_INTRO = (
-    "画像と同じ曲名を選んでください。次から、プレイ開始前に自動で決まるようにします。過去の記録は変わりません。\n"
+    "画像と同じ曲名を選んでください。次から、選曲画面やプレイ開始画面で自動で決まるようにします。過去の記録は変わりません。\n"
     "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
     "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
+)
+NAMING_BEST = (
+    "画像と同じ曲名を選んでください。選曲画面から取り込んだ値を、前の曲から選んだ曲へ移し、両方の自己ベストを求め直します。"
+    "次からは、選んだ曲に取り込みます。\n"
+    "・同じ画像の曲名で、前の曲のほかの難易度やスコアの種類に取り込んだ値も、一緒に移します\n"
+    "・同じ曲名の曲が 2 つ以上あるときは、どの曲か決まらないので、前の曲から除くだけにします。"
+    "選曲画面でその譜面を選ぶと、もう一度取り込まれます"
 )
 UNDO = (
     "別の曲の値が誤って入ったときに使います。\n"
@@ -277,6 +286,7 @@ class Controls:
     rename: bool = False  # そのボタンを「曲名を修正」にするか
     tweet: bool = False  # 「成果をツイート」
     share: bool = False  # 「曲名認識の改善に協力する」
+    name_best: bool = False  # 「自己ベスト」の行のメニューの「曲名を修正」
     undo: bool = False  # 「自己ベスト」の行のメニューの「削除」
     name_intro: bool = False  # 「曲名の手動登録」の「曲名を入力」
     stream: bool = False  # 「OBS・スマホ向けページを開く」
@@ -307,7 +317,11 @@ def row_menu_help(items: Sequence[MenuItem]) -> str:
 
     押せない項目に当てていることは Tk からは分からないので、押せない理由はここでまとめて出す。
     """
-    return "。".join(f"「{item.text}」は選べません: {item.reason}" for item in items if not item.enabled)
+    names: dict[str, str] = {}  # 理由が同じ項目は、1 つにまとめる
+    for item in items:
+        if not item.enabled:
+            names[item.reason] = f"{names.get(item.reason, '')}「{item.text}」"
+    return "。".join(f"{name}は選べません: {reason}" for reason, name in names.items())
 
 
 @dataclass(frozen=True)
@@ -419,6 +433,10 @@ class Actions(Protocol):
 
     def open_best_image(self) -> None:
         """自己ベストの、選んでいる行をダブルクリックした。画像が無ければ何もしない。"""
+        ...
+
+    def open_best_naming(self) -> None:
+        """自己ベストの行のメニューの「曲名を修正」を選んだ。対象は選んでいる行。"""
         ...
 
     def open_undo(self) -> None:
@@ -676,8 +694,7 @@ class Presenter:
         self._selected_best: int | None = None  # 自己ベストで選んでいる位置
         self._undoing: tuple[Path, ImportedChart, str] | None = None  # 削除するか尋ねている値と、その保存先と曲名
         self._selected_intro: int | None = None  # 曲名の手動登録で選んでいる位置
-        # 曲名を入力しているプレイか演奏の前の画面と、その保存先
-        self._target: tuple[Path, PlayToName | UnreadIntro] | None = None
+        self._target: tuple[Path, Target] | None = None  # 曲名を入力しているものと、その保存先
         self._titles: list[str] = []  # 入力できる曲名
         self._sharing: tuple[Path, list[TaughtTitle]] | None = None  # 見せている、送るデータとその保存先
         self._installing = False
@@ -1016,8 +1033,9 @@ class Presenter:
     def best_menu(self) -> list[MenuItem]:
         if self._selected_best is None:
             return []
-        return [  # 両方とも選べないことがある。2 つの理由が、ヘルプ欄の 1 行に入る長さにする
+        return [  # どれも選べないことがある。理由を合わせて、ヘルプ欄の 1 行に入る長さにする
             self._image_item(self._best_image(), "このスコアの画像がありません"),
+            _row_item("曲名を修正", self.open_best_naming, "name_best", self._controls()),
             _row_item("削除", self.open_undo, "undo", self._controls())]
 
     def intro_menu(self) -> list[MenuItem]:
@@ -1062,11 +1080,27 @@ class Presenter:
     def open_undo(self) -> None:
         if self._why_not_undo():
             return
+        title, summary = self._best_summary()
+        self._undoing = Path(self._form.folder), self._records.imports[self._selected_best], title
+        self._window.show_undo(UndoView(summary, UNDO))
+
+    def _best_summary(self) -> tuple[str, str]:
+        """自己ベストで選んでいる行の、曲名と、ダイアログに出す 1 行。"""
         row = dict(zip(BEST_COLUMNS, self._records.bests[self._selected_best], strict=True))
-        self._undoing = Path(self._form.folder), self._records.imports[self._selected_best], row["曲名"]
         crown = f"ゲームの王冠 {row['ゲームの王冠']}" if row["ゲームの王冠"] else ""
         shown = [row["曲名"], row["副題"], row["難易度"], f"{row['スコアの種類']} {row['スコア'] or '不明'}", crown]
-        self._window.show_undo(UndoView("  ".join(filter(None, shown)), UNDO))
+        return row["曲名"], "  ".join(filter(None, shown))
+
+    def open_best_naming(self) -> None:
+        if self._why_not_name_best():
+            return
+        folder, chart = Path(self._form.folder), self._records.imports[self._selected_best]
+        try:
+            picture = import_picture(folder, chart)
+        except (OSError, sqlite3.Error) as error:
+            self._log(f"曲名の画像を読み込めません: {getattr(error, 'strerror', None) or error}")
+            return
+        self._show_naming(chart, self._best_summary()[1], picture, NAMING_BEST)
 
     def undo_import(self) -> None:
         if self._undoing is None:
@@ -1095,10 +1129,10 @@ class Presenter:
             return
         intro = self._records.unread[self._selected_intro]
         seen_at, title = self._records.intros[self._selected_intro]
-        summary = f"{seen_at}  プレイ開始画面" + (f"  リザルトの曲名 {title}" if title else "")
+        summary = f"{seen_at}  {_screen_name(intro.select)}" + (f"  リザルトの曲名 {title}" if title else "")
         self._show_naming(intro, summary, intro_picture(intro), NAMING_INTRO)
 
-    def _show_naming(self, target: PlayToName | UnreadIntro, summary: str, picture: bytes | None, explanation: str) -> None:
+    def _show_naming(self, target: Target, summary: str, picture: bytes | None, explanation: str) -> None:
         try:
             songs = read_songs(self._form.settings().songs).songs
         except InputError as error:
@@ -1134,7 +1168,7 @@ class Presenter:
             return
         self._naming = False
         match outcome:
-            case Named() | IntroNamed():
+            case Named() | IntroNamed() | BestNamed():
                 self._target = None
                 self._log(_named_line(outcome))
                 if not self._closing:
@@ -1162,11 +1196,16 @@ class Presenter:
             "プレイ履歴で行を選んでください" if self._selected is None else "")
 
     def _why_not_undo(self) -> str:
-        if busy := self._why_busy("監視中は削除できません"):
+        if busy := self._why_busy("監視中は修正・削除できません"):
             return busy
         if self._selected_best is None:
             return "「自己ベスト」で行を選んでください"
         return "" if self._records.imports[self._selected_best] else "取り込んだ値がありません"
+
+    def _why_not_name_best(self) -> str:
+        if reason := self._why_not_undo():
+            return reason
+        return "" if self._records.imports[self._selected_best].fixable else "曲名の画像が無いため、「削除」を使ってください"
 
     def _why_not_name_intro(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
@@ -1271,8 +1310,8 @@ class Presenter:
             records,
             f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
             f"{plays} 件（{limit}）。停止中は曲名を入力・修正できます" if plays else f"プレイ履歴なし。{limit}",
-            f"{len(records.intros)} 件。プレイ開始画面で曲名が不明だった曲。停止中に手動で曲名を入力できます"
-            if records.intros else "プレイ開始画面で曲名が不明だった曲なし。あれば、ここで手動で曲名を入力できます",
+            f"{len(records.intros)} 件。選曲画面かプレイ開始画面で曲名が不明だった曲。停止中に手動で曲名を入力できます"
+            if records.intros else "選曲画面かプレイ開始画面で曲名が不明だった曲なし。あれば、ここで手動で曲名を入力できます",
         )
 
     def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
@@ -1448,6 +1487,7 @@ class Presenter:
             name=self._why_not_name(),
             tweet=self._why_not_tweet(),
             share=self._why_not_share(),
+            name_best=self._why_not_name_best(),
             undo=self._why_not_undo(),
             name_intro=self._why_not_name_intro(),
             stream=self._why_not_stream(),
@@ -1463,8 +1503,12 @@ class Presenter:
         self._window.update_log(removed, added)
 
 
-def _has_title(target: PlayToName | UnreadIntro) -> bool:
-    return isinstance(target, PlayToName) and target.title is not None
+def _has_title(target: Target) -> bool:
+    return isinstance(target, ImportedChart) or (isinstance(target, PlayToName) and target.title is not None)
+
+
+def _screen_name(select: bool) -> str:
+    return "選曲画面" if select else "プレイ開始画面"
 
 
 def _row_item(text: str, act: Callable[[], None], name: str, controls: Controls) -> MenuItem:
@@ -1473,9 +1517,17 @@ def _row_item(text: str, act: Callable[[], None], name: str, controls: Controls)
     return MenuItem(text, act, main_help(name, controls), not reason, reason=reason)
 
 
-def _named_line(named: Named | IntroNamed) -> str:
+def _named_line(named: Named | IntroNamed | BestNamed) -> str:
     if isinstance(named, IntroNamed):
-        return f"プレイ開始画面の曲名を学習: {named.title}。次からプレイ開始前に自動で決まります"
+        return f"{_screen_name(named.select)}の曲名を学習: {named.title}。次から自動で決まります"
+    if isinstance(named, BestNamed):
+        parts = [f"取り込んだ値の曲名を修正: {named.title}（{named.count} 件）", "次から自動で決まります"]
+        if not named.unique:
+            parts.append("同じ曲名の曲が 2 つ以上あるため、前の曲から除くだけにしました。"
+                         "選曲画面でその譜面を選ぶと、もう一度取り込まれます")
+        if named.left:
+            parts.append(f"`scores.tsv` の値などが混ざっているため、修正できなかった値が {named.left} 件あります")
+        return "。".join(parts)
     parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
     if named.learned:
         parts.append("次から自動で決まります")

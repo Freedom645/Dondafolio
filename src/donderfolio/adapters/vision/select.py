@@ -133,10 +133,15 @@ def is_same_letters(a: np.ndarray, b: np.ndarray) -> bool:
     """曲の一覧と難易度の選択の、2 つの字の形が同じ字か。写り方が違うので、is_same_title より緩い。"""
     if a.shape == b.shape and np.array_equal(a, b):
         return True
-    if abs(a.shape[1] - b.shape[1]) > max(3, TITLE_SIZE_RATIO * a.shape[1]):
+    if abs(a.shape[1] - b.shape[1]) > letters_width_difference(a.shape[1]):
         return False
     resized = np.where(cv2.resize(b, a.shape[::-1], interpolation=cv2.INTER_AREA) > 127, 255, 0).astype(np.uint8)
     return max(_residue(a, resized), _residue(resized, a)) <= TITLE_RESIDUE_MAX
+
+
+def letters_width_difference(width: int) -> float:
+    """幅 width の字と is_same_letters で同じになりうる字の、幅の違いの上限。"""
+    return max(3, TITLE_SIZE_RATIO * width)
 
 
 def _residue(mask: np.ndarray, cover: np.ndarray) -> float:

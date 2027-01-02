@@ -2,7 +2,7 @@
 import pytest
 
 from donderfolio.domain.records import Music
-from donderfolio.domain.song_match import SongMatch, match_partial, match_song
+from donderfolio.domain.song_match import SongMatch, is_one_letter_apart, match_partial, match_song
 
 
 def musics(*titles):
@@ -107,6 +107,21 @@ def test_songs_with_the_same_title_and_missing_letters():
 ])
 def test_not_decided_from_missing_letters(text, titles):
     assert match_partial([text], musics(*titles), lambda title: True) is None
+
+
+@pytest.mark.parametrize(("other", "near"), [
+    ("架空の箱", True),  # 置き換え
+    ("架空の横笛", True),  # 追加
+    ("空の笛", True),  # 欠け
+    ("架空の笛！", True),
+    ("架 空の笛", True),  # そろえると同じ
+    ("架空の太鼓", False),
+    ("笛の架空", False),
+    ("架空の大きな笛", False),
+])
+def test_titles_one_letter_apart(other, near):
+    assert is_one_letter_apart("架空の笛", other) is near
+    assert is_one_letter_apart(other, "架空の笛") is near
 
 
 def test_only_titles_of_the_right_width_are_compared():

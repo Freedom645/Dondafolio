@@ -172,7 +172,7 @@ def test_unusable_inputs_teach_nothing(folder, mask, tmp_path):
 
 
 def test_a_failure_to_keep_does_not_stop_watching(folder, screens, monkeypatch, capsys):
-    def fail(self, *arguments):
+    def fail(self, *arguments, **options):
         raise OSError("わざと")
 
     monkeypatch.setattr(Store, "keep_intro", fail)

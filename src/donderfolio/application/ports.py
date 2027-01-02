@@ -148,6 +148,14 @@ class TitleMemory(Protocol):
         """同じ形で覚えた曲名。無いか、1 つに決まらなければ None。"""
         ...
 
+    def similar_titles(self, mask: np.ndarray) -> list[str]:
+        """写り方の少し違う、ほかの画面の字も同じとみなすときに、当てはまる曲名の全部。"""
+        ...
+
+    def near_titles(self, mask: np.ndarray) -> list[str]:
+        """粗い升目で見ると mask に近い形で覚えた曲名の全部。字の幅は確かめていない。"""
+        ...
+
     def remember_title(self, title: str, mask: np.ndarray) -> bool:
         """曲名と形の組を覚える。すでに覚えていれば、足さずに False。"""
         ...

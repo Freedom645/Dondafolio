@@ -223,7 +223,13 @@ DECIDED = IdentifiedSong("架空の曲", Music(7, "", "架空の曲"), MASK)
 
 def importing(song, imported=True):
     screens, seen = Screens(song), []
-    screens.selected._import_best = lambda found, course, best: (seen.append((found, course, best)), imported)[1]
+
+    def import_best(found, course, best, mask):
+        assert mask is screens.selected._view.mask  # 後で曲名を修正できるように、そのとき出ている字を渡す
+        seen.append((found, course, best))
+        return imported
+
+    screens.selected._import_best = import_best
     return screens, seen
 
 
@@ -290,6 +296,22 @@ def test_an_unreadable_title_is_shown_but_not_imported_until_it_is_learned():
     assert [image.mask is NEAR for image, _ in screens.learned] == [True]
     screens.show(chosen(mask=NEAR))
     assert seen == [(DECIDED, 1, BEST)]
+
+
+@pytest.mark.parametrize("best", [None, BEST])
+def test_only_an_unread_title_of_the_course_screen_is_kept(best):
+    """自己ベストの有無によらず残す。曲の一覧で止まっただけの曲は残さない。"""
+    def shown(screens):
+        screens.selected._keep_unread = (kept := []).append
+        screens.show(view())
+        assert kept == []
+        screens.show(replace(view(NEAR, 1), best=best))
+        screens.show(replace(view(NEAR, 2), best=best))  # 難易度を変えても、読み直さない
+        return [mask is NEAR for mask in kept]
+
+    assert shown(switching(None, None)[0]) == [True]
+    assert shown(switching(DECIDED, None)[0]) == [True]  # 曲の一覧では読めても、難易度の選択の字を読めなければ取り込めない
+    assert shown(switching(DECIDED, DECIDED)[0]) == shown(switching(None, DECIDED)[0]) == []
 
 
 @pytest.mark.parametrize("song", [None, IdentifiedSong("架空の曲", None)])

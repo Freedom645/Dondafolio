@@ -40,7 +40,7 @@ from .recorder import DATABASE, ResultOutput, check_database, playing_payload
 from .screenshots import ScreenshotKey, Screenshots
 from .settings import WatchSettings, load_inputs, make_reader
 from .shots import shown_shots
-from .store import Store
+from .store import SCREEN_SELECT, Store
 from .streaming import LOG_LINES
 from .teaching import teaching_hint
 from .vision.feature_reader import BUNDLED_FEATURES, FeatureFileError
@@ -525,7 +525,8 @@ def watch(
                 if cut is None:
                     return None
                 try:
-                    return store.keep_intro(cut.mask, clock().strftime("%Y-%m-%d %H:%M:%S"))
+                    return store.keep_intro(
+                        cut.mask, clock().strftime("%Y-%m-%d %H:%M:%S"), learned=intro.recalls(cut.mask))
                 except OSError as error:
                     log_intro(str(error))
                     return None
@@ -573,7 +574,7 @@ def watch(
         selecting = None
         if songs is not None and (listeners or settings.import_bests):
             selecting = _selected_song(listeners, store, ocr, musics, logged.detail, hints,
-                                       output if settings.import_bests else None)
+                                       output if settings.import_bests else None, clock)
         state_output = StateOutput(files, output)
         cleanup.callback(state_output.change, ScreenState.IDLE)
         result_song: IdentifiedSong | None = None  # 今のリザルト画面の曲。結果が決まるまでは None
@@ -671,7 +672,7 @@ def watch(
 
 def _selected_song(listeners: Sequence[Callable[[Selection], object]], store: Store, ocr: TextReader,
                    musics: list[Music], detail: Callable[[str], object], hints: TitleHints | None,
-                   importing: WatchOutput | None) -> SelectedSong:
+                   importing: WatchOutput | None, clock: Callable[[], datetime]) -> SelectedSong:
     """選んでいる曲を listeners に知らせ、確かに決まった曲の★と、ゲームの自己ベストを SQLite に残す。
 
     importing は、自己ベストを取り込んだことを知らせる先。None なら取り込まない。
@@ -689,12 +690,18 @@ def _selected_song(listeners: Sequence[Callable[[Selection], object]], store: St
         for listener in listeners:
             listener(selection)
 
-    def import_best(song: IdentifiedSong, course: int, best: GameBest) -> bool:
+    def keep_unread(mask: np.ndarray) -> None:
+        try:
+            store.keep_intro(mask, clock().strftime("%Y-%m-%d %H:%M:%S"), learned=False, screen=SCREEN_SELECT)
+        except OSError as error:
+            log(str(error))
+
+    def import_best(song: IdentifiedSong, course: int, best: GameBest, mask: np.ndarray) -> bool:
         nonlocal failure
         if importing is None or song.music is None:
             return False
         try:
-            imported = store.import_game_best(song.music.uid, course, best)
+            imported = store.import_game_best(song.music.uid, course, best, mask)
         except OSError as error:
             if str(error) != failure:
                 failure = str(error)
@@ -708,7 +715,8 @@ def _selected_song(listeners: Sequence[Callable[[Selection], object]], store: St
     cutter = SelectTitleCutter()
     identifier = SongIdentifier(cutter, store, ocr, musics, log, detail=log, hints=hints)
     return SelectedSong(read_select, is_same_letters, identifier.identify,
-                        SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log, import_best)
+                        SubtitleIdentifier(cutter, ocr, musics, log, log).complete, identifier.learn, notify, log, import_best,
+                        keep_unread)
 
 
 def _imported_line(music: Music, course: int, best: GameBest) -> str:

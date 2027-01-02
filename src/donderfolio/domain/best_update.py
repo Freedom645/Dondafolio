@@ -157,6 +157,32 @@ def forget(
     return _replay(chart, plays, left)
 
 
+def add_seen(
+    current: Best | None, chart: Chart, plays: Sequence[JudgedPlay], *, imported: bool,
+    seen: Sequence[SeenBest], added: Sequence[SeenBest], both: Sequence[SeenBest],
+) -> tuple[Best | None, list[Judgment]]:
+    """選曲画面で見た added が、後からこの譜面のものだと分かったときの、自己ベストと plays の判定。
+
+    plays・imported は rejudge と同じ。seen は added を入れる前のもの、both は合わせて見た順に並べたもの。
+    """
+    results = [play.result for play in plays]
+    if not imported and current == _replay(chart, results, seen)[0]:
+        return _replay(chart, results, both)
+
+    # 取り込んだ値が分からず、始めからはやり直せない。確かに言えることだけを直す
+    uid, course, score_type = chart
+    best, judgments = current, []
+    same_type = [look for look in added if look.best.score_type == score_type]
+    for look in same_type:
+        best = merge_game_best(best, uid, course, look.best)
+    for index, play in enumerate(plays):
+        scores = [look.best.score for look in same_type if look.after <= index and look.best.score is not None]
+        crowns = [look.best.crown for look in added if look.after <= index and look.best.crown is not None]
+        judgment = _lower(play, scores, crowns)
+        judgments.append(judgment if scores else replace(judgment, first_play=play.judgment.first_play))
+    return best, judgments
+
+
 def _replay(
     chart: Chart, results: Sequence[PlayResult | None], seen: Sequence[SeenBest],
 ) -> tuple[Best | None, list[Judgment]]:

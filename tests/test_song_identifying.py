@@ -51,6 +51,8 @@ class BrokenMemory:
     def find_title(self, mask):
         raise OSError("読めない")
 
+    similar_titles = near_titles = find_title
+
     def remember_title(self, title, mask):
         raise OSError("書けない")
 
@@ -206,11 +208,12 @@ def test_a_taught_title_is_learned_on_the_other_screen(store, logs):
     result = SongIdentifier(FakeCutter(100), store, FakeOcr(), songs, logs.append)
     intro = SongIdentifier(FakeCutter(105), store, FakeOcr(), songs, logs.append)
     store.teach_title("架空", FakeCutter(100).mask)
-    assert intro.identify(IMAGE) is None
+    assert remembered(store, 105) is None
     logs.clear()
     intro.learn(IMAGE, result.identify(IMAGE))
     intro.learn(IMAGE, result.identify(IMAGE))
     assert logs == ["文字を学習: 架空"]
+    assert remembered(store, 105) == "架空"
     assert intro.identify(IMAGE) == IdentifiedSong("架空", songs[0])
 
 
@@ -221,7 +224,8 @@ def test_letters_of_another_size_are_not_learned(store, logs, width):
     song = SongIdentifier(FakeCutter(100), store, FakeOcr("架空", "", "", ""), songs, logs.append).identify(IMAGE)
     intro = SongIdentifier(FakeCutter(width), store, FakeOcr(), songs, logs.append)
     intro.learn(IMAGE, song)
-    assert intro.identify(IMAGE) is None
+    assert remembered(store, width) is None and remembered(store, 100) == "架空"
+    assert logs == []
 
 
 def test_a_near_title_is_not_learned(identify, store, logs):

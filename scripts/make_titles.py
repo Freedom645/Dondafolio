@@ -40,6 +40,12 @@ class NoMemory:
     def find_title(self, mask: np.ndarray) -> str | None:
         return None
 
+    def similar_titles(self, mask: np.ndarray) -> list[str]:
+        return []
+
+    def near_titles(self, mask: np.ndarray) -> list[str]:
+        return []
+
     def remember_title(self, title: str, mask: np.ndarray) -> bool:
         return False
 
