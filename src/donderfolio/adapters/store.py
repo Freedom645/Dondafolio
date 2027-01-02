@@ -6,7 +6,7 @@
     play_session  プレイ 1 回。演奏が始まった時点で作り、リザルトか中断で閉じる
     best_import   `scores.tsv` の取り込みが済んだスコアの種類。種類ごとに一度だけ取り込む
     game_best     選曲画面で見た、ゲームの自己ベスト。前に見たものより良いところがあるときだけ足す。
-                  利用者が取り消したときだけ消す
+                  利用者が取り消したときだけ消す。そのときの曲名の画像の形も持つ
     title_image   曲名の画像の形（白黒）と曲名の組。同じ曲名の別の曲は画像で区別できないので、`uid` は持たない
 
 **リザルトに至らなかったプレイもセッションとして残る**（`status='abandoned'`）。
@@ -32,6 +32,7 @@ from ..domain.best_update import (
     JudgedPlay,
     Judgment,
     SeenBest,
+    add_seen,
     forget,
     is_eligible,
     is_news,
@@ -47,7 +48,9 @@ from ..domain.play import SCORE_TYPES, PlayResult
 from ..domain.records import COURSES, UID_UNASSIGNED, Best, Music, course_name, crown_name
 from ..domain.timefmt import now_iso, parse_local, to_iso
 from ..domain.tweet import CrownUpdate, DayPlays
+from .vision.select import is_same_letters, letters_width_difference
 from .vision.title import SIZE_DIFFERENCE_MAX, is_same_title
+from .vision.title_features import difference, title_cells, title_columns
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS music (
@@ -108,7 +111,9 @@ CREATE TABLE IF NOT EXISTS game_best (
     combo INTEGER, renda INTEGER,
     crown INTEGER,               -- 譜面の王冠。どちらの種類で取ったものかは分からない
     play_id INTEGER NOT NULL,    -- 見たときに一番新しかった履歴。無ければ 0
-    seen_at TEXT NOT NULL        -- ISO 8601 + offset
+    seen_at TEXT NOT NULL,       -- ISO 8601 + offset
+    -- そのときの曲名の画像の形。title_image と同じ。列を足す前に取り込んだものは NULL
+    width INTEGER, height INTEGER, bits BLOB
 );
 CREATE INDEX IF NOT EXISTS game_best_chart ON game_best (uid, course);
 
@@ -123,7 +128,7 @@ CREATE TABLE IF NOT EXISTS title_image (
     shared INTEGER
 );
 
--- プレイ開始画面で決まらなかった曲名の画像の形。利用者が曲名を入力するために残す。同じ形は 1 行だけ
+-- プレイ開始画面か難易度の選択で決まらなかった曲名の画像の形。利用者が曲名を入力するために残す。同じ字は 1 行だけ
 CREATE TABLE IF NOT EXISTS unread_intro (
     id      INTEGER PRIMARY KEY AUTOINCREMENT,
     seen_at TEXT    NOT NULL,   -- 最後に見た時刻。YYYY-MM-DD HH:MM:SS
@@ -131,7 +136,8 @@ CREATE TABLE IF NOT EXISTS unread_intro (
     width   INTEGER NOT NULL,
     height  INTEGER NOT NULL,
     bits    BLOB    NOT NULL,   -- title_image と同じ
-    learned INTEGER NOT NULL    -- 1 なら、title_image から曲名が 1 つに決まる。一覧を出すたびに比べると遅いので残す
+    learned INTEGER NOT NULL,   -- 1 なら、title_image から曲名が 1 つに決まる。一覧を出すたびに比べると遅いので残す
+    screen  TEXT                -- 難易度の選択の字なら SCREEN_SELECT。プレイ開始画面なら NULL
 );
 """
 
@@ -152,7 +158,14 @@ GAME_BEST_COLUMNS = tuple(field.name for field in fields(GameBest))
 
 # play 表に後から足した列。無い古いデータベースには、この順に末尾へ足す
 ADDED_PLAY_COLUMNS = {"score_type": "TEXT", "support": "INTEGER", "auto": "INTEGER"}
-ADDED_COLUMNS = {"play": ADDED_PLAY_COLUMNS, "title_image": {"shared": "INTEGER"}}
+# どれも空でよい列にする。公開済みの版が、列を知らないまま同じファイルを読み書きできるようにするため
+ADDED_COLUMNS = {
+    "play": ADDED_PLAY_COLUMNS,
+    "title_image": {"shared": "INTEGER"},
+    "game_best": {"width": "INTEGER", "height": "INTEGER", "bits": "BLOB"},
+    "unread_intro": {"screen": "TEXT"},
+}
+SCREEN_SELECT = "select"
 
 STATUS_PLAYING = "playing"
 STATUS_DONE = "done"
@@ -255,6 +268,14 @@ class Recorded:
 
     play_id: int                # 履歴の番号
     update: BestUpdate | None   # 自己ベストの判定。対象にならない結果なら None
+
+
+@dataclass(frozen=True)
+class MovedBests:
+    """`Store.move_game_bests` の結果。"""
+
+    count: int  # 前の曲から除いた、譜面とスコアの種類の組の数
+    left: int  # 同じ字で取り込んでいたが、除いた後の自己ベストが分からないので残した組の数
 
 
 class Store:
@@ -473,14 +494,18 @@ class Store:
                                 [(score_type, now) for score_type in score_types])
 
     @_as_os_error("ゲームの自己ベストを記録できません")
-    def import_game_best(self, uid, course, seen):
-        """選曲画面で見た `GameBest` を取り込む。前に見たものより良いところが無ければ、何も変えずに False を返す。"""
+    def import_game_best(self, uid, course, seen, mask=None):
+        """選曲画面で見た `GameBest` を取り込む。前に見たものより良いところが無ければ、何も変えずに False を返す。
+
+        mask は、そのときの曲名の字の形。後で曲名を修正するときに使う。
+        """
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 前の値を読んでから書くまでに、割り込ませない
             if not is_news(seen, [_game_best(row) for row in self._game_bests(uid, course)]):
                 return False
             row = {"uid": uid, "course": course, **asdict(seen), "seen_at": now_iso(),
-                   "play_id": self.db.execute("SELECT COALESCE(MAX(id), 0) FROM play").fetchone()[0]}
+                   "play_id": self.db.execute("SELECT COALESCE(MAX(id), 0) FROM play").fetchone()[0],
+                   **({} if mask is None else _mask_row(mask))}
             self.db.execute(f"INSERT INTO game_best ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})", tuple(row.values()))
             before = self._find_best(uid, course, seen.score_type)
             best = merge_game_best(before, uid, course, seen)
@@ -495,6 +520,124 @@ class Store:
                 return set()
             return {tuple(row) for row in self.db.execute("SELECT DISTINCT uid, course, score_type FROM game_best")}
 
+    def movable_charts(self):
+        """`seen_charts` のうち、曲名の字の形が残っていて、曲名を修正できるもの。"""
+        with self.lock:
+            if "bits" not in self._columns("game_best"):  # 列を足す前の古いデータベース
+                return set()
+            return {tuple(row) for row in self.db.execute(
+                "SELECT DISTINCT uid, course, score_type FROM game_best WHERE bits IS NOT NULL")}
+
+    def game_best_mask(self, uid, course, score_type):
+        """譜面のそのスコアの種類を最後に取り込んだときの、曲名の字の形。残っていなければ None。"""
+        with self.lock:
+            return self._game_best_mask(uid, course, score_type)
+
+    def _game_best_mask(self, uid, course, score_type):
+        if "bits" not in self._columns("game_best"):
+            return None
+        masks = (_title_mask(row) for row in reversed(self._game_bests(uid, course)) if row["score_type"] == score_type)
+        return next((mask for mask in masks if mask is not None), None)
+
+    @_as_os_error("曲名を記録できません")
+    def move_game_bests(self, uid, course, score_type, songs, write):
+        """選曲画面から取り込んだ譜面の値を正しい曲 songs へ移し、前の曲と正しい曲の自己ベストと判定を求め直す。
+
+        残した曲名の字の形を、songs の曲名で覚える。別の曲名で覚えていれば置き換える。
+        前の曲の、ほかの譜面とスコアの種類に同じ字で取り込んだ値も、同じ間違いなので一緒に移す。
+        `songs` は、曲名が同じ曲のすべて。2 つ以上あればどの曲か決まらないので、前の曲から除くだけにする。
+        判定の変わった履歴の行を write に渡す。write が失敗するか、字の形が無いか、除いた後の値が分からなければ
+        （ValueError）、何も変えない。
+        """
+        with self.lock, self.db:
+            self.db.execute("BEGIN IMMEDIATE")  # 前の値を読んでから書くまでに、割り込ませない
+            mask = self._game_best_mask(uid, course, score_type)
+            if mask is None:
+                raise ValueError("曲名の画像が残っていないため、修正できません。「削除」を使ってください")
+            musics = self._register_songs(songs)
+            if uid in {music.uid for music in musics}:
+                raise ValueError("今と同じ曲名です")
+            target = musics[0].uid if len(musics) == 1 else None
+            moving = {}
+            for row in self.db.execute("SELECT * FROM game_best WHERE uid=? ORDER BY id", (uid,)).fetchall():
+                known = _title_mask(row)
+                if known is not None and _is_same_song(mask, known):
+                    moving.setdefault((row["course"], row["score_type"]), []).append(row["id"])
+            left = {chart for chart in moving if not self._is_replayable((uid, *chart))}
+            if (course, score_type) in left:
+                raise ValueError(
+                    "`scores.tsv` からインポートした値などが混ざっているため、修正した後の自己ベストが分かりません")
+            self._teach_title(songs[0].title, mask, overwrite=True)
+
+            courses = {chart[0] for chart in moving.keys() - left}
+            before = {(each, number): self._chart_state(each, number)
+                      for each in (uid, target) if each is not None for number in courses}
+            numbers = [(number,) for chart, rows in moving.items() if chart not in left for number in rows]
+            if target is None:
+                self.db.executemany("DELETE FROM game_best WHERE id=?", numbers)
+            else:
+                self.db.executemany("UPDATE game_best SET uid=? WHERE id=?", [(target, *number) for number in numbers])
+            changed = set()
+            for (each, number), state in before.items():
+                change = self._forget_seen if each == uid else self._add_seen
+                changed |= change(each, number, state)
+            write([dict(self.db.execute("SELECT * FROM play WHERE id=?", (play_id,)).fetchone())
+                   for play_id in sorted(changed)])
+            return MovedBests(len(moving) - len(left), len(left))
+
+    def _chart_state(self, uid, course):
+        """スコアの種類ごとの、対象になる履歴と、選曲画面で見たもの。見た記録を変える前に控える。"""
+        rows = {kind: self._eligible_rows(uid, course, kind) for kind in SCORE_TYPES}
+        return {kind: (found, self._seen_bests(uid, course, found)) for kind, found in rows.items()}
+
+    def _is_replayable(self, chart):
+        """譜面 chart の今の自己ベストが、残っている記録だけから求められるか。"""
+        uid, course, score_type = chart
+        rows, seen = self._chart_state(uid, course)[score_type]
+        try:
+            self._without_seen(chart, rows, seen, seen)
+        except ValueError:
+            return False
+        return True
+
+    def _without_seen(self, chart, rows, seen, left):
+        return forget(self._find_best(*chart), chart, [_result(row) for row in rows],
+                      imported=self._is_imported(chart[2]), seen=seen, left=left)
+
+    def _forget_seen(self, uid, course, before, required=None):
+        """選曲画面で見た記録を除いた後に、譜面の自己ベストと判定を求め直す。判定の変わった履歴の番号を返す。
+
+        before は、除く前の `_chart_state`。元の自己ベストが分からない種類はそのままにするが、required なら ValueError。
+        """
+        changed = set()
+        for kind, (rows, seen) in before.items():  # 王冠は、もう一方の種類の判定にも使っている
+            chart = uid, course, kind
+            try:
+                best, judgments = self._without_seen(chart, rows, seen, self._seen_bests(uid, course, rows))
+            except ValueError:
+                if kind == required:
+                    raise
+                continue  # もう一方の種類の自己ベストは変わらない。確かでない判定は直さない
+            self._put_or_delete_best(chart, best)
+            changed |= self._put_judgments(rows, judgments)
+        return changed
+
+    def _add_seen(self, uid, course, before):
+        """選曲画面で見た記録を足した後に、譜面の自己ベストと判定を求め直す。before は、足す前の `_chart_state`。"""
+        changed = set()
+        for kind, (rows, seen) in before.items():
+            chart = uid, course, kind
+            both = self._seen_bests(uid, course, rows)
+            added = list(both)
+            for look in seen:
+                added.remove(look)
+            best, judgments = add_seen(
+                self._find_best(*chart), chart, [JudgedPlay(_result(row), _judgment(row), False) for row in rows],
+                imported=self._is_imported(kind), seen=seen, added=added, both=both)
+            self._put_or_delete_best(chart, best)
+            changed |= self._put_judgments(rows, judgments)
+        return changed
+
     def forget_game_best(self, uid, course, score_type, write):
         """選曲画面から取り込んだ、譜面のそのスコアの種類の値と王冠を消し、残った記録から自己ベストと判定を求め直す。
 
@@ -504,24 +647,9 @@ class Store:
             self.db.execute("BEGIN IMMEDIATE")  # 前の値を読んでから書くまでに、割り込ませない
             if not any(row["score_type"] == score_type for row in self._game_bests(uid, course)):
                 raise ValueError("選曲画面から取り込んだ値がありません")
-            before = {}
-            for kind in SCORE_TYPES:  # 王冠は、もう一方の種類の判定にも使っている
-                rows = self._eligible_rows(uid, course, kind)
-                before[kind] = rows, self._seen_bests(uid, course, rows)
+            before = self._chart_state(uid, course)
             self.db.execute("DELETE FROM game_best WHERE uid=? AND course=? AND score_type=?", (uid, course, score_type))
-            changed = set()
-            for kind, (rows, seen) in before.items():
-                chart = uid, course, kind
-                try:
-                    best, judgments = forget(
-                        self._find_best(*chart), chart, [_result(row) for row in rows], imported=self._is_imported(kind),
-                        seen=seen, left=self._seen_bests(uid, course, rows))
-                except ValueError:
-                    if kind == score_type:
-                        raise
-                    continue  # もう一方の種類の自己ベストは変わらない。確かでない判定は直さない
-                self._put_or_delete_best(chart, best)
-                changed |= self._put_judgments(rows, judgments)
+            changed = self._forget_seen(uid, course, before, required=score_type)
             write([dict(self.db.execute("SELECT * FROM play WHERE id=?", (play_id,)).fetchone())
                    for play_id in sorted(changed)])
 
@@ -620,6 +748,7 @@ class Store:
         """利用者が決めた曲名でマスクを覚える。`(足したか, 同じ形で覚えていた別の曲名の列)` を返す。
 
         別の曲名があれば、overwrite のときだけ、その形を消して置き換える。そうでなければ何も変えない。
+        ほかの画面で覚えた字も、同じ字とみなせれば同じ形とする。残すと、その画面では前の曲名に決まるため。
         from_result は、リザルト画面の形か。そうなら、数値にして送れるようにする。
         """
         with self.lock, self.db:
@@ -629,25 +758,25 @@ class Store:
     def _teach_title(self, title, mask, overwrite, from_result=False):
         """`teach_title` の中身。トランザクションの中で呼ぶ。"""
         known = self._rows_like("title_image", mask)
-        others = sorted({row["title"] for row in known} - {title})
+        wrong = [row for row in self._rows_similar("title_image", mask) if row["title"] != title]
+        others = sorted({row["title"] for row in wrong})
         if others and not overwrite:
             return False, others
-        self.db.executemany("DELETE FROM title_image WHERE id=?",
-                            [(row["id"],) for row in known if row["title"] != title])
+        self.db.executemany("DELETE FROM title_image WHERE id=?", [(row["id"],) for row in wrong])
         added = all(row["title"] != title for row in known)
         if added:
             self._put_title(title, mask)
         if from_result and "shared" in self._columns("title_image"):  # 古いデータベースにコマンドで教えると、列が無い
+            # 同じ形を選曲画面などで先に覚えていても、送るのはリザルト画面の字だけにする
             self.db.executemany(
-                "UPDATE title_image SET shared=0 WHERE id=? AND shared IS NULL",
-                [(row["id"],) for row in self._rows_like("title_image", mask) if row["title"] == title])
-        self._judge_intros([mask, *(_title_mask(row) for row in known if row["title"] != title)])
+                "UPDATE title_image SET shared=0, width=:width, height=:height, bits=:bits WHERE id=:id AND shared IS NULL",
+                [{"id": row["id"], **_mask_row(mask)} for row in self._rows_like("title_image", mask) if row["title"] == title])
+        self._judge_intros([mask, *(_title_mask(row) for row in wrong)])
         return added, others
 
     def _put_title(self, title, mask):
-        height, width = mask.shape
-        self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (?,?,?,?)",
-                        (title, width, height, np.packbits(mask > 0).tobytes()))
+        self.db.execute("INSERT INTO title_image (title, width, height, bits) VALUES (:title, :width, :height, :bits)",
+                        {"title": title, **_mask_row(mask)})
 
     def taught_titles(self):
         """利用者がリザルト画面の字に付けた `(曲名, マスク, 送るフォームを開いた形式の版。開いていなければ 0)`。新しい順。"""
@@ -671,6 +800,30 @@ class Store:
             titles = self._titles_like(mask)
         return titles.pop() if len(titles) == 1 else None
 
+    @_as_os_error("学習済みの曲名を読み込めません")
+    def similar_titles(self, mask):
+        """写り方の少し違う、ほかの画面の字も同じとみなすときに、当てはまる曲名の全部。"""
+        with self.lock:
+            return sorted({row["title"] for row in self._rows_similar("title_image", mask)})
+
+    @_as_os_error("学習済みの曲名を読み込めません")
+    def near_titles(self, mask):
+        """1 字 4×4 の升目で比べると mask に近い形で覚えた曲名の全部。どの画面の字とも比べられるが、似た曲も入る。"""
+        with self.lock:
+            rows = self.db.execute("SELECT * FROM title_image").fetchall()
+        shrunk, near = {}, set()
+        for row in rows:
+            title = row["title"]
+            known = None if title in near else _title_mask(row)
+            if known is None:
+                continue
+            columns = title_columns(title)
+            if columns not in shrunk:
+                shrunk[columns] = title_cells(mask, title)
+            if difference(shrunk[columns], title_cells(known, title)) <= 1:
+                near.add(title)
+        return sorted(near)
+
     def _titles_like(self, mask):
         """マスクと同じと判定された曲名の集合。"""
         return {row["title"] for row in self._rows_like("title_image", mask)}
@@ -686,34 +839,55 @@ class Store:
         masks = [(row, _title_mask(row)) for row in rows]
         return [row for row, known in masks if known is not None and is_same_title(mask, known)]
 
-    # ---- 曲名の決まらなかったプレイ開始画面 ----
+    def _rows_similar(self, table, mask):
+        """写り方の少し違う、ほかの画面の字も同じとみなしたときの、title_image 表か unread_intro 表の行。"""
+        width = mask.shape[1]
+        reach = letters_width_difference(width)
+        rows = self.db.execute(
+            f"SELECT * FROM {table} WHERE width BETWEEN ? AND ?", (width - reach, width + reach)).fetchall()
+        masks = [(row, _title_mask(row)) for row in rows]
+        return [row for row, known in masks if known is not None and _is_same_song(mask, known)]
 
-    @_as_os_error("プレイ開始画面の曲名を保存できません")
-    def keep_intro(self, mask, seen_at):
-        """プレイ開始画面の曲名の形を残し、番号を返す。同じ形があれば、足さずに時刻だけを新しくする。"""
+    # ---- 曲名の決まらなかったプレイ開始画面と難易度の選択 ----
+
+    @_as_os_error("不明な曲名を保存できません")
+    def keep_intro(self, mask, seen_at, *, learned=None, screen=None):
+        """曲名の字の形を残し、番号を返す。同じ字があれば、足さずに時刻だけを新しくする。
+
+        learned は、覚えた字だけで曲名が決まるか。省けば、ここで比べる。screen は unread_intro 表の列と同じ。
+        """
         with self.lock, self.db:
             self.db.execute("BEGIN IMMEDIATE")  # 調べてから書くまでに、割り込ませない
-            known = self._rows_like("unread_intro", mask)
+            learned = self._is_learned(mask) if learned is None else learned
+            # 一覧に出ない行にまとめると、決まらないのに教えられなくなる
+            known = [row for row in self._rows_similar("unread_intro", mask) if bool(row["learned"]) == learned]
             if known:
                 self.db.execute("UPDATE unread_intro SET seen_at=? WHERE id=?", (seen_at, known[0]["id"]))
                 return known[0]["id"]
-            height, width = mask.shape
             return self.db.execute(
-                "INSERT INTO unread_intro (seen_at, width, height, bits, learned) VALUES (?,?,?,?,?)",
-                (seen_at, width, height, np.packbits(mask > 0).tobytes(), self._is_learned(mask))).lastrowid
+                "INSERT INTO unread_intro (seen_at, width, height, bits, learned, screen)"
+                " VALUES (:seen_at, :width, :height, :bits, :learned, :screen)",
+                {"seen_at": seen_at, "learned": learned, "screen": screen, **_mask_row(mask)}).lastrowid
 
     def _judge_intros(self, masks):
-        """masks の形で覚えた曲名を変えた後に、同じ形のプレイ開始画面の learned を直す。トランザクションの中で呼ぶ。"""
+        """masks の形で覚えた曲名を変えた後に、同じ字の行の learned を直す。トランザクションの中で呼ぶ。"""
         if not self._columns("unread_intro"):  # 表を足す前の古いデータベースに、コマンドで教えた
             return
-        rows = {row["id"]: row for mask in masks for row in self._rows_like("unread_intro", mask)}
+        rows = {row["id"]: row for mask in masks for row in self._rows_similar("unread_intro", mask)}
         self.db.executemany("UPDATE unread_intro SET learned=? WHERE id=?",
                             [(self._is_learned(_title_mask(row)), number) for number, row in rows.items()])
 
     def _is_learned(self, mask):
-        return len(self._titles_like(mask)) == 1
+        titles = self._titles_like(mask) or {row["title"] for row in self._rows_similar("title_image", mask)}
+        return len(titles) == 1
 
-    @_as_os_error("プレイ開始画面の曲名を保存できません")
+    @_as_os_error("学習した曲名を記録できません")
+    def mark_learned(self, numbers):
+        """番号が numbers の行は、曲名が決まるようになったので、`unread_intros` に出さない。"""
+        with self.lock, self.db:
+            self.db.executemany("UPDATE unread_intro SET learned=1 WHERE id=?", [(number,) for number in numbers])
+
+    @_as_os_error("不明な曲名を保存できません")
     def link_intro(self, intro_id, play_id):
         """残したプレイ開始画面と、同じプレイの履歴を結び付ける。"""
         with self.lock, self.db:
@@ -727,9 +901,9 @@ class Store:
         return [mask for mask in masks if mask is not None]
 
     def unread_intros(self):
-        """まだ曲名の決まらないプレイ開始画面。新しい順。
+        """まだ曲名の決まらないプレイ開始画面と難易度の選択。新しい順。
 
-        `id`・`seen_at`・`title`（同じプレイの履歴の曲名。無ければ None）・`mask` の辞書の列。
+        `id`・`seen_at`・`title`（同じプレイの履歴の曲名。無ければ None）・`mask`・`select`（難易度の選択か）の辞書の列。
         """
         with self.lock:
             if not self._columns("unread_intro"):  # 表を足す前の古いデータベース
@@ -738,7 +912,9 @@ class Store:
                 "SELECT i.*, p.title FROM unread_intro i LEFT JOIN play p ON p.id = i.play_id"
                 " WHERE i.learned = 0 ORDER BY i.seen_at DESC, i.id DESC").fetchall()
         masks = [(row, _title_mask(row)) for row in rows]
-        return [{"id": row["id"], "seen_at": row["seen_at"], "title": row["title"], "mask": mask}
+        # 列を足す前の古いデータベースには、screen が無い
+        return [{"id": row["id"], "seen_at": row["seen_at"], "title": row["title"], "mask": mask,
+                 "select": dict(row).get("screen") == SCREEN_SELECT}
                 for row, mask in masks if mask is not None]
 
     # ---- セッション ----
@@ -1016,6 +1192,17 @@ def _music(row):
     return Music(row["uid"], row["id"] or "", row["title"] or "", row["subtitle"] or "",
                  row["genre"] if row["genre"] is not None else -1,
                  tuple(row[f"star{i}"] or 0 for i in range(5)))
+
+
+def _is_same_song(mask, known):
+    """同じ曲名の字か。写り方の少し違う、ほかの画面の字でもよい。"""
+    return is_same_title(mask, known) or is_same_letters(mask, known)
+
+
+def _mask_row(mask):
+    """マスクを title_image 表の列にする。`_title_mask` の逆。"""
+    height, width = mask.shape
+    return {"width": width, "height": height, "bits": np.packbits(mask > 0).tobytes()}
 
 
 def _title_mask(row):

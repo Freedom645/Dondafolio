@@ -52,6 +52,15 @@ def same_titles(text: str, musics: Iterable[Music]) -> list[str]:
     return [title for title in dict.fromkeys(music.title for music in musics) if read and normalize(title) == read]
 
 
+def is_one_letter_apart(title: str, other: str) -> bool:
+    """そろえた形が、1 字の置き換え・追加・欠けだけの違いか。同じときも真。"""
+    a, b = sorted((normalize(title), normalize(other)), key=len)
+    if len(b) - len(a) > 1:
+        return False
+    start = next((index for index, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), len(a))
+    return b[start + 1 :] in (a[start:], a[start + 1 :])
+
+
 def search_titles(text: str, titles: Iterable[str]) -> list[str]:
     """利用者が打った text を含む曲名。同じもの、text で始まるもの、ほかの順。text が空ならすべて。
 

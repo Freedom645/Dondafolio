@@ -3,7 +3,8 @@ from dataclasses import replace
 
 import pytest
 
-from donderfolio.domain.best_update import update_best
+from donderfolio.domain.best_update import JudgedPlay, Judgment, SeenBest, add_seen, rejudge, update_best
+from donderfolio.domain.game_best import GameBest
 from donderfolio.domain.play import PlayResult
 from donderfolio.domain.records import UID_UNASSIGNED, Best
 
@@ -69,3 +70,39 @@ def test_ineligible_result(changes):
 @pytest.mark.parametrize("uid", [None, UID_UNASSIGNED])
 def test_result_without_a_song(uid):
     assert update_best(None, uid, PLAY) is None
+
+
+# ---- 選曲画面で見た値が、後からこの譜面のものだと分かったとき ----
+
+CHART = (7, 3, "通常")
+LOW, HIGH = replace(PLAY, score=700000, crown=2), replace(PLAY, score=850000)
+SEEN = SeenBest(GameBest("通常", 800000, 420, 20, 10, 300, 55, 3), 1)  # LOW の後、HIGH の前に見た
+HIGHER = replace(SEEN, best=replace(SEEN.best, score=900000))
+
+
+def judged():
+    """LOW、HIGH の順に遊んだときの、自己ベストと判定。"""
+    best, judgments = rejudge(None, CHART, [JudgedPlay(play, Judgment(), True) for play in (LOW, HIGH)], imported=False)
+    return best, [JudgedPlay(play, judgment, False) for play, judgment in zip((LOW, HIGH), judgments, strict=True)]
+
+
+def test_a_value_seen_between_plays_is_added_in_order():
+    best, plays = judged()
+    added, judgments = add_seen(best, CHART, plays, imported=False, seen=[], added=[SEEN], both=[SEEN])
+    assert (added.score, added.crown, added.play_count) == (850000, 3, 2)
+    assert judgments == [Judgment(None, 700000, True, True, True), Judgment(800000, 850000, True, False, False)]
+    added, [_, last] = add_seen(best, CHART, plays, imported=False, seen=[], added=[HIGHER], both=[HIGHER])
+    assert (added.score, added.crown, added.play_count) == (900000, 3, 2)
+    assert last == Judgment(900000, 900000, False, False, False)
+
+
+def test_only_certain_judgments_change_when_the_old_best_is_unknown():
+    """`scores.tsv` の値が混ざっているときは、始めからはやり直さず、更新だったものを取り消すだけ。"""
+    best, plays = judged()
+    best = replace(best, score=950000)
+    assert add_seen(best, CHART, plays, imported=True, seen=[], added=[HIGHER], both=[HIGHER]) == (
+        best, [plays[0].judgment, Judgment(900000, 900000, False, False, False)])
+    # 王冠は種類によらないので、もう一方の種類で見たものも比べる。スコアは比べない
+    other = replace(HIGHER, best=replace(HIGHER.best, score_type="真打"))
+    assert add_seen(best, CHART, plays, imported=True, seen=[], added=[other], both=[other]) == (
+        best, [plays[0].judgment, replace(plays[1].judgment, new_crown=False)])

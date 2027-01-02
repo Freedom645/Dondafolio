@@ -9,6 +9,7 @@ from donderfolio.domain.records import Music
 from donderfolio.domain.song_match import (
     NUMERALS,
     SongMatch,
+    is_one_letter_apart,
     match_partial,
     match_song,
     match_subtitle,
@@ -38,11 +39,61 @@ class IdentifiedSong:
     music: Music | None  # その曲名の曲が 2 つ以上あれば None
     # 確かに決まったときの、曲名の字の形。近い曲名に決まっただけなら None
     mask: np.ndarray | None = field(default=None, compare=False, repr=False)
-    hinted: bool = field(default=False, compare=False)  # 同梱した粗い特徴から決めたか
+    hinted: bool = field(default=False, compare=False)  # 粗い特徴から決めたか。同梱したものか、覚えた字の升目
+
+
+class LearnedTitles:
+    """覚えた字と、同梱した粗い特徴 hints だけから曲名を決める。OCR は使わない。titles は今の楽曲リストの曲名。
+
+    recall と guess は、確かでなければ None。覚えた字を読めなければ OSError。
+    """
+
+    def __init__(self, memory: TitleMemory, titles: Iterable[str], hints: TitleHints | None = None) -> None:
+        self._memory = memory
+        self._titles = frozenset(titles)
+        self._hints = hints
+
+    def recall(self, mask: np.ndarray) -> str | None:
+        """同じ字とみなせる形で覚えた曲名。写り方の違う、ほかの画面で覚えた字も使う。"""
+        title = self._memory.find_title(mask)
+        if title is None:
+            similar = set(self._memory.similar_titles(mask))
+            if len(similar) != 1 or self._fitting(similar, mask) != similar or self._hinted(mask) - similar:
+                return None
+            [title] = similar
+        return title if title in self._titles and self.numbered(title, mask) == title else None
+
+    def guess(self, mask: np.ndarray) -> str | None:
+        """粗い特徴の近い曲名。OCR でも決まらないときだけ使う。誤りを固定しないよう、字の形は覚えないこと。"""
+        hinted = self._hinted(mask)
+        near = hinted | self._fitting(self._memory.near_titles(mask), mask)
+        if len(near) != 1:
+            return None
+        [title] = near
+        if title not in self._titles or self.numbered(title, mask) != title:
+            return None
+        # 1 字違いの曲の片方だけを覚えていると、もう片方をそれに取り違える。同梱した特徴は、似た曲を除いて作ってある
+        if not hinted and any(is_one_letter_apart(title, other) for other in self._titles if other != title):
+            return None
+        return title
+
+    def numbered(self, title: str, mask: np.ndarray) -> str | None:
+        """終わりの Ⅰ・Ⅱ・Ⅲ だけが title と違う曲があれば、字の形に合うほうの曲名。無ければ title のまま。"""
+        if not title.endswith(NUMERALS):
+            return title
+        numbered = {NUMERALS.index(other[-1]) + 1: other for other in self._titles
+                    if other.endswith(NUMERALS) and other[:-1] == title[:-1]}
+        return title if len(numbered) < 2 else numbered.get(count_numeral_lines(mask))
+
+    def _hinted(self, mask: np.ndarray) -> set[str]:
+        return set() if self._hints is None else self._fitting(self._hints.near_titles(mask), mask)
+
+    def _fitting(self, titles: Iterable[str], mask: np.ndarray) -> set[str]:
+        return {title for title in titles if _fits(title, mask.shape[1])}
 
 
 class SongIdentifier:
-    """覚えた曲名の画像で引き、引けなければ OCR で読む。それでも決まらなければ hints で探す。musics は今の楽曲リスト。"""
+    """覚えた曲名の画像で引き、引けなければ OCR で読む。それでも決まらなければ粗い特徴で探す。musics は今の楽曲リスト。"""
 
     def __init__(self, cutter: TitleCutter, memory: TitleMemory, ocr: TextReader,
                  musics: Iterable[Music], log: Callable[[str], object], hint: str = "",
@@ -58,7 +109,7 @@ class SongIdentifier:
         self._log = log
         self._hint = hint
         self._detail = detail
-        self._hints = hints
+        self._learned = LearnedTitles(memory, (music.title for music in self._musics), hints)
 
     def identify(self, image: np.ndarray, known: bool = False) -> IdentifiedSong | None:
         """image は取り込んだままの、リザルト画面の BGR の画像。分からなければ、理由をログに渡して None。
@@ -75,14 +126,20 @@ class SongIdentifier:
 
     def _recall(self, mask: np.ndarray) -> IdentifiedSong | None:
         try:
-            title = self._memory.find_title(mask)
+            title = self._learned.recall(mask)
         except OSError as error:
             self._log(f"学習データの読み込みに失敗: {error}")
             return None
+        return None if title is None else IdentifiedSong(title, self._only_music(title), mask)
+
+    def recalls(self, mask: np.ndarray) -> bool:
+        """覚えた字だけで、OCR を使わずに曲名が決まるか。"""
+        return self._recall(mask) is not None
+
+    def _only_music(self, title: str) -> Music | None:
+        """曲名が title の曲。2 つ以上あれば None。"""
         found = [music for music in self._musics if music.title == title]
-        if title is None or not found or self._numbered(title, mask) != title:
-            return None
-        return IdentifiedSong(title, found[0] if len(found) == 1 else None, mask)
+        return found[0] if len(found) == 1 else None
 
     def _read(self, cut: CutTitle, known: bool) -> IdentifiedSong | None:
         texts: list[str] = []
@@ -113,7 +170,7 @@ class SongIdentifier:
             return self._give_up(f"認識結果が不一致 {sorted(titles)}", texts, known)
         if not titles:
             partial = match_partial(read, self._musics, lambda title: _fits(title, width))
-            if partial is not None and self._numbered(partial.title, cut.mask) == partial.title:
+            if partial is not None and self._learned.numbered(partial.title, cut.mask) == partial.title:
                 return IdentifiedSong(partial.title, partial.music)
             guessed = self._guess(cut.mask)
             if guessed is not None:
@@ -127,38 +184,26 @@ class SongIdentifier:
         return IdentifiedSong(matches[0].title, matches[0].music, cut.mask if exact else None)
 
     def _guess(self, mask: np.ndarray) -> IdentifiedSong | None:
-        """同梱した粗い特徴から決めた曲。誤りを固定しないよう、字の形は覚えない。"""
-        if self._hints is None:
+        """粗い特徴から決めた曲。誤りを固定しないよう、字の形は覚えない。"""
+        try:
+            title = self._learned.guess(mask)
+        except OSError:  # 理由は _recall が知らせた
             return None
-        near = {title for title in self._hints.near_titles(mask) if _fits(title, mask.shape[1])}
-        if len(near) != 1:
+        if title is None:
             return None
-        title = near.pop()
-        found = [music for music in self._musics if music.title == title]
-        if not found or self._numbered(title, mask) != title:
-            return None
-        self._detail(f"標準の曲名データから特定: {title}")
-        return IdentifiedSong(title, found[0] if len(found) == 1 else None, hinted=True)
+        self._detail(f"標準の曲名データか、学習した字の粗い形から特定: {title}")
+        return IdentifiedSong(title, self._only_music(title), hinted=True)
 
     def _match(self, text: str, mask: np.ndarray) -> SongMatch | None:
         """読み text から決めた曲名。Ⅰ・Ⅱ・Ⅲ だけが違う曲があれば、OCR ではなく字の形で見分ける。"""
         match = match_song(text, self._musics)
-        if match is not None and self._numbered(match.title, mask) == match.title:
+        if match is not None and self._learned.numbered(match.title, mask) == match.title:
             return match
         numbered = numbered_titles(text, (music.title for music in self._musics))
         title = numbered.get(count_numeral_lines(mask)) if numbered else None
         if title is None:
             return None
-        found = [music for music in self._musics if music.title == title]
-        return SongMatch(title, False, found[0] if len(found) == 1 else None)
-
-    def _numbered(self, title: str, mask: np.ndarray) -> str | None:
-        """終わりの Ⅰ・Ⅱ・Ⅲ だけが title と違う曲があれば、字の形に合うほうの曲名。無ければ title のまま。"""
-        if not title.endswith(NUMERALS):
-            return title
-        numbered = {NUMERALS.index(music.title[-1]) + 1: music.title for music in self._musics
-                    if music.title.endswith(NUMERALS) and music.title[:-1] == title[:-1]}
-        return title if len(numbered) < 2 else numbered.get(count_numeral_lines(mask))
+        return SongMatch(title, False, self._only_music(title))
 
     def learn(self, image: np.ndarray, song: IdentifiedSong) -> None:
         """identify で決まらなかった image の字を、別の画面で確かに決まった song の曲名で覚える。

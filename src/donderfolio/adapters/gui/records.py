@@ -57,7 +57,7 @@ class Records:
     bests: Sequence[Row] = ()
     plays: Sequence[Row] = ()
     targets: Sequence[PlayToName] = ()  # plays と同じ順
-    intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面。INTRO_COLUMNS の順
+    intros: Sequence[Row] = ()  # 曲名の決まらなかったプレイ開始画面と選曲画面。INTRO_COLUMNS の順
     unread: Sequence[UnreadIntro] = ()  # intros と同じ順
     taught: Sequence[TaughtTitle] = ()  # 数値にして送れる曲
     imports: Sequence[ImportedChart | None] = ()  # bests と同じ順。選曲画面から取り込んだ値が無ければ None
@@ -75,16 +75,16 @@ def read_records(folder: Path, play_limit: int) -> Records:
     with closing(Store(path, existing=True)) as store:
         plays = store.plays(play_limit)
         intros = store.unread_intros()
-        bests, seen = store.bests(), store.seen_charts()
+        bests, seen, movable = store.bests(), store.seen_charts(), store.movable_charts()
         charts = [(best["uid"], best["course"], best["score_type"]) for best in bests]
         return Records(
             [_row(best, _BEST) for best in bests],
             [_row(play, _PLAY) for play in plays],
             [to_play(play) for play in plays],
             [(intro["seen_at"], intro["title"] or "") for intro in intros],
-            [UnreadIntro(intro["mask"]) for intro in intros],
+            [UnreadIntro(intro["mask"], intro["select"]) for intro in intros],
             pick_titles(store),
-            [ImportedChart(*chart) if chart in seen else None for chart in charts],
+            [ImportedChart(*chart, chart in movable) if chart in seen else None for chart in charts],
             [play["shot"] for play in plays],
             [BestScore(*chart, best["score"]) for chart, best in zip(charts, bests, strict=True)],
         )
