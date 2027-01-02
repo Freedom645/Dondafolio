@@ -637,7 +637,7 @@ def test_the_stream_page_cannot_be_opened_while_closing():
 
 
 def test_how_long_other_computers_can_look_is_explained():
-    for words in ("同一ネットワークからのアクセスを許可", "アプリを開いている間", "監視していなくても", "誰でもプレイ履歴とログを見られます"):
+    for words in ("同一ネットワークからのアクセスを許可", "アプリを開いている間", "監視していなくても", "誰でもプレイ履歴とログを閲覧できます"):
         assert words in STREAM_LAN_TEXT
 
 
@@ -732,8 +732,8 @@ def test_records_can_be_read_again_while_monitoring():
 
 
 def test_helping_is_explained_as_optional():
-    for words in ("ほかの利用者", "協力は任意", "送らなくても", "アプリのバージョン、曲名、曲名の字を粗い数値にしたものだけ",
-                  "画像、プレイヤー名、スコアは送りません", "次のバージョンのアプリに入れて公開", "取り消すことはできません"):
+    for words in ("ほかの利用者", "協力は任意", "送らない場合も", "アプリのバージョン、曲名、曲名の文字を粗い数値に変換したデータのみ",
+                  "画像、プレイヤー名、スコアは送られません", "次のバージョンのアプリに含めて公開", "取り消しはできません"):
         assert words in SHARING
 
 
@@ -1297,7 +1297,7 @@ def test_the_screenshot_key_and_sound_are_chosen_only_when_used(tmp_path, prefer
         presenter.open(replace(preferences.default, updates_asked=True))
         window._settings.invoke()
         dialog = window._dialog
-        assert {"キーを押したときにスクリーンショットを保存", "保存したときに音を鳴らす（配信に音が入ることがあります）"} <= set(
+        assert {"キーを押したときにスクリーンショットを保存", "保存したときに音を鳴らす（配信に音が入る場合があります）"} <= set(
             texts(dialog.pages[SettingsTab.RECORDING]))
         assert window._root.tk.splitlist(dialog.screenshot_key.cget("values")) == tuple(f"F{number}" for number in range(1, 12))
         choices = (dialog.screenshot_key, dialog.screenshot_sound)

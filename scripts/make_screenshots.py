@@ -109,7 +109,7 @@ def main() -> None:
         for best in BESTS:
             row = {"スコアの種類": "真打", **dict(zip(NAMES, best, strict=True))}
             rows.append(tuple(str(row.get(column, "")) for column in BEST_COLUMNS))
-        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります", "", "", INTRO_TAB)
+        window.show_records(Records(rows, []), f"{len(rows)} 件。ゲーム内の自己ベストとは異なる場合があります。", "", "", INTRO_TAB)
         tabs().select(1)
         grab(root, "bests.png")
         window.show_chart_table(ChartView(chart_rows(), f"{len(CHARTS)} 件。スコアの種類: 真打"))

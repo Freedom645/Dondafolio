@@ -151,7 +151,7 @@ def test_undoing_from_the_window(folder):
     before = folder.contents()
     delete.act()
     assert window.undo.summary == f"{DRUM}  架空の副題  おに  真打 900000  ゲームの王冠 フルコンボ"
-    for words in ("消えるもの: 選曲画面から取り込んだ", "「ゲームの王冠」", "残るもの: プレイ履歴"):
+    for words in ("削除されるもの: 選曲画面から取り込んだ", "「ゲームの王冠」", "残るもの: プレイ履歴"):
         assert words in window.undo.explanation
     assert folder.contents() == before and len(folder.bests()) == 2  # 尋ねただけ
     window.actions.undo_import()

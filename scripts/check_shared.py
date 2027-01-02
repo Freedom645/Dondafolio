@@ -138,7 +138,7 @@ def decode(text: str, title: str) -> Cells:
 
 def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Cells]], bundled: Mapping[str, Cells],
           drawn: Mapping[str, Cells]) -> list[Verdict]:
-    """届いた曲ごとの判定。own は作者の画面のデータ、drawn はリストの全曲をフォントで描いたデータ。"""
+    """届いた曲ごとの判定。own は開発者の画面のデータ、drawn はリストの全曲をフォントで描いたデータ。"""
     verdicts = []
     for title, cells in sorted(received.items()):
         if title in bundled:
@@ -149,7 +149,7 @@ def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Ce
         if any(difference(a, b) > 1 for i, a in enumerate(cells) for b in cells[i + 1:]):
             problems.append("同じ曲名で、違う形が届いている")
         if any(difference(a, b) > 1 for a in cells for b in mine):
-            problems.append("作者の画面の形と違う")
+            problems.append("開発者の画面の形と違う")
         mean = np.mean([*cells, *mine], axis=0)
         others = {**{other: np.mean(shapes, axis=0) for other, shapes in received.items()}, **bundled}
         near = sorted(other for other, shape in others.items() if other != title and difference(mean, stretch(shape, title)) <= APART_MIN)
@@ -163,17 +163,17 @@ def judge(received: Mapping[str, Sequence[Cells]], own: Mapping[str, Sequence[Ce
         place = _place(title, mean, drawn)
         if place > 1 and not mine:
             problems.append(f"曲名をフォントで描いた形との近さが、字数の近い曲の中で {place} 番目")
-        count = f"回答 {len(cells)} 件" + (f"、作者の画面 {len(mine)} 枚" if mine else "")
+        count = f"回答 {len(cells)} 件" + (f"、開発者の画面 {len(mine)} 枚" if mine else "")
         if problems:
             result = HOLD
         elif mine:
             result = OK
         elif len(cells) >= 2:
             result = CANDIDATE
-            problems = ["作者の画面が無い。別の人の回答かは区別できない"]
+            problems = ["開発者の画面が無い。別の人の回答かは区別できない"]
         else:
             result = HOLD
-            problems = ["1 件だけで、作者の画面も無い"]
+            problems = ["1 件だけで、開発者の画面も無い"]
         verdicts.append(Verdict(title, result, (count, *problems), (*cells, *mine)))
     return verdicts
 
@@ -213,7 +213,7 @@ def draw_titles(titles: Iterable[str]) -> dict[str, Cells]:
 
 
 def read_own(folders: Iterable[tuple[Path, Path]], wanted: set[str]) -> dict[str, list[Cells]]:
-    """作者が撮ったリザルト画像と、曲名の入った plays.tsv から。"""
+    """開発者が撮ったリザルト画像と、曲名の入った plays.tsv から。"""
     own: dict[str, list[Cells]] = {}
     for folder, answers in folders:
         titles = {row["stamp"]: row["title"] for _, row in read_rows(answers, ["stamp", "title"], [], AnswerFileError)}
@@ -245,7 +245,7 @@ def main(arguments: Sequence[str], draw: Callable[[Iterable[str]], dict[str, Cel
     source.add_argument("responses", type=Path, nargs="?", metavar="<回答.csv>")
     source.add_argument("--issues", metavar="<OWNER/非公開リポジトリ>", help="CSV の代わりに、届いた Issue を gh で読む")
     parser.add_argument("--images", type=Path, nargs=2, action="append", default=[], metavar=("<画像のフォルダ>", "<plays.tsv>"),
-                        help="作者が撮った画像。何組でも指定できる")
+                        help="開発者が撮った画像。何組でも指定できる")
     parser.add_argument("--add", nargs="+", default=[], metavar="<曲名>", help="標準の曲名データに足す曲")
     options = parser.parse_args(arguments)
 

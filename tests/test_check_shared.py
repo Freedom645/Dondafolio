@@ -140,7 +140,7 @@ def test_only_what_matches_the_own_screen_is_good():
 
 @pytest.mark.parametrize(("options", "reason"), [
     ({"received": {SONG: [DRAWN[SONG], DRAWN[FLUTE]]}}, "違う形が届いている"),
-    ({"received": {SONG: [DRAWN[FLUTE]] * 2}, "own": {SONG: [DRAWN[SONG]]}}, "作者の画面の形と違う"),
+    ({"received": {SONG: [DRAWN[FLUTE]] * 2}, "own": {SONG: [DRAWN[SONG]]}}, "開発者の画面の形と違う"),
     ({"received": {SONG: [DRAWN[SONG]] * 2, FLUTE: [DRAWN[SONG]]}}, f"ほかの曲のデータと近い: {FLUTE}"),
     ({"received": {SONG: [DRAWN[SONG]] * 2}, "bundled": {OLD: DRAWN[SONG]}}, f"ほかの曲のデータと近い: {OLD}"),
     ({"received": {SONG: [DRAWN[SONG]] * 2}, "drawn": DRAWN | {DRUM: DRAWN[SONG]}}, f"見分けられない曲がある: {DRUM}"),

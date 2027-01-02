@@ -115,81 +115,78 @@ SAVE_UPDATED_TEXT = "更新したときだけ"
 SAVE_BEST_TEXT = "ベストスコア"
 SAVE_CROWN_TEXT = "王冠"
 SCREENSHOT_TEXT = "キーを押したときにスクリーンショットを保存"
-SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入ることがあります）"
+SCREENSHOT_SOUND_TEXT = "保存したときに音を鳴らす（配信に音が入る場合があります）"
 STREAM_TEXT = "OBS・スマホ向けの表示ページを使う"
 STREAM_KEYS_TEXT = "入力表示を使用する"
 # 入力表示を出す場面の文言。この順に並べる
 STREAM_KEYS_SCENES = {
     KeyScene.PLAYING: "プレイ中だけ",
-    KeyScene.FRONT: "ゲームが前面にある間",
-    KeyScene.ALWAYS: "常に\n（ほかのアプリで打った字のうち、割り当てたキーと同じものも、表示ページに出ます）",
+    KeyScene.FRONT: "ゲームにフォーカス中だけ",
+    KeyScene.ALWAYS: "常に",
 }
 STREAM_LAN_TEXT = (
     "同一ネットワークからのアクセスを許可\n"
-    "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを見られます）"
+    "（アプリを開いている間は、監視していなくても、同じネットワークの誰でもプレイ履歴とログを閲覧できます）"
 )
 STREAM_SHOTS_TEXT = (
     "リザルト画像も見られるようにする\n"
-    "（アクセスを許可していると、同じネットワークの誰でも画像を見られます。画像にはプレイヤー名が写ります）"
+    "（アクセスを許可している場合、同じネットワークの誰でも画像を閲覧できます。画像にはプレイヤー名が写ります）"
 )
 STREAM_HIDE_NAME_TEXT = "プレイヤー名を隠す"
 BACKUP_FOLDER_TEXT = "バックアップ先フォルダ"
 BACKUP_IMAGES_TEXT = "リザルト画像も含める"
 BACKUP_AUTO_TEXT = "監視を止めたときに自動で書き出す"
-BACKUP_NOTE = (
-    "Google ドライブや OneDrive の同期フォルダを選ぶと、クラウドにも残せます。\n"
-    "リザルト画像にはプレイヤー名が写ります。"
-)
+BACKUP_NOTE = "Google ドライブや OneDrive の同期フォルダを選ぶと、クラウドにも保存できます。"
 DEVELOPER_TEXT = "開発者向けの機能を使う"
 SWITCH_TEXTS = {SwitchTarget.PREVIEW: "確認用（preview）に更新", SwitchTarget.FORMAL: "正式版に戻す"}
 SWITCH_WARNINGS = {
-    SwitchTarget.PREVIEW: "公開前の確認用のアプリです。不具合があり得ます。記録が正しく残らないこともあります。",
+    SwitchTarget.PREVIEW: "公開前の確認用のアプリです。不具合が含まれる場合や、記録が正しく保存されない場合があります。",
     SwitchTarget.FORMAL: (
-        "確認用で記録の形が変わっていると、正式版では記録を使えないことがあります。"
-        "正式版に無い設定は、正式版で設定を保存すると初期値に戻ります。"),
+        "確認用で記録の形式が変更されている場合、正式版では記録を使用できないことがあります。"
+        "正式版にない設定は、正式版で設定を保存すると初期値に戻ります。"),
 }
 SWITCH_COPIES = (
-    f"入れ替える前に、記録と設定の写しを、アプリのフォルダの「{COPIES}」に残します。画像は写しません。"
-    "写せなければ、入れ替えません。"
+    f"入れ替える前に、記録と設定のコピーを、アプリのフォルダの「{COPIES}」に保存します。画像はコピーしません。"
+    "コピーできない場合は、入れ替えを中止します。"
 )
-PREVIEW_RETRY = "確認用は作り直すことがあります。しばらく待ってからやり直してください"
+PREVIEW_RETRY = "確認用のアプリを更新中の可能性があります。しばらく待ってから再度お試しください"
 SCREENSHOT_KEY_CHOICES = tuple(SCREENSHOT_KEYS)
-NO_CHART_TABLE = "「設定」の「難易度表」で、自分で用意したファイルを指定すると使えます"
+NO_CHART_TABLE = "「設定」の「難易度表」で、ファイルを指定すると使用できます。"
 
 NAMING = (
-    "画像と同じ曲名を選んでください。同じ曲の過去の記録と自己ベストも直し、次から自動で決まるようにします。"
+    "画像と同じ曲名を選んでください。同じ楽曲の過去の記録と自己ベストも修正し、次回から曲名を自動で特定できるようにします。"
 )
 NAMING_WITHOUT_PICTURE = (
-    "曲名の画像が無いので、この記録だけを直します。次から自動で決まるようにはなりません。"
+    "曲名の画像がないため、この記録のみを修正します。次回以降の曲名の自動での特定には反映されません。"
 )
 NAMING_INTRO = (
-    "画像と同じ曲名を選んでください。次から、選曲画面やプレイ開始画面で自動で決まるようにします。過去の記録は変わりません。\n"
-    "誤って選ぶと、次からの記録にも誤った曲名が入ることがあります。"
-    "字が欠けているか、字ではないものが写っているときは、選ばずに「キャンセル」を押してください。"
+    "画像と同じ曲名を選んでください。次回から、選曲画面やプレイ開始画面で曲名を自動で特定できるようにします。過去の記録は変更されません。\n"
+    "誤った曲名を選ぶと、次回以降の記録にも誤った曲名が付く場合があります。"
+    "文字が欠けている場合や、文字以外のものが写っている場合は、選ばずに「キャンセル」を押してください。"
 )
 NAMING_BEST = (
-    "画像と同じ曲名を選んでください。選曲画面から取り込んだ値を、前の曲から選んだ曲へ移し、両方の自己ベストを求め直します。"
-    "次からは、選んだ曲に取り込みます。\n"
-    "・同じ画像の曲名で、前の曲のほかの難易度やスコアの種類に取り込んだ値も、一緒に移します\n"
-    "・同じ曲名の曲が 2 つ以上あるときは、どの曲か決まらないので、前の曲から除くだけにします。"
-    "選曲画面でその譜面を選ぶと、もう一度取り込まれます"
+    "画像と同じ曲名を選んでください。選曲画面から取り込んだ値を、前の楽曲から選んだ楽曲へ移し、両方の自己ベストを再計算します。"
+    "次回からは、選んだ楽曲に取り込みます。\n"
+    "・同じ画像の曲名で、前の楽曲のほかの難易度やスコアの種類に取り込んだ値も、あわせて移します。\n"
+    "・同じ曲名の楽曲が 2 つ以上ある場合は、楽曲を特定できないため、前の楽曲から除くのみとなります。"
+    "選曲画面でその譜面を選ぶと、再度取り込まれます。"
 )
 UNDO = (
-    "別の曲の値が誤って入ったときに使います。\n"
-    "・消えるもの: 選曲画面から取り込んだ、この譜面のこの種類の値と「ゲームの王冠」\n"
-    "・残るもの: プレイ履歴と、もう一方の種類で取り込んだ値\n"
-    "残った記録から自己ベストを求め直します。ほかに記録が無ければ、この行は消えます。\n"
-    "元に戻すボタンはありませんが、選曲画面でこの譜面を選ぶと、もう一度取り込まれます。"
+    "別の楽曲の値が誤って取り込まれた場合に使用します。\n"
+    "・削除されるもの: 選曲画面から取り込んだ、この譜面のこのスコアの種類の値と「ゲームの王冠」\n"
+    "・残るもの: プレイ履歴と、もう一方のスコアの種類で取り込んだ値\n"
+    "残った記録から自己ベストを再計算します。ほかに記録がない場合、この行は削除されます。\n"
+    "元に戻すボタンはありませんが、選曲画面でこの譜面を選ぶと、再度取り込まれます。"
 )
 SHARING = (
-    "曲名を入力した曲のデータを作者へ送ると、ほかの利用者のアプリでも、その曲名が自動で決まるようにするのに役立ちます。\n"
-    "協力は任意です。送らなくても、アプリは今までと同じように使えます。\n\n"
-    "・送るのは、アプリのバージョン、曲名、曲名の字を粗い数値にしたものだけです\n"
-    "・画像、プレイヤー名、スコアは送りません\n"
-    "・確かめたうえで、次のバージョンのアプリに入れて公開することがあります\n"
-    "・誰が送ったかを記録しないので、送った後に取り消すことはできません\n\n"
-    "「フォームを開く」を押すと、データを入れた Google フォームをブラウザで開きます。"
-    "開いたときに、データは Google に渡ります。作者に届くのは、フォームで「送信」を押したときです。"
+    "曲名を入力した楽曲のデータを開発者へ送ると、ほかの利用者のアプリでも、その曲名を自動で特定できるようにするのに役立ちます。\n"
+    "協力は任意です。送らない場合も、アプリはこれまでどおり使用できます。\n\n"
+    "・送られる情報は、アプリのバージョン、曲名、曲名の文字を粗い数値に変換したデータのみです\n"
+    "・画像、プレイヤー名、スコアは送られません\n"
+    "・内容を確認したうえで、次のバージョンのアプリに含めて公開する場合があります\n"
+    "・誰が送ったかを記録しないため、送った後の取り消しはできません\n\n"
+    "「フォームを開く」を押すと、データを入力済みの Google フォームをブラウザで開きます。"
+    "開いた時点で、データは Google に渡ります。開発者に届くのは、フォームで「送信」を押した後です。"
 )
 
 
@@ -244,7 +241,7 @@ def main_help(name: str, controls: Controls) -> str:
 
 
 def _explained(text: str, reason: str) -> str:
-    return f"{text}。{reason}" if reason else text
+    return text + reason
 
 
 Describe = Callable[[], str]
@@ -767,7 +764,7 @@ class Presenter:
             if folder.is_dir():
                 self._desktop.open_folder(folder)
             else:
-                self._log(f"データフォルダはまだありません。監視を始めると作られます: {folder}")
+                self._log(f"データフォルダはまだありません。監視を開始すると作成されます: {folder}")
         except OSError as error:
             self._log(f"データフォルダを開けません: {error.strerror or error}")
 
@@ -851,9 +848,9 @@ class Presenter:
             return
         batch = next_batch(self._records.taught)
         self._sharing = Path(self._form.folder), batch
-        again = "（前にもフォームを開いた曲です。送信済みなら、送らなくてかまいません）" if batch[0].opened else ""
+        again = "（以前にもフォームを開いた楽曲です。送信済みの場合、再度送る必要はありません）" if batch[0].opened else ""
         rest = sum(not taught.opened for taught in self._records.taught) - len(batch)
-        summary = f"{len(batch)} 曲{again}" + (f"。残りの {rest} 曲は、次に開いたときに送れます" if rest > 0 else "")
+        summary = f"{len(batch)} 曲{again}" + (f"。残りの {rest} 曲は、次回開いたときに送れます" if rest > 0 else "")
         self._window.show_sharing(SharingView(summary, SHARING, sharing_text(batch)))
 
     def open_sharing_form(self) -> None:
@@ -865,7 +862,7 @@ class Presenter:
         except OSError as error:
             self._log(f"データを送るフォームを開けません: {error.strerror or error}")
             return
-        self._log(f"{len(batch)} 曲のデータを入れたフォームを開きました。ブラウザで「送信」を押すまで、作者には届きません")
+        self._log(f"{len(batch)} 曲のデータを入力済みのフォームを開きました。ブラウザで「送信」を押すまで、開発者には届きません")
         try:
             mark_opened(folder, batch)
         except OSError as error:
@@ -930,12 +927,12 @@ class Presenter:
 
     def find_switch(self, target: SwitchTarget) -> None:
         if not self._installer.available:
-            self._window.show_settings_message("配布したアプリでだけ使えます")
+            self._window.show_settings_message("配布版のアプリでのみ使用できます")
             return
         if reason := self._why_busy("監視中は入れ替えられません"):
             self._window.show_settings_message(reason)
             return
-        self._answer_check(f"{target.value}を調べています…")
+        self._answer_check(f"{target.value}を確認しています…")
         self._updates.find(target)
 
     def switch_app(self, release: Release) -> None:
@@ -945,27 +942,27 @@ class Presenter:
     def _show_switch(self, release: Release) -> None:
         """release に入れ替えてよいかを尋ねる。確認用が今と同じコミットなら、そのことだけを知らせる。"""
         if not self._is_editable():  # 調べている間に監視を始めた。ゲームの前に出さない
-            self._log(f"{release.name} への入れ替えを中止: 調べている間に、ほかの操作が始まりました")
+            self._log(f"{release.name} への入れ替えを中止: 確認中に、ほかの操作が開始されました")
             return
         commit = build_commit()
         target = SwitchTarget.PREVIEW if release.version is None else SwitchTarget.FORMAL
         if commit and release.commit.startswith(commit):
-            self._answer_check(f"今のアプリと同じコミット（{commit}）なので、入れ替えません")
+            self._answer_check(f"現在のアプリと同じコミット（{commit}）のため、入れ替えません")
             return
         self._window.close_update_check()
         self._window.show_settings_message("")
         current = f"バージョン {installed_version() or '不明'}（{f'確認用 {commit}' if commit else '正式版'}）"
         self._window.show_switch(SwitchView(
-            SWITCH_TEXTS[target], f"今: {current}\n入れ替えた後: {release.name}",
+            SWITCH_TEXTS[target], f"現在: {current}\n入れ替えた後: {release.name}",
             f"{SWITCH_WARNINGS[target]}\n\n{SWITCH_COPIES}", release))
 
     def _install(self, release: Release, keep: Callable[[Path], object] | None = None) -> None:
         """keep があれば、入れ替える前に呼ぶ。"""
         if self._naming:
-            self._window.show_update_failure("曲名を記録しています。終わってからやり直してください")
+            self._window.show_update_failure("曲名を記録しています。完了後に再度お試しください")
             return
         if not self._is_editable():
-            self._window.show_update_failure("監視中は更新できません。「停止」を押してからやり直してください")
+            self._window.show_update_failure("監視中は更新できません。「停止」を押してから再度お試しください")
             return
         self._installing = True
         self._refresh()
@@ -1017,7 +1014,7 @@ class Presenter:
         row = dict(zip(PLAY_COLUMNS, self._records.plays[self._selected], strict=True))
         shown = [row["日時"], row["難易度"], f"スコア {row['スコア'] or '不明'}", row["王冠"]]
         if play.title is not None:
-            shown.append(f"今の曲名 {play.title}")
+            shown.append(f"現在の曲名 {play.title}")
         self._show_naming(
             play, "  ".join(filter(None, shown)), picture, NAMING_WITHOUT_PICTURE if picture is None else NAMING)
 
@@ -1160,7 +1157,7 @@ class Presenter:
     def search_titles(self, text: str) -> None:
         found = search_titles(text, self._titles)
         self._window.show_title_choices(found)
-        self._window.show_naming_message("" if found else "該当する曲がありません。楽曲リストに無い曲は記録できません")
+        self._window.show_naming_message("" if found else "該当する楽曲がありません。楽曲リストにない楽曲は記録できません")
 
     def name_play(self, title: str | None) -> None:
         if self._naming or self._target is None:
@@ -1207,7 +1204,7 @@ class Presenter:
 
     def _why_not_name(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
-            "プレイ履歴で行を選んでください" if self._selected is None else "")
+            "「プレイ履歴」で行を選んでください" if self._selected is None else "")
 
     def _why_not_undo(self) -> str:
         if busy := self._why_busy("監視中は修正・削除できません"):
@@ -1219,7 +1216,7 @@ class Presenter:
     def _why_not_name_best(self) -> str:
         if reason := self._why_not_undo():
             return reason
-        return "" if self._records.imports[self._selected_best].fixable else "曲名の画像が無いため、「削除」を使ってください"
+        return "" if self._records.imports[self._selected_best].fixable else "曲名の画像がないため、「削除」を使ってください"
 
     def _why_not_name_intro(self) -> str:
         return self._why_busy("監視中は曲名を入力できません") or (
@@ -1230,7 +1227,7 @@ class Presenter:
             return busy
         if not self._desktop.can_share():
             return "データを送るフォームがありません"
-        return "" if self._records.taught else "送れる曲がありません。曲名を入力すると送れます"
+        return "" if self._records.taught else "送れる楽曲がありません。曲名を入力すると送れます"
 
     def _why_not_stop(self) -> str:
         if self._closing:
@@ -1322,10 +1319,10 @@ class Presenter:
         limit = f"最新 {PLAY_LIMIT} 件まで表示"
         self._show_records(
             records,
-            f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります" if bests else "自己ベストなし",
-            f"{plays} 件（{limit}）。停止中は曲名を入力・修正できます" if plays else f"プレイ履歴なし。{limit}",
-            f"{len(records.intros)} 件。選曲画面かプレイ開始画面で曲名が不明だった曲。停止中に手動で曲名を入力できます"
-            if records.intros else "選曲画面かプレイ開始画面で曲名が不明だった曲なし。あれば、ここで手動で曲名を入力できます",
+            f"{bests} 件。ゲーム内の自己ベストとは異なる場合があります。" if bests else "自己ベストなし",
+            f"{plays} 件（{limit}）。停止中は曲名を入力・修正できます。" if plays else f"プレイ履歴なし。{limit}",
+            f"{len(records.intros)} 件。選曲画面かプレイ開始画面で曲名が不明だった楽曲です。停止中に手動で曲名を入力できます。"
+            if records.intros else "選曲画面かプレイ開始画面で曲名が不明だった楽曲なし。該当する楽曲がある場合、ここで手動で曲名を入力できます。",
         )
 
     def _show_records(self, records: Records, best_note: str, play_note: str, intro_note: str) -> None:
@@ -1533,20 +1530,20 @@ def _row_item(text: str, act: Callable[[], None], name: str, controls: Controls)
 
 def _named_line(named: Named | IntroNamed | BestNamed) -> str:
     if isinstance(named, IntroNamed):
-        return f"{_screen_name(named.select)}の曲名を学習: {named.title}。次から自動で決まります"
+        return f"{_screen_name(named.select)}の曲名を学習: {named.title}。次回から自動で特定されます"
     if isinstance(named, BestNamed):
-        parts = [f"取り込んだ値の曲名を修正: {named.title}（{named.count} 件）", "次から自動で決まります"]
+        parts = [f"取り込んだ値の曲名を修正: {named.title}（{named.count} 件）", "次回から自動で特定されます"]
         if not named.unique:
-            parts.append("同じ曲名の曲が 2 つ以上あるため、前の曲から除くだけにしました。"
-                         "選曲画面でその譜面を選ぶと、もう一度取り込まれます")
+            parts.append("同じ曲名の楽曲が 2 つ以上あるため、前の楽曲から除くのみとしました。"
+                         "選曲画面でその譜面を選ぶと、再度取り込まれます")
         if named.left:
             parts.append(f"`scores.tsv` の値などが混ざっているため、修正できなかった値が {named.left} 件あります")
         return "。".join(parts)
     parts = [f"曲名を記録: {named.title}（{named.count} 件）"]
     if named.learned:
-        parts.append("次から自動で決まります")
+        parts.append("次回から自動で特定されます")
     if not named.unique:
-        parts.append("同じ曲名の曲が 2 つ以上あるため、自己ベストには入りません")
+        parts.append("同じ曲名の楽曲が 2 つ以上あるため、自己ベストには反映されません")
     if named.unread:
-        parts.append(f"画像を読み込めず、同じ曲か調べられなかった記録が {named.unread} 件あります")
+        parts.append(f"画像を読み込めず、同じ楽曲か確認できなかった記録が {named.unread} 件あります")
     return "。".join(parts)

@@ -144,7 +144,7 @@ def test_a_value_without_letters_cannot_be_corrected(folder):
     window.actions.select_best(0)
     menu = window.actions.best_menu()
     assert [item.enabled for item in menu] == [False, False, False, True]
-    assert row_menu_help(menu).endswith("「曲名を修正」は選べません: 曲名の画像が無いため、「削除」を使ってください")
+    assert row_menu_help(menu).endswith("「曲名を修正」は選べません: 曲名の画像がないため、「削除」を使ってください")
     window.actions.open_best_naming()
     assert window.naming is None
 
@@ -216,7 +216,7 @@ def test_correcting_from_the_window(folder, mask):
     window.actions.name_play(FLUTE)
     window.wait_until(lambda: window.naming is None)
     assert [row[0] for row in window.records.bests] == [FLUTE] and window.records.taught == []
-    assert window.log[-1].endswith(f"取り込んだ値の曲名を修正: {FLUTE}（1 件）。次から自動で決まります")
+    assert window.log[-1].endswith(f"取り込んだ値の曲名を修正: {FLUTE}（1 件）。次回から自動で特定されます")
 
 
 # ---- 選曲画面で決まらなかった曲 ----
