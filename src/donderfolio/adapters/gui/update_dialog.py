@@ -9,9 +9,9 @@ from .dialog import PAD, Dialog
 from .markdown import DEEPEST, parse
 from .presenter import Actions, SwitchView
 
-QUESTION = "起動したときに、新しいバージョンがあるか確認しますか？"
+QUESTION = "起動時に、新しいバージョンの有無を確認しますか？"
 EXPLANATION = (
-    "GitHub に最新バージョンを問い合わせます。記録や画像は送りません。\n"
+    "GitHub に最新バージョンを問い合わせます。記録や画像は送られません。\n"
     "この選択は、後から「設定」で変更できます。"
 )
 

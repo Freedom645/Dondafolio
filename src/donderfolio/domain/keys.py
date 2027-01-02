@@ -58,7 +58,7 @@ def parse_keys(text):
     """
     t = (text or "").strip().upper().replace(" ", "")
     if len(t) != 4 or not all(c.isascii() and c.isalnum() for c in t):
-        raise ValueError("キーの割り当ては英数字 4 文字で、左から カッ・ドン・ドン・カッ の順に"
+        raise ValueError("キーの割り当ては英数字 4 文字で、左縁・左面・右面・右縁の順に"
                          f"書いてください（例: {DEFAULT_KEYS}）")
     if len(set(t)) != 4:
         raise ValueError(f"同じキーが 2 か所に割り当てられています: {text}")

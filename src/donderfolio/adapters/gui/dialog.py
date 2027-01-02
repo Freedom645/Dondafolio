@@ -241,7 +241,7 @@ class SettingsDialog(Dialog):
             self._explain(part, "stream_keys_when")
         layout = ttk.Frame(page)
         layout.pack(anchor="w", padx=(PAD * 12, PAD), pady=PAD)
-        ttk.Label(layout, text="キー（左から カッ・ドン・ドン・カッ）").pack(side="left")
+        ttk.Label(layout, text="キー（左縁・左面・右面・右縁）").pack(side="left")
         self.layout = ttk.Entry(layout, textvariable=self._key_layout, width=8)
         self.layout.pack(side="left", padx=PAD)
         for part, name in (
@@ -259,7 +259,10 @@ class SettingsDialog(Dialog):
 
     def _build_developer(self, page: ttk.Frame, actions: Actions) -> None:
         page.columnconfigure(1, weight=1)
-        ttk.Label(page, text="通常は変更不要です").grid(row=0, column=0, columnspan=3, sticky="w", padx=PAD, pady=PAD)
+        caution = tkinter.Label(
+            page, text="⚠ 通常は変更不要です", background="#fff4ce", foreground="#5c3b00", padx=PAD * 2, pady=PAD,
+            highlightthickness=1, highlightbackground="#e0b84c")
+        caution.grid(row=0, column=0, columnspan=3, sticky="w", padx=PAD, pady=PAD)
         self.titles = ttk.Combobox(page, textvariable=self._title)
         self.refresh = ttk.Button(page, text="一覧を取得", command=actions.refresh_titles)
         self._place(page, 1, "title", "監視対象のウィンドウ名", self.titles, self.refresh, "refresh")

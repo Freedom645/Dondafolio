@@ -2,6 +2,7 @@
 import gc
 import sys
 from dataclasses import fields, replace
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -33,6 +34,7 @@ from donderfolio.domain.release import Release, Version
 from tests.test_gui import ALL_OFF, NOW, FakeInstaller, FakeMonitor, FakePages, FakeUpdates, FakeWindow
 
 PRESSABLE = {field.name for field in fields(Controls)} - {"rename", "reasons"}
+MANUAL = (Path(__file__).resolve().parents[1] / "site" / "index.html").read_text(encoding="utf-8")
 NOT_IN_THE_DIALOG = {"updates_asked", "skipped_version"}
 NEW = Release(Version(0, 2, 0), False, "")
 PLAYS = Records([], [("1",)], taught=[SimpleNamespace(opened=False)])
@@ -57,7 +59,7 @@ class App:
         assert set(controls.reasons) == PRESSABLE
         for name, reason in controls.reasons.items():
             assert getattr(controls, name) is (not reason), name
-            assert main_help(name, controls) == helps.MAIN[name] + (f"。{reason}" if reason else "")
+            assert main_help(name, controls) == helps.MAIN[name] + reason
         for _, items in menus(controls, self.window.actions):
             for item in items:
                 assert item.enabled is (item.help in helps.MAIN.values()), item.text
@@ -66,7 +68,7 @@ class App:
 
 def test_every_description_is_short():
     for name, text in [*helps.MAIN.items(), *helps.SETTINGS.items()]:
-        assert 0 < len(text) <= 60 and not text.endswith("。") and "\n" not in text, name
+        assert 1 < len(text) <= 61 and text.endswith("。") and "\n" not in text, name
 
 
 def test_every_menu_item_has_a_description():
@@ -80,26 +82,28 @@ def test_every_setting_and_tab_has_a_description():
 
 
 def test_what_leaves_this_computer_is_told():
-    for name, words in {"tweet": "X", "share": "送", "manual": "インターネット", "report": "Google", "check_updates": "GitHub"}.items():
+    for name, words in {"tweet": "X", "share": "送", "manual": "ブラウザ", "report": "Google", "check_updates": "GitHub"}.items():
         assert words in helps.MAIN[name]
     for name in ("UPDATES", "check_updates", "check_now", "switch_preview", "switch_formal"):
         assert "GitHub" in helps.SETTINGS[name]
-    for words in ("同じネットワークの誰でも", "プレイ履歴とログを見られます"):
+    for words in ("同じネットワークの誰でも", "プレイ履歴とログを閲覧できます"):
         assert words in helps.SETTINGS["stream_lan"] and words in STREAM_LAN_TEXT
     for words in ("同じネットワークの誰でも", "画像にはプレイヤー名が写ります"):
         assert words in helps.SETTINGS["stream_shots"] and words in STREAM_SHOTS_TEXT
     assert list(STREAM_KEYS_SCENES) == list(KeyScene)
-    for words in ("ほかのアプリで打った字", "割り当てたキーと同じ"):
-        assert words in helps.SETTINGS["stream_keys_when"] and words in STREAM_KEYS_SCENES[KeyScene.ALWAYS]
+    for words in ("「常に」", "ほかのアプリで入力した場合も表示"):
+        assert words in helps.SETTINGS["stream_keys_when"]
+    for words in ("ほかのアプリで打った字", "割り当てたキーと同じ"):  # 細かい条件は、使い方のページで伝える
+        assert words in MANUAL
 
 
 def test_reasons_follow_the_monitoring():
     app = App()
     stopped = app.reasons()
     assert stopped == {
-        "stop": "監視していません", "name": "プレイ履歴で行を選んでください", "undo": "「自己ベスト」で行を選んでください",
+        "stop": "監視していません", "name": "「プレイ履歴」で行を選んでください", "undo": "「自己ベスト」で行を選んでください",
         "name_best": "「自己ベスト」で行を選んでください", "name_intro": "「曲名の手動登録」で行を選んでください", "tweet": "プレイ履歴がありません",
-        "share": "送れる曲がありません。曲名を入力すると送れます",
+        "share": "送れる楽曲がありません。曲名を入力すると送れます",
         "stream": "設定で「OBS・スマホ向けの表示ページを使う」をオンにしてください",
         "backup": "設定の「記録」で「バックアップ先フォルダ」を選んでください"}
     for status in (MonitorStatus.STARTING, MonitorStatus.RUNNING):
@@ -133,7 +137,7 @@ def test_reasons_go_when_rows_are_chosen_and_records_exist():
     app.window.actions.select_intro(0)
     assert set(app.reasons()) == {"stop", "stream"}
     app.window.actions.select_play(None)
-    assert app.reasons()["name"] == "プレイ履歴で行を選んでください"
+    assert app.reasons()["name"] == "「プレイ履歴」で行を選んでください"
 
 
 def test_reasons_while_updating():
@@ -180,8 +184,9 @@ def test_settings_that_depend_on_others_have_reasons():
 
 
 def test_what_happens_without_an_image_is_told():
-    for words in ("曲名を学習できず", "選んだ 1 件だけ"):
-        assert words in helps.SETTINGS["save_images_updated"]
+    """ヘルプ欄には書かず、使い方のページで伝える。"""
+    for words in ("選んだ 1 件だけが直ります", "次からその曲名が自動で記録されるようにはなりません"):
+        assert words in MANUAL
 
 
 def test_the_last_choice_is_shown_until_it_is_left():
@@ -263,7 +268,7 @@ def test_the_real_help_line(monkeypatch):
         window._settings.event_generate("<Enter>")
         assert line.choice.text() == helps.MAIN["settings"] and line.cget("text")
         window.show_controls(Controls.decided(False, start="", stop="", settings="わざと"))  # 当てたまま変わる
-        assert line.choice.text() == helps.MAIN["settings"] + "。わざと"
+        assert line.choice.text() == helps.MAIN["settings"] + "わざと"
         window._root.update_idletasks()
         assert (window._root.winfo_reqwidth(), window._root.winfo_reqheight()) == size
         window._settings.event_generate("<Leave>")
@@ -277,7 +282,7 @@ def test_the_real_help_line(monkeypatch):
         assert line.choice.text() == ""
         monkeypatch.setattr(native, "highlighted_item", lambda handle, menu: 4)  # 押せない項目
         window._explain_item(0, "none")
-        assert line.choice.text() == helps.MAIN["settings"] + "。わざと"
+        assert line.choice.text() == helps.MAIN["settings"] + "わざと"
         line.hide("menu")
 
         window.show_settings(Form("live"))

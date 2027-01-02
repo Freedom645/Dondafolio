@@ -187,7 +187,7 @@ def test_a_failure_to_keep_does_not_stop_watching(folder, screens, monkeypatch, 
 def test_teaching_from_the_window(folder, mask):
     monitor = FakeMonitor()
     window = show(folder, monitor)
-    assert "プレイ開始画面で曲名が不明だった曲なし" in window.notes[2] and window.intro_tab == "曲名の手動登録"
+    assert "プレイ開始画面で曲名が不明だった楽曲なし" in window.notes[2] and window.intro_tab == "曲名の手動登録"
     window.actions.open_intro_naming()
     assert window.naming is None  # 選んでいない
     monitor.events = [StatusChanged(MonitorStatus.RUNNING)]
@@ -196,7 +196,7 @@ def test_teaching_from_the_window(folder, mask):
     monitor.events = [StatusChanged(MonitorStatus.STOPPED)]
     window.tick()  # 止めると、結果の届かなかった開始画面も出る
     assert window.records.intros == [("2026-01-02 03:04:05", FLUTE)] and window.notes[2].startswith("1 件")
-    assert "プレイ開始画面で曲名が不明だった曲" in window.notes[2] and "手動で曲名を入力" in window.notes[2]
+    assert "プレイ開始画面で曲名が不明だった楽曲" in window.notes[2] and "手動で曲名を入力" in window.notes[2]
     assert window.intro_tab == "曲名の手動登録 (1)"
     assert not window.controls.name_intro
     window.actions.select_intro(0)

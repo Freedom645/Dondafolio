@@ -150,12 +150,12 @@ def test_the_commits_are_shown_before_going_to_the_preview(tmp_path, installed, 
     app = opened(tmp_path)
     assert app.updates.found == [] and app.updates.started == 0  # 開いただけでは通信しない
     app.actions.find_switch(SwitchTarget.PREVIEW)
-    assert app.updates.found == [SwitchTarget.PREVIEW] and app.window.message == "確認用（preview）を調べています…"
+    assert app.updates.found == [SwitchTarget.PREVIEW] and app.window.message == "確認用（preview）を確認しています…"
     app.receive(SwitchFound(PREVIEW))
     [view] = app.window.switches
     assert view.release == PREVIEW and view.title == "確認用（preview）に更新"
-    assert view.versions == f"今: バージョン 0.1.0（{current}）\n入れ替えた後: 確認用 0123456"
-    assert "不具合があり得ます" in view.explanation and COPIES in view.explanation
+    assert view.versions == f"現在: バージョン 0.1.0（{current}）\n入れ替えた後: 確認用 0123456"
+    assert "不具合が含まれる場合" in view.explanation and COPIES in view.explanation
     assert app.installer.done == [] and app.window.updates == [] and app.window.message == ""
 
 
@@ -164,7 +164,7 @@ def test_the_same_commit_is_not_installed_again(tmp_path, installed):
     app = opened(tmp_path, SwitchTarget.PREVIEW)
     app.receive(SwitchFound(PREVIEW))
     assert app.window.switches == [] and app.installer.done == []
-    assert app.window.message == "今のアプリと同じコミット（0123456）なので、入れ替えません"
+    assert app.window.message == "現在のアプリと同じコミット（0123456）のため、入れ替えません"
 
 
 @pytest.mark.parametrize("version", ["0.1.0", "0.0.9"])  # 小さい番号にも、同じ番号にも戻せる
@@ -173,8 +173,8 @@ def test_the_formal_version_is_offered_whatever_its_number(tmp_path, installed, 
     app = opened(tmp_path, SwitchTarget.FORMAL)
     app.receive(SwitchFound(OLDER))
     [view] = app.window.switches
-    assert view.versions == f"今: バージョン {version}（確認用 abcdef0）\n入れ替えた後: バージョン 0.0.9"
-    assert "記録を使えないことがあります" in view.explanation
+    assert view.versions == f"現在: バージョン {version}（確認用 abcdef0）\n入れ替えた後: バージョン 0.0.9"
+    assert "記録を使用できないことがあります" in view.explanation
     app.actions.switch_app(OLDER)
     assert app.installer.done == [OLDER] and app.window.controls == ALL_OFF
     assert app.window.log == [f"{STAMP}バージョン 0.0.9 への更新を開始"]
@@ -238,7 +238,7 @@ def test_the_game_is_not_covered_when_monitoring_has_begun(tmp_path, installed):
 def test_only_the_distributed_app_can_be_switched(tmp_path, installed, monkeypatch):
     monkeypatch.setattr("tests.test_gui_updates.FakeInstaller", lambda: FakeInstaller(available=False))
     app = opened(tmp_path, SwitchTarget.PREVIEW)
-    assert app.updates.found == [] and app.window.message == "配布したアプリでだけ使えます"
+    assert app.updates.found == [] and app.window.message == "配布版のアプリでのみ使用できます"
 
 
 def test_the_buttons_are_off_by_default_and_remembered(tmp_path):

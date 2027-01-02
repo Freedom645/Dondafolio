@@ -375,7 +375,7 @@ def test_naming_from_the_window(folder):
     assert window.naming.picture and window.naming.explanation == NAMING
     assert sorted(window.naming.titles) == sorted([FLUTE, DRUM, TWIN])
     window.actions.search_titles("たいこ")
-    assert window.choices == [] and "該当する曲がありません" in window.naming_message
+    assert window.choices == [] and "該当する楽曲がありません" in window.naming_message
     window.actions.search_titles("太鼓")
     assert window.choices == [DRUM] and window.naming_message == ""
     window.actions.name_play(None)
@@ -389,7 +389,7 @@ def test_naming_from_the_window(folder):
     window.wait_until(lambda: window.naming is None)
     assert window.controls.start and not window.controls.name
     assert [row[1] for row in window.records.plays] == [DRUM, FLUTE, DRUM]
-    assert window.log[-1].endswith(f"曲名を記録: {DRUM}（2 件）。次から自動で決まります")
+    assert window.log[-1].endswith(f"曲名を記録: {DRUM}（2 件）。次回から自動で特定されます")
 
 
 def test_changing_a_title_from_the_window(folder):
@@ -397,7 +397,7 @@ def test_changing_a_title_from_the_window(folder):
     window = show(folder)
     window.actions.select_play(0)
     window.actions.open_naming()
-    assert window.naming.heading == "曲名を修正" and window.naming.summary.endswith(f"今の曲名 {FLUTE}")
+    assert window.naming.heading == "曲名を修正" and window.naming.summary.endswith(f"現在の曲名 {FLUTE}")
     window.actions.name_play(FLUTE)
     window.wait_until(lambda: window.controls.start)
     assert "今と同じ曲名" in window.naming_message
