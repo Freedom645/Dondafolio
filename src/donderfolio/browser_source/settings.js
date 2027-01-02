@@ -32,8 +32,37 @@
     return el;
   }
 
+  // 場面を選ぶ部品。read と write は、コンマで並べた文字列でやり取りする
+  function sceneField(option, onChange) {
+    const row = make("div", "field scenes");
+    row.setAttribute("role", "group");
+    row.setAttribute("aria-label", option.label);
+    row.append(make("span", "", option.label));
+    const boxes = option.choices.map(function (choice) {
+      const label = make("label");
+      const control = make("input");
+      control.type = "checkbox";
+      control.value = choice[0];
+      control.addEventListener("change", onChange);
+      label.append(control, make("span", "", choice[1]));
+      row.append(label);
+      return control;
+    });
+    return {
+      option: option,
+      row: row,
+      read: function () {
+        return boxes.filter(function (b) { return b.checked; }).map(function (b) { return b.value; }).join(",");
+      },
+      write: function (text) {
+        boxes.forEach(function (b) { b.checked = text.split(",").includes(b.value); });
+      },
+    };
+  }
+
   // 値 1 つの部品。read と write は、URL に書く文字列でやり取りする
   function field(option, onChange) {
+    if (option.kind === "scenes") return sceneField(option, onChange);
     const row = make("label", "field");
     let control;
     if (option.kind === "check") {
@@ -106,7 +135,8 @@
     body.append(notes);
     if (!fields.length) body.append(make("p", "hint", "このページには、選べる値がありません。"));
     fields.forEach(function (f) { body.append(f.row); });
-    body.append(hostRow, invalid, url, buttons, copied, keptNote, size, make("p", "hint", "プレビュー"), preview);
+    body.append(hostRow, invalid, url, buttons, copied, keptNote, size,
+      make("p", "hint", "プレビュー" + (Options.hasScenes(page) ? "（選んだ場面に関係なく、いつも表示します）" : "")), preview);
 
     function values() {
       const result = {};
@@ -138,11 +168,12 @@
       if (box.open) timer = setTimeout(showPreview, shown === null ? 0 : PREVIEW_WAIT);
     }
 
-    // プレビューは、このページと同じ場所から読む。theme と ws は、よそへ読みに行くことがあるので付けない
+    // プレビューは、このページと同じ場所から読む。theme と ws は、よそへ読みに行くことがあるので付けない。
+    // show も付けない。監視していないと `待機` なので、付けると空白になることがある
     function showPreview() {
       if (!box.open) return;
       const now = values();
-      const src = "./" + page + "/" + Options.buildQuery(page, now, []);
+      const src = "./" + page + "/" + Options.buildQuery(page, Object.assign({}, now, { show: "" }), []);
       if (src === shown) return;
       shown = src;
       const wanted = Options.sizeOf(page, now);

@@ -9,6 +9,9 @@
 //
 // 接続先は URL クエリで上書きできる:
 //   ?ws=ws://127.0.0.1:14516/v1&theme=http://127.0.0.1:8000/theme.css
+// OBS 用のページでは、表示する場面を選べる（省けば、いつも表示する）:
+//   ?show=select,result   select 選曲画面 / play プレイ中 / result プレイ終了 / idle 待機
+//   ?auto=select          前からある書き方。show=select と同じ。両方あれば show を使う
 (function (global) {
   "use strict";
 
@@ -414,6 +417,33 @@
     return img;
   }
 
+  // ------------------------------------------------------------ 表示する場面
+
+  // URL に書く語と、state.changed の state の語
+  const SCENES = { select: "選曲画面", play: "プレイ中", result: "プレイ終了", idle: "待機" };
+  // 場面を選べない、スマホ用のページ（data-df-source の値）
+  const PHONE_PAGES = ["tweet", "scores", "plays", "log"];
+
+  // 表示する場面の state の並び。空なら、いつも表示する。知らない語は無視する
+  function readScenes(show, auto) {
+    const words = show ? show.split(",") : (auto === "select" ? ["select"] : []);
+    return Object.keys(SCENES)
+      .filter(function (word) { return words.includes(word); })
+      .map(function (word) { return SCENES[word]; });
+  }
+
+  // 今、表示するか。**つながっていない間と、場面が分からない（null）間は、いつも表示する。**
+  // 消えたままだと、切れていることに配信中に気付けない。
+  function isShown(scenes, connected, state) {
+    return !scenes.length || !connected || state == null || scenes.includes(state);
+  }
+
+  function pageScenes() {
+    const root = document.querySelector('[data-df="root"]');
+    if (!root || PHONE_PAGES.includes(root.dataset.dfSource)) return [];
+    return readScenes(params.get("show"), params.get("auto"));
+  }
+
   // ------------------------------------------------------------ 接続
 
   function connect(opts) {
@@ -424,6 +454,12 @@
     // **上限を短くしてある。** アプリを開き直したときや、設定を変えたときに、長く待たせない。
     // 相手は自分の PC（か LAN）なので、2 秒おきに叩いても負荷にならない。
     const maxDelay = 2000;
+    const scenes = pageScenes();
+
+    // 隠すときも透明にするだけで、受け取りと集計は続ける。state は、届いていなければ null
+    function showFor(connected, state) {
+      document.documentElement.classList.toggle("df-away", !isShown(scenes, connected, state));
+    }
 
     function open() {
       setStatus("接続しています…", false);
@@ -443,9 +479,11 @@
         let msg;
         try { msg = JSON.parse(ev.data); } catch (e) { return; }
         try { onMessage(msg, api); } catch (e) { console.error(e); }
+        if (msg.type === "state.changed") showFor(true, (msg.payload || {}).state);
       };
       ws.onerror = function () { setStatus("未接続（エラー）", false); };
       ws.onclose = function () {
+        showFor(false, null);
         setStatus("未接続（" + (reconnectDelay / 1000) + "秒後に再接続）", false);
         schedule();
       };
@@ -475,6 +513,8 @@
 
   global.Donderfolio = {
     connect: connect,
+    readScenes: readScenes,
+    isShown: isShown,
     text: text,
     cell: cell,
     emptyRow: emptyRow,

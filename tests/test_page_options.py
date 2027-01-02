@@ -12,12 +12,14 @@ import pytest
 
 from donderfolio.adapters.streaming import LOG_LINES
 from donderfolio.domain import bests
+from donderfolio.domain.screen import ScreenState
 from donderfolio.domain.summary import DAYS_MAX
 from donderfolio.infra.server import browser_source_root
 
 NODE = shutil.which("node")
 ROOT = Path(browser_source_root())
 PAGES = sorted(path.parent.name for path in ROOT.glob("*/app.js"))
+PHONE_PAGES = ["tweet", "scores", "plays", "log"]
 READ = re.compile(r'Donderfolio\.(query|intQuery)\("(\w+)", ([^()]+)\)')
 
 
@@ -29,7 +31,17 @@ def table():
     """options.js の表。キーを " で囲み直し、JSON として読む。"""
     text = re.search(r"const PAGES = (\{.*?\n  \});", read("options.js"), re.S)[1]
     text = re.sub(r"([{,]\s*)([a-z_]+):", r'\1"\2":', text)
-    return json.loads(re.sub(r",(\s*[}\]])", r"\1", text))
+    pages = json.loads(re.sub(r",(\s*[}\]])", r"\1", text))
+    for page in pages:
+        if page not in PHONE_PAGES:
+            pages[page]["options"].append(show())
+    return pages
+
+
+def show():
+    """OBS 用のすべてのページに足す、show の 1 件。"""
+    text = re.search(r"const SHOW = (\{.*?\});", read("options.js"), re.S)[1]
+    return json.loads(re.sub(r"([{,]\s*)([a-z_]+):", r'\1"\2":', text))
 
 
 def options(page):
@@ -49,12 +61,29 @@ def test_the_table_has_exactly_what_the_page_reads(page):
     assert len(found) == len(re.findall(r"\b(?:query|intQuery)\b", source))  # 違う書き方で読むと、表と比べられない
     assert "URLSearchParams" not in source and "location.search" not in source
     wanted = {name: (kind == "intQuery", json.loads(initial)) for kind, name, initial in found}
+    if page not in PHONE_PAGES:
+        wanted["show"] = (False, None)  # common.js が読む
     assert len(table()[page]["options"]) == len(options(page))
     assert {name: (o["kind"] == "number", o["initial"]) for name, o in options(page).items()} == wanted
 
 
-def test_only_theme_and_ws_are_read_for_every_page():
-    assert set(re.findall(r'params\.get\("(\w+)"\)', read("common.js"))) == {"theme", "ws"}
+def test_the_table_is_the_one_the_screen_uses():
+    assert call("return O.PAGES;") == table()
+
+
+def test_the_scenes_are_the_same_in_the_table_and_in_the_pages():
+    text = re.search(r"const SCENES = (\{.*?\});", read("common.js"))[1]
+    scenes = json.loads(re.sub(r"(\w+):", r'"\1":', text))
+    assert list(scenes.values()) == [state.value for state in ScreenState]
+    assert [name for name, _ in show()["choices"]] == list(scenes)
+    assert all(label.startswith(scenes[name]) for name, label in show()["choices"])
+    for name in ("common.js", "options.js"):
+        assert f"const PHONE_PAGES = {json.dumps(PHONE_PAGES)};" in read(name)
+    assert re.findall(r'href="\./([^/]+)/"', read("index.html").split("<h2>スマホ・PC 向けページ</h2>")[1]) == PHONE_PAGES
+
+
+def test_only_theme_ws_and_the_scenes_are_read_for_every_page():
+    assert set(re.findall(r'params\.get\("(\w+)"\)', read("common.js"))) == {"theme", "ws", "show", "auto"}
     assert 'const KEPT = ["theme", "ws"];' in read("options.js")
 
 
@@ -67,6 +96,8 @@ def test_the_initial_values_can_be_chosen():
                 assert o["initial"] in [value for value, _ in o["choices"]], (page, name)
             elif o["kind"] == "number":
                 assert o["min"] <= o["initial"] <= o["max"], (page, name)
+            elif o["kind"] == "scenes":
+                assert name == "show" and o["initial"] is None
             else:
                 assert o["kind"] == "date" and not o["initial"], (page, name)
 
@@ -132,7 +163,8 @@ def test_initial_values_stay_out_of_the_url():
 
 
 @pytest.mark.parametrize("tail", [
-    "today/?filter=updated&rows=10", "today/?date=2026-12-04", "today-stats/?days=14&auto=select", "keycount/?bars=0",
+    "today/?filter=updated&rows=10", "today/?date=2026-12-04", "today-stats/?days=14&show=select", "keycount/?bars=0",
+    "now-playing/?show=play,idle",
     "input/?w=640&h=200&speed=380&dir=left&split=1&bg=1&status=0", "scores/?sort=play_count&course=0&limit=200",
     "song-history/?rows=0", "tweet/?from=2026-12-01&to=2026-12-04", "log/?lines=50", "recent/",
 ])
@@ -142,6 +174,21 @@ def test_a_url_made_before_comes_back_the_same(tail):
     result = parse(url)
     assert (result["page"], result["origin"], result["unused"]) == (page, "http://192.168.1.32:14516", [])
     assert rebuilt(url) == query
+
+
+@pytest.mark.parametrize(("tail", "query", "unused"), [
+    ("today-stats/?days=14&auto=select", "?days=14&show=select", []),
+    ("recent/?auto=select", "?show=select", []),
+    ("today-stats/?auto=select&show=", "?show=select", []),
+    ("today-stats/?auto=select&show=play", "?show=play", []), ("today-stats/?show=play&auto=select", "?show=play", []),
+    ("today-stats/?auto=select&show=foo", "", ["show=foo"]),
+    ("recent/?show=result,foo,select", "?show=select,result", ["show=foo"]),
+    ("recent/?show=play%2Cidle", "?show=play,idle", []),
+    ("scores/?show=play&auto=select", "", ["show=play", "auto=select"]),
+])
+def test_the_scenes_are_put_in_order_and_the_old_name_is_replaced(tail, query, unused):
+    url = f"http://127.0.0.1:14516/{tail}"
+    assert (rebuilt(url), parse(url)["unused"]) == (query, unused)
 
 
 def test_theme_and_ws_are_kept_as_written():
@@ -276,6 +323,25 @@ def test_choosing_remakes_the_url_and_the_preview():
         [f"{OWN}today/", [["./today/", 400, 1100]]],
         [f"{OWN}today/?filter=updated&rows=10", [["./today/?filter=updated&rows=10", 400, 1100]]],
         [f"{OWN}today/?filter=updated", True], [f"{OWN}today/", False], []]
+
+
+def test_the_scenes_go_into_the_url_but_not_into_the_preview():
+    result = screen("""
+        const p = page.panel("today"), seen = [];
+        p.box.open = true;
+        p.set("選曲画面", true); p.set("プレイ終了", true); p.set("表示行数", "10");
+        seen.push([p.url, p.frames[0][0]]);
+        p.set("選曲画面", false); p.set("プレイ終了", false);
+        seen.push([p.url, p.frames[0][0]]);
+        page.paste("http://127.0.0.1:14516/today-stats/?auto=select");
+        const q = page.panel("today-stats");
+        seen.push([q.url, q.frames[0][0], q.control("選曲画面").checked, q.control("プレイ中").checked, q.text.includes("使いません")]);
+        seen.push(page.panel("scores").text.includes("場面"));
+        return seen;
+    """)
+    assert result == [
+        [f"{OWN}today/?rows=10&show=select,result", "./today/?rows=10"], [f"{OWN}today/?rows=10", "./today/?rows=10"],
+        [f"{OWN}today-stats/?show=select", "./today-stats/", True, False, False], False]
 
 
 def test_the_size_of_the_input_page_follows_the_values():

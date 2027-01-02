@@ -1,7 +1,7 @@
 // 各ページの URL に付けられる値の表と、URL の組み立て・読み取り。画面の部品は settings.js が作る。
 //
 // **ページに値を足したら、ここにも足す。** 名前と初期値が app.js と違うと、テストが失敗する。
-// どのページでも使える theme と ws は、表に入れない。
+// どのページでも使える theme と ws は、表に入れない。OBS 用のページで使える show は、SHOW に 1 回だけ書く。
 (function (global) {
   "use strict";
 
@@ -11,6 +11,7 @@
   //   choice  選択肢。choices は [値, 言葉] の並び
   //   number  整数。min と max は範囲
   //   date    日付。YYYY-MM-DD
+  //   scenes  いくつでも選べる場面。choices は [値, 言葉] の並びで、URL にはコンマで並べる
   // テストが JSON として読むので、表の中にコメントを書かない
   const PAGES = {
     "keycount": { width: 400, height: 520, options: [
@@ -40,7 +41,6 @@
     "today-stats": { width: 400, height: 760, options: [
       { name: "days", kind: "number", label: "日別の打数を出す日数", initial: 7, min: 1, max: 90 },
       { name: "date", kind: "date", label: "対象日付（空なら、今のプレイ日）", initial: null },
-      { name: "auto", kind: "check", label: "選曲画面のときだけ表示する", initial: null, on: "select", off: null },
     ] },
     "tweet": { width: 400, height: 640, options: [
       { name: "from", kind: "date", label: "初期表示の開始日（終了日と両方を指定）", initial: "" },
@@ -58,6 +58,14 @@
       { name: "lines", kind: "number", label: "表示対象の末尾行数", initial: 300, min: 1, max: 300 },
     ] },
   };
+
+  // common.js が読む値。スマホ用のページのほかの、すべてのページに足す
+  const SHOW = { name: "show", kind: "scenes", label: "表示する場面（選ばなければ、いつも表示）", initial: null,
+    choices: [["select", "選曲画面"], ["play", "プレイ中"], ["result", "プレイ終了"], ["idle", "待機（監視していない間も）"]] };
+  const PHONE_PAGES = ["tweet", "scores", "plays", "log"];
+  Object.keys(PAGES).forEach(function (page) {
+    if (!PHONE_PAGES.includes(page)) PAGES[page].options.push(SHOW);
+  });
 
   // 表に入れず、貼り付けた URL にあれば、書かれたまま残すもの
   const KEPT = ["theme", "ws"];
@@ -81,6 +89,10 @@
     return !isNaN(day.getTime()) && day.toISOString().slice(0, 10) === text;
   }
 
+  function hasScenes(page) {
+    return PAGES[page].options.includes(SHOW);
+  }
+
   // 使える値なら、そろえた文字列を返す。知らない値や、範囲の外の値なら null。空は、初期値と同じ
   function accept(option, text) {
     if (text === "") return initialText(option);
@@ -92,6 +104,11 @@
     if (option.kind === "date") return isDate(text) ? text : null;
     const known = option.kind === "check" ? [option.on, option.off]
       : option.choices.map(function (choice) { return choice[0]; });
+    if (option.kind === "scenes") {
+      // ページと同じく、知らない語は無視する
+      const words = text.split(",");
+      return known.filter(function (word) { return words.includes(word); }).join(",") || null;
+    }
     return known.includes(text) ? text : null;
   }
 
@@ -100,7 +117,7 @@
     const parts = [];
     PAGES[page].options.forEach(function (o) {
       const value = accept(o, values[o.name]);
-      if (value !== null && value !== initialText(o)) parts.push(o.name + "=" + encodeURIComponent(value));
+      if (value !== null && value !== initialText(o)) parts.push(o.name + "=" + encodeURIComponent(value).replace(/%2C/g, ","));
     });
     const all = parts.concat(kept || []);
     return all.length ? "?" + all.join("&") : "";
@@ -122,6 +139,9 @@
     const page = path[1];
     const result = { page: page, values: initialValues(page), kept: [], unused: [], origin: url.origin };
     const seen = new Set();
+    // 前からある auto=select は、show=select に直す。両方あれば、ページと同じく show を使う
+    const query = new URLSearchParams(url.search);
+    const old = hasScenes(page) && query.get("auto") === "select";
     url.search.slice(1).split("&").forEach(function (part) {
       const pair = Array.from(new URLSearchParams(part))[0];
       if (!pair) return;
@@ -130,13 +150,23 @@
         result.kept.push(part);
         return;
       }
+      if (old && name === "auto" && !seen.has(name)) {
+        seen.add(name);
+        return;
+      }
       const option = PAGES[page].options.find(function (o) { return o.name === name; });
       // 同じ名前が 2 つあるとき、ページは先のものを使う
       const value = option && !seen.has(name) ? accept(option, pair[1]) : null;
       seen.add(name);
       if (value === null) result.unused.push(name + "=" + pair[1]);
       else result.values[name] = value;
+      if (value && option === SHOW) {
+        pair[1].split(",").forEach(function (word) {
+          if (word && !value.split(",").includes(word)) result.unused.push(name + "=" + word);
+        });
+      }
     });
+    if (old && !query.get("show")) result.values.show = "select";
     return result;
   }
 
@@ -162,6 +192,7 @@
     PAGES: PAGES,
     initialText: initialText,
     initialValues: initialValues,
+    hasScenes: hasScenes,
     accept: accept,
     buildQuery: buildQuery,
     parseUrl: parseUrl,

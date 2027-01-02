@@ -4,13 +4,11 @@
 //
 //   ?days=7           日別グラフの日数（1〜90、既定 7）
 //   ?date=2026-12-04  別の日を見る（既定は現在のプレイ日）
-//   ?auto=select      **選曲画面のときだけ表示する**（既定は出しっぱなし）
 //
 // 数え方は Python 側（domain/summary.py）。ここは描くだけ。
 (function () {
   "use strict";
 
-  const root = document.querySelector('[data-df="root"]');
   const tiles = document.querySelector('[data-df="tiles"]');
   const starBox = document.querySelector('[data-df="stars"]');
   const notesBox = document.querySelector('[data-df="notes"]');
@@ -19,7 +17,6 @@
 
   const days = Donderfolio.intQuery("days", 7);
   const date = Donderfolio.query("date", null);
-  const auto = Donderfolio.query("auto", null);
 
   // 並べる順。出なかったものは飛ばす
   const CROWN_ORDER = ["ドンダフル", "フルコンボ", "クリア", "未クリア"];
@@ -142,14 +139,6 @@
     renderNotes(p.notes_by_date || []);
   }
 
-  // ?auto=select のときだけ、選曲画面に合わせて出し入れする。
-  // **状態が読めない（null）ときは出したまま**にする。読めないだけで
-  // 消えると、何が起きたのか配信中に分からない。
-  function autoShow(state) {
-    if (auto !== "select") return;
-    root.hidden = !(state === null || state === undefined || state === "選曲画面");
-  }
-
   Donderfolio.connect({
     onOpen: ask,
     onMessage: function (msg, conn) {
@@ -158,8 +147,6 @@
         apply(p);
       } else if (msg.type === "result.recorded" || msg.type === "day.rolled") {
         ask(conn);
-      } else if (msg.type === "state.changed") {
-        autoShow(p.state);
       } else if (msg.type === "error") {
         const box = document.querySelector('[data-df="error"]');
         box.textContent = p.message || "読み込めませんでした";

@@ -66,7 +66,20 @@ python -m donderfolio watch live --window "<ウィンドウ名>" --record --temp
 - 知らないページの URL では、何も変わらない。知らない値と範囲の外の値は、使わないことが出る
 - 貼った URL のアドレスは使わず、今の Donderfolio のアドレスに替える。違うアドレスなら、そのことが出る
 - `theme` と `ws` は、書かれたまま URL に残す。よそへ読みに行くことがあるので、プレビューには使わない
+- 「表示する場面」は、OBS 用のページにだけ出る。`show` は URL に入れるが、**プレビューには使わない。** 監視していないと `待機` になり、空白になるため
+- `auto=select` の URL を貼ると、`show=select` に直る。`show` もあれば、`show` を使う
 - プレビューは、「設定」を開いているページの分だけを読み込み、閉じると外す
+
+## 表示する場面
+
+`show` の動き。使い方は[表示する場面を選ぶ](stream.md#表示する場面を選ぶ)。実機では未確認。
+
+- `common.js` の `connect` が、`state.changed` を受けるたびに決める。ページごとには書かない。決め方は `readScenes` と `isShown`
+- 隠すときは `html` に `df-away` を付け、`body` を透明にするだけ。受け取りと描画は続ける
+- 接続できない間、つないでから最初の `state.changed` が届くまでの間、`state` が空の間は、いつも表示する
+- 監視していない間は、サーバが `待機` を送る
+- スマホ用のページ（`PHONE_PAGES`）では使わない。OBS 用のページを足すときは、何もしなくても使える
+- キー入力のページに届く打は、アプリの設定の場面（プレイ中だけなど）で先に決まる。`show` は、ページを出すかどうかだけを決める
 
 ## キー入力
 
@@ -168,7 +181,8 @@ python -m donderfolio watch live --window "<ウィンドウ名>" --record --temp
 | そのままプレイを始める | `now-playing` に曲名・難易度・★が出る | 標準出力に曲名の行が出ているか。`adapters/livestream.py` の `_with_selected` |
 | 最後までプレイする | 結果が出てから数秒で、ほかのページにその結果が足される。`song-history` の自己ベストも変わる | 標準出力の結果の行、`plays.tsv`。`adapters/livestream.py` |
 | 自己ベストを更新し、`today/?filter=updated` を見る | 更新した結果だけが並ぶ | `plays.tsv` の `new_best` と `new_crown` |
-| `today-stats/?auto=select` を付けたままプレイする | 選曲画面でだけ表示される | `state.txt` |
+| `today-stats` の「設定」で「選曲画面」に、`input` で「プレイ中」にチェックを入れて OBS に入れ、1 曲プレイする。`today-stats/?auto=select` でも試す | それぞれ、選んだ場面でだけ表示される。「設定」のプレビューは隠れない。`today-stats` は、次に表示されたとき、終えたプレイが足されている | `state.txt`、`common.js` の `isShown` |
+| そのまま監視を止める。次にアプリを閉じ、開き直す | 監視を止めるとどちらも隠れる。アプリを閉じると「未接続」と赤い字で表示され、開き直すとまた隠れる | `common.js` の `connect` |
 | 「同一ネットワークからのアクセスを許可」をオンにし、別の PC の OBS で各ページを見る | 「接続済み」になり、この PC の OBS と同じに変わる | ファイアウォールの許可、ネットワークの種類、`infra/netinfo.py` |
 | 「入力表示を使用する」をオンにし、キーボードでプレイしながら `input/` を見る | 叩いた側が光って音符が流れる。ゲームの操作は遅れない。選曲画面では光らない | ログの「入力表示を使えません」の行、設定のキー。`infra/keyinput.py` |
 | `input/?split=1` を OBS で見ながら、左右のドンとカッを 1 打ずつ、次に左右同時に叩く。`input/?split=1&dir=left` でも試す | 音符の叩いた側の半分が濃く、反対の半分は半透明で、流れていても見分けられる。左右同時の大音符は全体が濃い。`dir=left` でも、左手の音符は左半分が濃い | `browser_source/input/app.js` の `FAINT_ALPHA` と `noteSpriteName` |

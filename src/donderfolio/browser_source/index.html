@@ -54,6 +54,8 @@
       box-sizing: border-box; max-width: 100%; padding: 4px 6px; color-scheme: dark;
       background: #262626; color: #fff; border: 1px solid #555; border-radius: 4px; }
     .field input[type="checkbox"] { width: 18px; height: 18px; margin: 0; }
+    .scenes > span { width: 100%; }
+    .scenes label { display: flex; gap: 6px; align-items: center; margin-right: 8px; }
     .url { display: block; width: 100%; margin: 8px 0; }
     .buttons { display: flex; flex-wrap: wrap; gap: 8px; }
     .buttons button, .buttons a {
@@ -73,6 +75,7 @@
   <p class="subtitle">
     OBS の「ブラウザソース」に以下のいずれかの URL を設定してください。
     それぞれ独立したソースとしてシーンに追加できます。
+    選曲画面だけに出すなら <code>?show=select</code> のように、表示する場面も選べます。
   </p>
   <ul>
     <li>
@@ -103,8 +106,7 @@
     <li>
       <a href="./today-stats/">/today-stats/</a>
       <span class="desc">1 日の統計（★別・日別の打数。
-        <code>?days=14</code> / 選曲画面だけに出すなら
-        <code>?auto=select</code>）</span>
+        <code>?days=14</code>）</span>
     </li>
   </ul>
   <h2>スマホ・PC 向けページ</h2>
