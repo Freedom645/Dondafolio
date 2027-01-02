@@ -142,9 +142,9 @@ def test_undoing_from_the_window(folder):
     window.actions.select_best(titles.index(FLUTE))
     window.actions.open_undo()
     assert window.undo is None and not window.controls.undo
-    image, rename, delete = window.actions.best_menu()
+    *images, rename, delete = window.actions.best_menu()
     assert (rename.text, rename.enabled, delete.text, delete.enabled) == ("曲名を修正", False, "削除", False)
-    assert row_menu_help([image, rename, delete]).endswith("。「曲名を修正」「削除」は選べません: 取り込んだ値がありません")
+    assert row_menu_help([*images, rename, delete]).endswith("。「曲名を修正」「削除」は選べません: 取り込んだ値がありません")
     window.actions.select_best(titles.index(DRUM))
     delete = window.actions.best_menu()[-1]
     assert (delete.text, delete.enabled, delete.reason) == ("削除", True, "")
@@ -185,9 +185,9 @@ def test_undoing_is_refused_while_monitoring(folder):
     window.tick()
     window.actions.undo_import()
     assert "監視中" in window.undo_message and len(folder.bests()) == 1
-    image, rename, delete = window.actions.best_menu()
+    *images, rename, delete = window.actions.best_menu()
     assert not rename.enabled and not delete.enabled
-    assert row_menu_help([image, rename, delete]).endswith("。「曲名を修正」「削除」は選べません: 監視中は修正・削除できません")
+    assert row_menu_help([*images, rename, delete]).endswith("。「曲名を修正」「削除」は選べません: 監視中は修正・削除できません")
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="ウィンドウを開ける画面が要る")

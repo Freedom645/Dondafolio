@@ -307,6 +307,7 @@ class MenuItem:
     browser: bool = False  # ブラウザを開く。印を付ける
     key: str = ""  # 同じことをするキー
     reason: str = ""  # 押せない理由。行のメニューの項目でだけ入れる
+    group: str = ""  # いつも一緒に押せなくなる項目の、まとめた呼び名。row_menu_help を 1 行に収めるため
 
 
 def row_menu_help(items: Sequence[MenuItem]) -> str:
@@ -314,11 +315,13 @@ def row_menu_help(items: Sequence[MenuItem]) -> str:
 
     押せない項目に当てていることは Tk からは分からないので、押せない理由はここでまとめて出す。
     """
-    names: dict[str, str] = {}  # 理由が同じ項目は、1 つにまとめる
+    names: dict[str, list[str]] = {}  # 理由が同じ項目は、1 つにまとめる
     for item in items:
         if not item.enabled:
-            names[item.reason] = f"{names.get(item.reason, '')}「{item.text}」"
-    return "。".join(f"{name}は選べません: {reason}" for reason, name in names.items())
+            same, name = names.setdefault(item.reason, []), item.group or f"「{item.text}」"
+            if name not in same:
+                same.append(name)
+    return "。".join(f"{''.join(same)}は選べません: {reason}" for reason, same in names.items())
 
 
 @dataclass(frozen=True)
@@ -1024,14 +1027,14 @@ class Presenter:
             return []
         controls = self._controls()
         return [
-            self._image_item(self._play_image(), "この記録の画像がありません"),
+            *self._image_items(self._play_image(), "この記録の画像がありません"),
             _row_item("曲名を修正" if controls.rename else "曲名を入力", self.open_naming, "name", controls)]
 
     def best_menu(self) -> list[MenuItem]:
         if self._selected_best is None:
             return []
         return [  # どれも選べないことがある。理由を合わせて、ヘルプ欄の 1 行に入る長さにする
-            self._image_item(self._best_image(), "このスコアの画像がありません"),
+            *self._image_items(self._best_image(), "このスコアの画像がありません"),
             _row_item("曲名を修正", self.open_best_naming, "name_best", self._controls()),
             _row_item("削除", self.open_undo, "undo", self._controls())]
 
@@ -1062,17 +1065,28 @@ class Presenter:
             self._log(f"リザルト画像を探せません: {getattr(error, 'strerror', None) or error}")
             return None
 
-    def _image_item(self, path: Path | None, missing: str) -> MenuItem:
+    def _image_items(self, path: Path | None, missing: str) -> list[MenuItem]:
         """path が None なら押せない。監視中は、出している間に行が入れ替わることがあるので、開くものをここで決める。"""
         reason = "" if path else missing
-        return MenuItem("リザルト画像を開く", lambda: self._open_image(path), _explained(helps.MAIN["open_image"], reason),
-                        path is not None, reason=reason)
+
+        def item(text: str, act: Callable[[Path], None], name: str) -> MenuItem:
+            return MenuItem(text, lambda: act(path), _explained(helps.MAIN[name], reason), path is not None,
+                            reason=reason, group="リザルト画像の項目")
+
+        return [item("リザルト画像を開く", self._open_image, "open_image"),
+                item("リザルト画像をエクスプローラで表示する", self._show_image, "show_image")]
 
     def _open_image(self, path: Path) -> None:
         try:
             self._desktop.open_image(path)
         except OSError as error:
             self._log(f"リザルト画像を開けません: {error.strerror or error}")
+
+    def _show_image(self, path: Path) -> None:
+        try:
+            self._desktop.show_in_folder(path)
+        except OSError as error:
+            self._log(f"リザルト画像をエクスプローラで表示できません: {error.strerror or error}")
 
     def open_undo(self) -> None:
         if self._why_not_undo():

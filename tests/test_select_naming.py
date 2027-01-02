@@ -143,7 +143,7 @@ def test_a_value_without_letters_cannot_be_corrected(folder):
     window = opened(FakeMonitor(), Form(str(folder.path), songs=str(folder.songs)))
     window.actions.select_best(0)
     menu = window.actions.best_menu()
-    assert [item.enabled for item in menu] == [False, False, True]
+    assert [item.enabled for item in menu] == [False, False, False, True]
     assert row_menu_help(menu).endswith("「曲名を修正」は選べません: 曲名の画像がないため、「削除」を使ってください")
     window.actions.open_best_naming()
     assert window.naming is None
@@ -208,7 +208,7 @@ def test_correcting_from_the_window(folder, mask):
     folder.see(mask=mask)
     window = opened(FakeMonitor(), Form(str(folder.path), songs=str(folder.songs)))
     window.actions.select_best(0)
-    image, rename, delete = window.actions.best_menu()
+    *_, rename, delete = window.actions.best_menu()
     assert rename.enabled and delete.enabled
     rename.act()
     assert window.naming.heading == "曲名を修正" and window.naming.picture and window.naming.explanation == NAMING_BEST

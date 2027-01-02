@@ -320,11 +320,12 @@ def monitoring(monkeypatch):
 def opened(monitor, form, titles=list, save=lambda form: None, open_language_settings=lambda: None,
            open_manual=lambda: None, open_stream=lambda: None, open_folder=lambda folder: None,
            open_tweet=lambda text: None, can_share=lambda: False, open_sharing_form=lambda text: None, pages=None,
-           open_image=lambda path: None):
+           open_image=lambda path: None, show_in_folder=lambda path: None):
     window = FakeWindow()
     desktop = SimpleNamespace(titles=titles, open_language_settings=open_language_settings, open_manual=open_manual,
                               open_stream=open_stream, open_folder=open_folder, open_tweet=open_tweet,
-                              can_share=can_share, open_sharing_form=open_sharing_form, open_image=open_image)
+                              can_share=can_share, open_sharing_form=open_sharing_form, open_image=open_image,
+                              show_in_folder=show_in_folder)
     Presenter(window, monitor, desktop, lambda: NOW, SimpleNamespace(save=save), FakeUpdates(),
               FakeInstaller(), pages=pages or FakePages()).open(form)
     return window

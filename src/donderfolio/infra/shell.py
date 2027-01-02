@@ -1,6 +1,7 @@
 """Windows に、「設定」やブラウザを開いたり、メッセージを出したりしてもらう。"""
 import ctypes
 import os
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import quote
@@ -35,6 +36,18 @@ def open_folder(folder: Path) -> None:
 def open_image(path: Path) -> None:
     """画像を、いつも使っているアプリで開く。開けなければ OSError。"""
     _open(str(path.absolute()))
+
+
+def show_in_folder(path: Path) -> None:
+    """ファイルのあるフォルダをエクスプローラーで開き、そのファイルを選ぶ。開き終わりは待たない。開けなければ OSError。"""
+    if sys.platform != "win32":
+        raise OSError("Windows でのみ開けます")
+    if not os.path.isfile(path):  # 無いファイルを渡すと、エクスプローラーは別の場所を開く
+        raise OSError("ファイルがありません")
+    explorer = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "explorer.exe")
+    # カンマは区切りになるので、場所だけを引用符で囲む。リストで渡すと、空白のあるとき「/select,」ごと囲まれてしまう。
+    # 成功しても 0 以外で終わることがあるので、終了コードは見ない
+    subprocess.Popen(f'"{explorer}" /select,"{path.absolute()}"')
 
 
 def open_manual() -> None:

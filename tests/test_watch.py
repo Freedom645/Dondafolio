@@ -56,6 +56,7 @@ class FakeDesktop:
         self.language_settings = 0  # 言語の設定を開いた回数
         self.folders = []  # エクスプローラーで開いたフォルダ
         self.images = []  # 開いた画像
+        self.shown = []  # エクスプローラーで選んだファイル
         self.manuals = 0 # 使い方のページを開いた回数
         self.streams = 0  # 配信ページを開いた回数
         self.tweets = []  # 投稿画面に入れた文
@@ -76,6 +77,9 @@ class FakeDesktop:
 
     def open_image(self, path):
         self.images.append(path)
+
+    def show_in_folder(self, path):
+        self.shown.append(path)
 
     def open_manual(self):
         self.manuals += 1
